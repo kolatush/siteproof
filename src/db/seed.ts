@@ -1,0 +1,69 @@
+/* Development data: three admins, an owner with an active project, two inspectors. Passwords are printed at the end. */
+import { asc, eq, sql } from "drizzle-orm";
+import { db, pool, schema } from "./index";
+import { hashPassword } from "@/lib/auth";
+import * as acc from "@/domain/accounts";
+import * as pr from "@/domain/projects";
+import * as st from "@/domain/stages";
+
+if (process.env.NODE_ENV === "production") throw new Error("Don't seed production");
+await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
+  inspector_credentials, inspector_profiles, password_resets, sessions, users, rates restart identity cascade`);
+
+const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>
+  (await db.insert(schema.users).values({ kind: "admin", adminRole: role, name, email, status: "active", passwordHash: await hashPassword("Admin#2026") }).returning())[0];
+const sup = await admin("Ngozi Eze", "ngozi@siteproof.ng", "super");
+const proj = await admin("Tayo Adebayo", "tayo@siteproof.ng", "project");
+const fin = await admin("Amaka Okoro", "amaka@siteproof.ng", "finance");
+
+let owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@example.com", phone: "+447700900123", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+owner = await acc.approveOwner(sup, owner.id);
+const site = { lat: 6.4698, lng: 3.5852 };
+const p = await pr.createProject(owner, {
+  name: "4-bed bungalow, Ajah", address: "Plot 14, Ogombo Road, Ajah, Lagos", ...site, plan: "standard", escrow: true,
+  stages: [
+    { name: "Site clearing and setting out", completeMeans: "Site cleared and building lines pegged out to the approved drawing.", amountNaira: 2_500_000 },
+    { name: "Foundation", completeMeans: "Strip foundation dug, blinded, reinforced and cast to drawing depth.", amountNaira: 8_500_000 },
+    { name: "Blockwork to DPC and oversite", completeMeans: "Blockwork to damp-proof course, hardcore compacted, membrane and oversite concrete laid.", amountNaira: 6_000_000 },
+    { name: "Walls to lintel level", completeMeans: "Walls raised to lintel with openings as drawn and lintel cast.", amountNaira: 7_000_000 },
+  ],
+  contractorName: "Emeka Nwosu", contractorPhone: "+2348031234567", contractorEmail: "emeka@emekabuilders.ng", cardToken: "tok_visa", agree: true,
+});
+const { code } = await pr.acceptProject(sup, p.id);
+const c = await acc.contractorJoin({ projectId: p.id, code, email: "emeka@emekabuilders.ng", password: "Build#2026", password2: "Build#2026", nin: "32345678901" });
+await db.update(schema.users).set({ company: "Emeka Builders Ltd" }).where(eq(schema.users.id, c.id));
+// Dates: started 3 weeks ago so stage 2 falls inside the 10-day due window.
+const ss = await db.select().from(schema.stages).where(eq(schema.stages.projectId, p.id)).orderBy(asc(schema.stages.idx));
+const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+const sched = { start: day(-21), end: day(60), stages: { [ss[0].id]: { start: day(-21), end: day(-12) }, [ss[1].id]: { start: day(-11), end: day(6) }, [ss[2].id]: { start: day(7), end: day(30) }, [ss[3].id]: { start: day(31), end: day(60) } } };
+await pr.submitSchedule(c, p.id, sched);
+await pr.approveSchedule(owner, p.id);
+
+const inv = async (name: string, email: string, username: string, nin: string) => {
+  const r = await acc.inviteInspector(sup, { name, email, phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.3" + nin.slice(-4), guarantorName: "Guarantor", guarantorPhone: "+2348030000000" });
+  await acc.inspectorAccept({ email, code: r.code, username, password: "Inspect#2026", password2: "Inspect#2026", nin, residentialAddress: "12 Allen Avenue, Ikeja", bankName: "GTBank", bankAccount: "0123456789", agree: true });
+  return acc.validateInspector(sup, r.user.id);
+};
+const i1 = await inv("Funmi Adeyemi", "funmi@example.com", "funmi.adeyemi", "42345678901");
+await inv("Bayo Ogun", "bayo@example.com", "bayo.ogun", "52345678901");
+
+// Stage 1: funded, inspected, approved and paid.
+const f1 = await st.startFunding(owner, ss[0].id);
+await st.verifyPayment(proj, f1.payment.id); await st.confirmPayment(fin, f1.payment.id);
+await st.requestInspection(c, ss[0].id);
+const x1 = await st.assignInspector(proj, ss[0].id, i1.id);
+const photos = Array.from({ length: 4 }, (_, k) => ({ kind: "photo" as const, fileKey: `seed-${k}.jpg`, ...site, takenAt: new Date() }));
+await st.submitReport(i1, x1.id, { verdict: "pass", notes: "Setting out matches the drawing. Pegs and profiles checked.", ...site, media: photos });
+await st.publishReport(proj, x1.id);
+await st.approveStage(owner, ss[0].id);
+const [rel] = await db.select().from(schema.payments).where(eq(schema.payments.kind, "release"));
+await st.verifyPayment(proj, rel.id); await st.confirmPayment(fin, rel.id);
+// Stage 2: funding started, waiting for the two-step check.
+await st.startFunding(owner, ss[1].id);
+
+await pool.end();
+console.log(`Seeded.
+Admins (password Admin#2026): ngozi@siteproof.ng (Super), tayo@siteproof.ng (Project), amaka@siteproof.ng (Finance)
+Owner: adaeze@example.com / Owner#2026
+Contractor: emeka@emekabuilders.ng / Build#2026
+Inspectors: funmi.adeyemi / Inspect#2026, bayo.ogun / Inspect#2026`);

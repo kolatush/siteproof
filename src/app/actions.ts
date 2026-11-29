@@ -1,0 +1,189 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ZodError } from "zod";
+import { UserError } from "@/lib/errors";
+import { currentUser, setSessionCookie, COOKIE } from "@/lib/session";
+import { cookies } from "next/headers";
+import * as auth from "@/lib/auth";
+import * as acc from "@/domain/accounts";
+import * as pr from "@/domain/projects";
+import * as st from "@/domain/stages";
+import { dueScan } from "@/domain/reports";
+import { saveUpload } from "@/lib/storage";
+import type { AdminRole } from "@/lib/rbac";
+
+export type State = { error?: string; ok?: string; data?: Record<string, string> } | undefined;
+type Out = string | void | { ok?: string; go?: string; data?: Record<string, string> };
+
+const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
+const raw = (f: FormData, k: string) => String(f.get(k) ?? "");
+
+async function run(fn: () => Promise<Out>): Promise<State> {
+  let go: string | undefined, res: State;
+  try {
+    const r = await fn();
+    if (r && typeof r === "object") { go = r.go; res = { ok: r.ok ?? "Done", data: r.data }; } else res = { ok: r || "Done" };
+  } catch (e) {
+    if (e instanceof UserError) return { error: e.message };
+    if (e instanceof ZodError) return { error: e.issues[0]?.message ?? "Check the form" };
+    console.error(e);
+    return { error: "Something went wrong. Try again." };
+  }
+  revalidatePath("/", "layout");
+  if (res?.ok && res.ok !== "Done") (await cookies()).set("sp_flash", encodeURIComponent(res.ok), { path: "/", maxAge: 30, sameSite: "lax" });
+  if (go) redirect(go);
+  return res;
+}
+const me = () => currentUser();
+type Kind = "owner" | "contractor" | "inspector" | "admin";
+const kindOf = (f: FormData) => {
+  const k = s(f, "kind");
+  if (!["owner", "contractor", "inspector", "admin"].includes(k)) throw new UserError("Unknown account type");
+  return k as Kind;
+};
+const home = (k: Kind) => (k === "inspector" ? "/inspector" : `/${k}`);
+
+/* ---------- Sign-in and passwords ---------- */
+export async function signInAction(_: State, f: FormData) {
+  return run(async () => {
+    const kind = kindOf(f);
+    const { token } = await auth.signIn(kind, s(f, "id"), raw(f, "password"));
+    await setSessionCookie(token, kind === "inspector");
+    return { go: home(kind) };
+  });
+}
+export async function signOutAction(f: FormData) {
+  const jar = await cookies();
+  await auth.signOut(jar.get(COOKIE)?.value);
+  jar.delete(COOKIE);
+  const k = s(f, "kind");
+  redirect(k === "inspector" ? "/inspector/signin" : "/");
+}
+export async function sendResetAction(_: State, f: FormData) {
+  return run(async () => {
+    await auth.sendResetCode(kindOf(f), s(f, "id"));
+    return { ok: "If that account exists, we've emailed a 6-digit code to its registered email. It expires in 15 minutes.", data: { sent: "1", id: s(f, "id") } };
+  });
+}
+export async function resetAction(_: State, f: FormData) {
+  return run(async () => {
+    if (raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
+    await auth.resetPassword(kindOf(f), s(f, "id"), s(f, "code"), raw(f, "password"));
+    return { ok: "Password changed. Sign in with your new password.", data: { done: "1" } };
+  });
+}
+
+/* ---------- Joining ---------- */
+export async function registerOwnerAction(_: State, f: FormData) {
+  return run(async () => {
+    if (raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
+    await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn") });
+    const { token } = await auth.signIn("owner", s(f, "email"), raw(f, "password"));
+    await setSessionCookie(token, false);
+    return { go: "/owner" };
+  });
+}
+export async function contractorJoinAction(_: State, f: FormData) {
+  return run(async () => {
+    if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
+    await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin") });
+    const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password"));
+    await setSessionCookie(token, false);
+    return { go: "/contractor/dates?p=" + s(f, "projectId") };
+  });
+}
+export async function inspectorAcceptAction(_: State, f: FormData) {
+  return run(async () => {
+    await acc.inspectorAccept({
+      email: s(f, "email"), code: s(f, "code"), username: s(f, "username"), password: raw(f, "password"), password2: raw(f, "password2"),
+      nin: s(f, "nin"), residentialAddress: s(f, "address"), bankName: s(f, "bank"), bankAccount: s(f, "account"), agree: f.get("agree") === "on" ? true : (false as never),
+    });
+    return { ok: "Thanks. SiteProof will check your details. You'll get a notification when you can sign in." };
+  });
+}
+
+/* ---------- Owner ---------- */
+export async function createProjectAction(_: State, f: FormData) {
+  return run(async () => {
+    const names = f.getAll("stageName").map(String), means = f.getAll("stageMeans").map(String), amounts = f.getAll("stageAmount").map((x) => Number(String(x).replace(/[^\d]/g, "")));
+    const stages = names.map((name, i) => ({ name, completeMeans: means[i] ?? "", amountNaira: amounts[i] || 0 })).filter((x) => x.name.trim() || x.amountNaira);
+    const lat = Number(s(f, "lat")), lng = Number(s(f, "lng"));
+    const p = await pr.createProject(await me(), {
+      name: s(f, "name"), address: s(f, "address"), lat: s(f, "lat") ? lat : undefined, lng: s(f, "lng") ? lng : undefined,
+      plan: s(f, "plan") as "standard", escrow: f.get("escrow") === "on", stages,
+      contractorName: s(f, "cname"), contractorPhone: s(f, "cphone"), contractorEmail: s(f, "cemail"),
+      cardToken: s(f, "card") || "", agree: f.get("agree") === "on" ? true : (false as never),
+    });
+    return { go: `/owner/projects/${p.id}?created=1` };
+  });
+}
+export async function approveScheduleAction(_: State, f: FormData) { return run(async () => { await pr.approveSchedule(await me(), s(f, "projectId")); return "Dates approved. You can now fund the first stage."; }); }
+export async function scheduleChangesAction(_: State, f: FormData) { return run(async () => { await pr.requestScheduleChanges(await me(), s(f, "projectId"), s(f, "note")); return "Sent back to the contractor with your note."; }); }
+export async function startFundingAction(_: State, f: FormData) {
+  return run(async () => { const r = await st.startFunding(await me(), s(f, "stageId")); return `Funding started. Pay the stage amount to: ${r.payTo}, reference ${r.payment.externalRef}. SiteProof confirms it once the partner reports it held.`; });
+}
+export async function approveStageAction(_: State, f: FormData) { return run(async () => { await st.approveStage(await me(), s(f, "stageId")); return "Approved. SiteProof will instruct the escrow partner to release payment."; }); }
+export async function disputeStageAction(_: State, f: FormData) { return run(async () => { await st.disputeStage(await me(), s(f, "stageId"), s(f, "reason")); return "Dispute raised. A different inspector will re-check the work."; }); }
+
+/* ---------- Contractor ---------- */
+export async function submitScheduleAction(_: State, f: FormData) {
+  return run(async () => {
+    const stages: Record<string, { start: string; end: string }> = {};
+    for (const [k, v] of f.entries()) {
+      const m = /^s:(start|end):(.+)$/.exec(k);
+      if (m) (stages[m[2]] ??= { start: "", end: "" })[m[1] as "start" | "end"] = String(v);
+    }
+    await pr.submitSchedule(await me(), s(f, "projectId"), { start: s(f, "start"), end: s(f, "end"), stages });
+    return "Dates sent to the owner for approval.";
+  });
+}
+export async function requestInspectionAction(_: State, f: FormData) { return run(async () => { await st.requestInspection(await me(), s(f, "stageId")); return "Inspection requested. SiteProof will send an inspector within 72 hours."; }); }
+
+/* ---------- Admin ---------- */
+export async function approveOwnerAction(_: State, f: FormData) { return run(async () => { await acc.approveOwner(await me(), s(f, "id")); return "Owner approved."; }); }
+export async function acceptProjectAction(_: State, f: FormData) { return run(async () => { await pr.acceptProject(await me(), s(f, "projectId")); return "Project accepted. The contractor has been invited."; }); }
+export async function rejectProjectAction(_: State, f: FormData) { return run(async () => { await pr.rejectProject(await me(), s(f, "projectId"), s(f, "reason")); return "Project not accepted. The owner has been told why."; }); }
+export async function verifyPaymentAction(_: State, f: FormData) {
+  return run(async () => { if (f.get("sure") !== "on") throw new UserError("Tick the box to confirm you've checked this payment"); await st.verifyPayment(await me(), s(f, "id")); return "Verified. A different admin must now confirm it."; });
+}
+export async function confirmPaymentAction(_: State, f: FormData) {
+  return run(async () => { if (f.get("sure") !== "on") throw new UserError("Tick the box to confirm"); await st.confirmPayment(await me(), s(f, "id")); return "Confirmed."; });
+}
+export async function assignInspectorAction(_: State, f: FormData) {
+  return run(async () => {
+    const mode = s(f, "mode"), u = await me();
+    if (mode === "spot") await st.orderSpotCheck(u, s(f, "stageId"), s(f, "inspectorId"));
+    else if (mode === "reinspect") await st.assignReinspection(u, s(f, "stageId"), s(f, "inspectorId"));
+    else await st.assignInspector(u, s(f, "stageId"), s(f, "inspectorId"));
+    return "Inspector assigned and notified.";
+  });
+}
+export async function publishReportAction(_: State, f: FormData) { return run(async () => { await st.publishReport(await me(), s(f, "inspectionId")); return "Report published to the owner."; }); }
+export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as "release", s(f, "note")); return "Decision recorded and shared."; }); }
+export async function inviteInspectorAction(_: State, f: FormData) {
+  return run(async () => {
+    await acc.inviteInspector(await me(), { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), inspectorType: s(f, "type"), corenNumber: s(f, "coren") || undefined, guarantorName: s(f, "gname"), guarantorPhone: s(f, "gphone") });
+    return "Profile created and invite emailed.";
+  });
+}
+export async function validateInspectorAction(_: State, f: FormData) { return run(async () => { await acc.validateInspector(await me(), s(f, "id")); return "Inspector validated. They can now sign in."; }); }
+export async function createAdminAction(_: State, f: FormData) {
+  return run(async () => { await acc.createAdmin(await me(), { name: s(f, "name"), email: s(f, "email"), role: s(f, "role") as AdminRole }); return "Admin created. They can set a password with Forgot password."; });
+}
+export async function setAdminRoleAction(_: State, f: FormData) { return run(async () => { await acc.setAdminRole(await me(), s(f, "id"), s(f, "role") as AdminRole); return "Role changed."; }); }
+export async function setAdminDisabledAction(_: State, f: FormData) { return run(async () => { await acc.setAdminDisabled(await me(), s(f, "id"), s(f, "disabled") === "1"); return "Updated."; }); }
+export async function dueScanAction(_: State) { return run(async () => { const u = await me(); if (u?.kind !== "admin") throw new UserError("Admins only"); return `${await dueScan()} due-date alerts sent.`; }); }
+
+/* ---------- Inspector ---------- */
+export async function submitReportAction(_: State, f: FormData) {
+  return run(async () => {
+    const lat = Number(s(f, "lat")), lng = Number(s(f, "lng"));
+    if (!s(f, "lat") || !isFinite(lat) || !isFinite(lng)) throw new UserError("Turn on location to submit from site");
+    const files = f.getAll("photos").filter((x): x is File => x instanceof File && x.size > 0);
+    const media = [];
+    for (const file of files) media.push({ kind: file.type.startsWith("video") ? ("video" as const) : ("photo" as const), fileKey: await saveUpload(file), lat, lng, takenAt: new Date() });
+    await st.submitReport(await me(), s(f, "inspectionId"), { verdict: s(f, "verdict") === "fail" ? "fail" : "pass", notes: s(f, "notes"), lat, lng, media });
+    return { go: "/inspector?submitted=1" };
+  });
+}

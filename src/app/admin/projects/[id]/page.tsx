@@ -1,0 +1,87 @@
+import { notFound } from "next/navigation";
+import { AdminShell } from "@/components/AdminShell";
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { StageTable } from "@/components/StageTable";
+import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
+import { acceptProjectAction, assignInspectorAction, decideDisputeAction, publishReportAction, rejectProjectAction } from "@/app/actions";
+import { requireAdmin } from "@/lib/adminGuard";
+import { can } from "@/lib/rbac";
+import { activeInspectors, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
+import { PLANS, type PlanKey } from "@/lib/config";
+import { fd, gbp, ngn, when } from "@/lib/format";
+
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  const a = await requireAdmin(["project", "accept"]);
+  const p = await project((await params).id);
+  if (!p) notFound();
+  const [ss, ins, o, c, inspectors] = await Promise.all([stagesOf(p.id), inspectionsOf(p.id), user(p.ownerId), user(p.contractorId), activeInspectors()]);
+  const plan = PLANS[p.plan as PlanKey];
+  const approved = p.scheduleStatus === "approved";
+  const proj = can(a.adminRole, "project");
+  const pick = (stageId: string, mode: string, label: string, exclude: string[] = []) => (
+    <ActionForm action={assignInspectorAction} hidden={{ stageId, mode }}>
+      <div className="row" style={{ alignItems: "end" }}>
+        <div className="field" style={{ margin: 0, flex: "1 1 220px" }}><label htmlFor={`i-${stageId}-${mode}`}>Inspector</label>
+          <select id={`i-${stageId}-${mode}`} name="inspectorId">{inspectors.filter((i) => !exclude.includes(i.id)).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></div>
+        <Submit small>{label}</Submit>
+      </div>
+    </ActionForm>
+  );
+  return (
+    <AdminShell a={a} title={p.name} current="/admin/projects">
+      <section className="card">
+        <div className="row between"><div><Pid code={p.code} /> <span className="mute">{p.address}</span></div><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div>
+        <div className="kv"><span>Owner</span><span>{o?.name} · {o?.status === "active" ? "approved" : "awaiting approval"}</span></div>
+        <div className="kv"><span>Contractor</span><span>{c ? `${c.name} · ${c.status}` : `${p.contractorInviteName} · ${p.contractorInvitePhone} (not invited yet)`}</span></div>
+        <div className="kv"><span>Plan</span><span>{plan.name} · {gbp(plan.setupPence)} setup + {gbp(plan.perInspectionPence)} per inspection{p.escrow ? " · escrow" : ""}</span></div>
+        <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
+        {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
+      </section>
+      <section className="card"><h2>Build plan</h2><p className="sm mute">Submitted by the owner {when(p.createdAt)}.</p><StageTable stages={ss} approved={approved} /></section>
+      {p.status === "submitted" && can(a.adminRole, "accept") ? (
+        <section className="card"><h2>Accept this project?</h2><p className="sm">Accepting invites {p.contractorInviteName} by WhatsApp and email.</p>
+          <div className="grid2">
+            <ActionForm action={acceptProjectAction} hidden={{ projectId: p.id }}><Submit>Accept project and invite contractor</Submit></ActionForm>
+            <ActionForm action={rejectProjectAction} hidden={{ projectId: p.id }}><div className="field"><label htmlFor="reason">Or say why it can't be accepted</label><textarea id="reason" name="reason" /></div><Submit cls="warn">Don't accept</Submit></ActionForm>
+          </div>
+        </section>
+      ) : null}
+      {proj ? ss.map((s) => {
+        const mine = ins.filter((x) => x.stageId === s.id);
+        return (
+          <section className="card" key={s.id} id={`s${s.idx + 1}`}>
+            <div className="row between"><h3>Stage {s.idx + 1}: {s.name}</h3><Chip c={STAGE[s.status][1]}>{STAGE[s.status][0]}</Chip></div>
+            <p className="sm mute">{ngn(s.amount)} · {s.completeMeans}</p>
+            {approved && s.plannedEnd ? <p><Due end={s.plannedEnd} done={s.status === "paid"} /></p> : null}
+            {s.status === "requested" ? pick(s.id, "standard", "Assign inspector") : null}
+            {s.status === "review" ? <details><summary className="sm">Order a spot-check by a second inspector</summary>{pick(s.id, "spot", "Order spot-check", mine.map((x) => x.inspectorId))}</details> : null}
+            {s.status === "disputed" ? pick(s.id, "reinspect", "Assign re-inspection", mine.map((x) => x.inspectorId)) : null}
+            {mine.map((x) => <AdminReport key={x.id} x={x} inspector={inspectors.find((i) => i.id === x.inspectorId)?.name ?? ""} />)}
+            {s.status === "decision" ? (
+              <ActionForm action={decideDisputeAction} hidden={{ stageId: s.id }}>
+                <div className="field"><label htmlFor={`n${s.id}`}>Decision, shared with the owner and contractor</label><textarea id={`n${s.id}`} name="note" /></div>
+                <div className="field"><label htmlFor={`o${s.id}`}>Outcome</label><select id={`o${s.id}`} name="outcome"><option value="release">Work is complete: release payment</option><option value="redo">Work must be redone</option></select></div>
+                <Submit>Record decision</Submit>
+              </ActionForm>
+            ) : null}
+          </section>
+        );
+      }) : null}
+    </AdminShell>
+  );
+}
+
+async function AdminReport({ x, inspector }: { x: Awaited<ReturnType<typeof inspectionsOf>>[number]; inspector: string }) {
+  const media = x.status === "assigned" ? [] : await mediaOf(x.id);
+  return (
+    <div className="card" style={{ background: "var(--bg)", marginTop: 10 }}>
+      <div className="row between"><b>{x.kind === "standard" ? "Inspection" : x.kind === "spot" ? "Spot-check" : "Re-inspection"} · {inspector}</b><Chip c={x.status === "submitted" ? "act" : x.status === "published" ? "done" : ""}>{x.status === "assigned" ? `Due ${when(x.deadline)}` : x.status}</Chip></div>
+      {x.status !== "assigned" ? <>
+        <p className="sm">{x.verdict === "pass" ? <span className="ok">Complete as agreed</span> : <span className="bad">Not complete</span>} · submitted {when(x.submittedAt)}{x.submittedAt && x.submittedAt > x.deadline ? <span className="bad"> · late</span> : null}</p>
+        <p className="sm">{x.notes}</p>
+        <div className="photos">{media.filter((m) => m.kind === "photo").map((m) => <img key={m.id} src={`/api/files/${m.fileKey}`} alt={`Photo at ${m.lat?.toFixed(5)}, ${m.lng?.toFixed(5)}`} />)}</div>
+      </> : null}
+      {x.status === "submitted" ? <ActionForm action={publishReportAction} hidden={{ inspectionId: x.id }}><Submit small>Publish report{x.kind === "standard" ? " to owner" : ""}</Submit></ActionForm> : null}
+    </div>
+  );
+}

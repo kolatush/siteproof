@@ -1,0 +1,91 @@
+import { notFound } from "next/navigation";
+import { OwnerShell } from "@/components/OwnerShell";
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { StageTable } from "@/components/StageTable";
+import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
+import { approveScheduleAction, approveStageAction, disputeStageAction, scheduleChangesAction, startFundingAction } from "@/app/actions";
+import { requireUser } from "@/lib/session";
+import { feesOf, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
+import { fd, gbp, ngn, when } from "@/lib/format";
+
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
+  const o = await requireUser("owner");
+  const { id } = await params;
+  const p = await project(id);
+  if (!p || p.ownerId !== o.id) notFound();
+  const [ss, ins, fees, c] = await Promise.all([stagesOf(p.id), inspectionsOf(p.id), feesOf(p.id), user(p.contractorId)]);
+  const created = (await searchParams).created;
+  const approved = p.scheduleStatus === "approved";
+  const next = ss.find((s) => s.status !== "paid");
+  return (
+    <OwnerShell title={p.name} current="">
+      {created ? <div className="alert okb">Project {p.code} submitted. SiteProof will review your build plan, then invite your contractor.</div> : null}
+      <section className="card">
+        <div className="row between"><div><Pid code={p.code} /> <span className="mute">{p.address}</span></div><div className="row"><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div></div>
+        <div className="kv"><span>Contractor</span><span>{c ? `${c.name}${c.status === "active" ? "" : " (invited)"}` : `${p.contractorInviteName} (invited after acceptance)`}</span></div>
+        <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
+        {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
+      </section>
+
+      <section className="card" id="dates">
+        <div className="row between"><h2>Stages and dates</h2><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div>
+        {p.scheduleStatus === "draft" ? <p className="sm mute">Your contractor sets the start and end dates for the project and each stage after joining. You approve them before funding the first stage.</p> : null}
+        <StageTable stages={ss} approved={approved} />
+        {p.scheduleStatus === "submitted" ? (
+          <div className="grid2" style={{ marginTop: 14 }}>
+            <ActionForm action={approveScheduleAction} hidden={{ projectId: p.id }}><p className="sm">Sent {when(p.scheduleSubmittedAt)}. Approving fixes these as the due dates.</p><Submit>Approve dates</Submit></ActionForm>
+            <ActionForm action={scheduleChangesAction} hidden={{ projectId: p.id }}>
+              <div className="field"><label htmlFor="note">Or tell {c?.name.split(" ")[0] ?? "the contractor"} what to change</label><textarea id="note" name="note" /></div>
+              <Submit cls="warn">Ask for changes</Submit>
+            </ActionForm>
+          </div>
+        ) : null}
+        {p.scheduleStatus === "changes" ? <p className="sm bad" style={{ marginTop: 10 }}>You asked for changes: {p.scheduleNote}</p> : null}
+      </section>
+
+      {ss.map((s) => {
+        const pub = ins.filter((x) => x.stageId === s.id && x.status === "published");
+        return (
+          <section className="card" key={s.id} id={`s${s.idx + 1}`}>
+            <div className="row between"><h3>Stage {s.idx + 1}: {s.name}</h3><Chip c={STAGE[s.status][1]}>{STAGE[s.status][0]}</Chip></div>
+            <p className="sm mute">{ngn(s.amount)} · Complete means: {s.completeMeans}</p>
+            {s.plannedStart ? <p className="sm">Planned {fd(s.plannedStart)} – {fd(s.plannedEnd)} {approved ? <Due end={s.plannedEnd} done={s.status === "paid"} /> : null}</p> : null}
+            {s.decisionNote ? <p className="sm bad">SiteProof decision: {s.decisionNote}</p> : null}
+            {next?.id === s.id && s.status === "unfunded" ? (
+              p.status !== "active" ? <p className="sm mute">You can fund this stage once your contractor has joined.</p>
+              : !approved ? <p className="sm mute">Waiting for the project dates to be agreed.</p>
+              : o.status !== "active" ? <p className="sm mute">Waiting for SiteProof to approve your account.</p>
+              : <ActionForm action={startFundingAction} hidden={{ stageId: s.id }}><Submit>Fund stage {s.idx + 1} with the escrow partner</Submit></ActionForm>
+            ) : null}
+            {pub.map((x) => <Report key={x.id} inspectionId={x.id} verdict={x.verdict} notes={x.notes} at={x.submittedAt} kind={x.kind} />)}
+            {s.status === "report" ? (
+              <div className="grid2" style={{ marginTop: 12 }}>
+                <ActionForm action={approveStageAction} hidden={{ stageId: s.id }}><p className="sm">Approving tells SiteProof to instruct the escrow partner to pay {ngn(s.amount)}.</p><Submit>Approve and release payment</Submit></ActionForm>
+                <ActionForm action={disputeStageAction} hidden={{ stageId: s.id }}>
+                  <div className="field"><label htmlFor={`r${s.id}`}>Or dispute: what's wrong?</label><textarea id={`r${s.id}`} name="reason" /></div>
+                  <Submit cls="warn">Dispute this stage</Submit>
+                </ActionForm>
+              </div>
+            ) : null}
+          </section>
+        );
+      })}
+
+      <section className="card"><h2>SiteProof fees</h2>
+        {fees.length ? fees.map((f) => <div className="kv" key={f.id}><span>{f.label}<div className="sm mute">{when(f.createdAt)} · {f.ref}</div></span><span className="num">{f.currency === "GBP" ? gbp(f.amount) : ngn(f.amount)}</span></div>) : <p className="sm mute">No fees yet.</p>}
+      </section>
+    </OwnerShell>
+  );
+}
+
+async function Report({ inspectionId, verdict, notes, at, kind }: { inspectionId: string; verdict: string | null; notes: string | null; at: Date | null; kind: string }) {
+  const media = await mediaOf(inspectionId);
+  return (
+    <div className="card" style={{ background: "var(--bg)", marginTop: 10 }}>
+      <div className="row between"><b>{kind === "standard" ? "Inspection report" : kind === "spot" ? "Spot-check report" : "Re-inspection report"}</b><span className={verdict === "pass" ? "ok" : "bad"}>{verdict === "pass" ? "Complete as agreed" : "Not complete"}</span></div>
+      <p className="sm mute">Submitted {when(at)} with GPS-stamped photos</p>
+      <p className="sm">{notes}</p>
+      <div className="photos">{media.filter((m) => m.kind === "photo").map((m) => <img key={m.id} src={`/api/files/${m.fileKey}`} alt={`Site photo taken ${when(m.takenAt)}`} />)}</div>
+    </div>
+  );
+}

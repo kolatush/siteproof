@@ -1,0 +1,66 @@
+import { notFound } from "next/navigation";
+import { db, schema } from "@/db";
+import { AdminShell } from "@/components/AdminShell";
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { Chip, Pid } from "@/components/ui";
+import { confirmPaymentAction, verifyPaymentAction } from "@/app/actions";
+import { requireUser } from "@/lib/session";
+import { can } from "@/lib/rbac";
+import { ngn, when } from "@/lib/format";
+
+export const metadata = { title: "Payments" };
+const KIND: Record<string, string> = { fund: "Escrow funding", release: "Stage release", payout: "Inspector payout" };
+
+export default async function Page({ searchParams }: { searchParams: Promise<{ f?: string }> }) {
+  const a = await requireUser("admin");
+  if (!can(a.adminRole, "verify") && !can(a.adminRole, "confirm")) notFound();
+  const f = (await searchParams).f ?? "open";
+  const [pays, ps, ss, users, ins, media, profs] = await Promise.all([
+    db.select().from(schema.payments), db.select().from(schema.projects), db.select().from(schema.stages), db.select().from(schema.users),
+    db.select().from(schema.inspections), db.select().from(schema.inspectionMedia), db.select().from(schema.inspectorProfiles),
+  ]);
+  const U = (id: string | null) => users.find((u) => u.id === id);
+  const seeBank = can(a.adminRole, "onboard") || can(a.adminRole, "confirm");
+  const list = pays.filter((p) => f === "all" || (f === "open" ? p.status === "pending" || p.status === "verified" : f === "done" ? p.status === "confirmed" : p.status === f))
+    .sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime());
+  const tabs: [string, string][] = [["open", "Open"], ["pending", "Waiting for verification"], ["verified", "Waiting for confirmation"], ["done", "Completed"], ["all", "All"]];
+  return (
+    <AdminShell a={a} title="Payments" current="/admin/payments">
+      <section className="card"><h2>Two-step payment control</h2>
+        <p className="sm">Every payment needs two different admins. A <b>Project admin</b> verifies it against the project record, then a <b>Finance admin</b> confirms it. Nobody can confirm a payment they verified. SiteProof never holds escrow money: confirming funding records the partner's confirmation, and confirming a release sends the partner an instruction.</p>
+        <div className="row">{tabs.map(([k, l]) => <a key={k} className={`btn small ${k === f ? "" : "alt"}`} href={`?f=${k}`}>{l} {pays.filter((p) => k === "all" || (k === "open" ? p.status === "pending" || p.status === "verified" : k === "done" ? p.status === "confirmed" : p.status === k)).length}</a>)}</div>
+      </section>
+      {list.length ? list.map((p) => {
+        const pr = ps.find((x) => x.id === p.projectId)!, st = ss.find((x) => x.id === p.stageId), x = ins.find((i) => i.id === p.inspectionId);
+        const prof = profs.find((q) => q.userId === p.payeeId);
+        return (
+          <section className="card" key={p.id}>
+            <div className="row between"><div><b>{KIND[p.kind]}</b> · <Pid code={pr.code} /> {pr.name}{st ? ` · stage ${st.idx + 1}: ${st.name}` : ""}</div><span className="num" style={{ fontWeight: 800, fontSize: "1.15rem" }}>{ngn(p.amount)}</span></div>
+            <div className="kv"><span>Reference</span><span>{p.externalRef ?? "–"}</span></div>
+            {p.kind === "payout" && x ? <>
+              <div className="kv"><span>Inspector</span><span>{U(p.payeeId)?.name}</span></div>
+              <div className="kv"><span>Work</span><span>{x.kind} inspection · submitted {when(x.submittedAt)}{x.submittedAt && x.submittedAt > x.deadline ? " (late)" : " (on time)"} · {media.filter((m) => m.inspectionId === x.id).length} photos and videos</span></div>
+              <div className="kv"><span>Notes</span><span className="sm">{x.notes}</span></div>
+              <div className="kv"><span>Pay to</span><span>{seeBank ? `${prof?.bankName ?? ""} ${prof?.bankAccount ?? ""}` : "Bank account on file (visible to Finance and Super admins)"}</span></div>
+            </> : null}
+            <div className="kv"><span>1. Verified (Project admin)</span><span>{p.verifiedBy ? `${U(p.verifiedBy)?.name} · ${when(p.verifiedAt)}` : <span className="bad">Not verified</span>}</span></div>
+            <div className="kv"><span>2. Confirmed (Finance admin)</span><span>{p.confirmedBy ? `${U(p.confirmedBy)?.name} · ${when(p.confirmedAt)}` : p.verifiedBy ? "Waiting" : "Blocked until verified"}</span></div>
+            {p.status === "pending" && can(a.adminRole, "verify") ? (
+              <ActionForm action={verifyPaymentAction} hidden={{ id: p.id }}>
+                <label className="check"><input type="checkbox" name="sure" /><span>I've checked this {p.kind === "payout" ? "visit" : "payment"} against the project record{p.kind === "fund" ? " and the escrow partner's confirmation" : ""}. This is logged with my name.</span></label>
+                <Submit small>Verify {p.kind === "payout" ? "payout" : "payment"}</Submit>
+              </ActionForm>
+            ) : null}
+            {p.status === "verified" && can(a.adminRole, "confirm") ? (p.verifiedBy === a.id ? <p className="sm mute">You verified this, so a different admin must confirm it.</p> : (
+              <ActionForm action={confirmPaymentAction} hidden={{ id: p.id }}>
+                <label className="check"><input type="checkbox" name="sure" /><span>{p.kind === "fund" ? "Confirm the escrow partner holds these funds." : p.kind === "release" ? "Send the release instruction to the escrow partner." : "Mark this payout as paid from SiteProof's own account."}</span></label>
+                <Submit small>{p.kind === "fund" ? "Confirm funds held" : p.kind === "release" ? "Send release instruction" : "Mark paid"}</Submit>
+              </ActionForm>
+            )) : null}
+            {p.status === "confirmed" ? <Chip c="done">Completed</Chip> : null}
+          </section>
+        );
+      }) : <section className="card"><p className="mute">Nothing here.</p></section>}
+    </AdminShell>
+  );
+}

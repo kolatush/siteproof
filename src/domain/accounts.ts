@@ -60,12 +60,12 @@ export async function approveOwner(actor: User | null, ownerId: string) {
 /* ---------- Contractors (join by invite) ---------- */
 export async function contractorJoin(input: { projectId: string; code: string; email: string; password: string; password2: string; nin: string }) {
   const e = email.parse(input.email);
-  pw(input.password, input.password2);
   const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, input.projectId));
   if (!p || p.status !== "accepted" || !p.contractorId) fail("This invite isn't valid any more");
   const [c] = await db.select().from(schema.users).where(eq(schema.users.id, p!.contractorId!));
   if (!c || !p!.contractorInviteHash || p!.contractorInviteHash !== sha(input.code.trim())
     || !p!.contractorInviteExpiresAt || p!.contractorInviteExpiresAt.getTime() < Date.now()) fail("That invite code is wrong or has expired");
+  if (c!.status !== "active") pw(input.password, input.password2);
   const nin = await services.identity.verifyNin(input.nin.trim(), c!.name);
   if (!nin.ok) fail("NIN check failed: " + nin.reason);
   if (c!.email.toLowerCase() !== e && (await emailTaken("contractor", e))) fail("That email is already used by another contractor account");

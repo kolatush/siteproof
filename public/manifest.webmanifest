@@ -1,0 +1,12 @@
+{
+  "name": "SiteProof Inspector",
+  "short_name": "SiteProof",
+  "start_url": "/inspector",
+  "display": "standalone",
+  "background_color": "#fbfbf2",
+  "theme_color": "#13242e",
+  "icons": [
+    { "src": "/siteproof-app-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/siteproof-app-icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

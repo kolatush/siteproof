@@ -1,0 +1,62 @@
+# SiteProof
+
+Independent stage inspections and escrow-backed stage payments for building projects in Nigeria, for owners at home and in the diaspora.
+
+**SiteProof never holds money.** Stage money goes from the owner straight to a licensed escrow partner. SiteProof records the partner's confirmations and sends release instructions after an inspector confirms the work and the owner approves it (or SiteProof decides a dispute).
+
+## What's in this version
+
+| Area | What works |
+|---|---|
+| Accounts | Sign-in for owners, contractors, admins and inspectors. Password reset by a 6-digit code emailed to the registered address (15 minutes, 5 tries). Owner sign-up with NIN and BVN checks. |
+| Owners | Create a project with a build plan (stages, "complete means", amounts), pay the setup fee, approve or send back the contractor's dates, fund stages in order, approve or dispute each inspection report. |
+| Contractors | Invited only after the Super admin accepts the project. Join with the invite code, NIN check and signed agreement. Set project and stage start and end dates for the owner to approve. Request inspections. |
+| Due dates | Every project and stage shows its due date. Within 10 days it's flagged "Due in N days", then "Overdue". Contractors get a dashboard card and Push, WhatsApp and email alerts (`dueScan`). |
+| Admins | Three roles. **Super**: everything, and the only one who accepts projects, approves owners, onboards and validates inspectors, and manages admins (Control). **Project**: projects, inspections, inspectors (no private details), verifies payments. **Finance**: confirms payments after a different admin verifies, sees Earnings and the audit log. |
+| Payments | Two-step control on escrow funding, stage releases and inspector payouts. The database itself refuses a confirmation by the admin who verified. |
+| Inspector app | Phone web app (installable). Sign-in every time, signed out after 60 seconds without activity (enforced on the server too), blocked until location is on, photos checked against the site's GPS (300 m), push notifications in the app. |
+| Earnings | What SiteProof keeps after inspector pay and project costs, overall and per project. |
+| Audit | Append-only log; a database trigger blocks edits and deletes. |
+
+## Placeholders to replace before launch
+
+All outside services sit behind small interfaces in `src/lib/services/index.ts`, with a `mock` version today:
+
+| Service | Mock behaviour | Replace with |
+|---|---|---|
+| Escrow partner | Returns made-up references | The licensed partner's API |
+| NIN and BVN | Any 11 digits pass, ending in `000` fails | e.g. Smile ID, Dojah, Prembly |
+| Card payments (GBP fees) | Token `decline` is declined | e.g. Stripe |
+| Email, WhatsApp, SMS, Push | Written to the `outbox` table | e.g. Postmark, WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
+| File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
+
+Rates and fees (plans, escrow percentages, inspector pay, reporting costs, exchange rate) are in `src/lib/config.ts`.
+
+## Run it locally
+
+Needs Node 22 and Postgres 16.
+
+```bash
+cp .env.example .env          # set DATABASE_URL
+npm install
+npm run db:migrate
+npm run db:seed               # demo data; prints the sign-ins
+npm run dev                   # http://localhost:3000
+```
+
+Read mock emails and messages (reset codes, invites) in the `outbox` table.
+
+## Tests
+
+```bash
+npm test                      # workflow tests against siteproof_test (see vitest.config.ts)
+npm run build && npm start    # then, with seed data:
+node e2e/run.mjs              # browser walkthrough (needs Playwright)
+```
+
+## Code map
+
+- `src/db/schema.ts`: tables. Money is in minor units (kobo, pence).
+- `src/domain/`: business rules (accounts, projects and dates, stages and payments, reports). Every change writes to the audit log.
+- `src/lib/`: auth and sessions, roles (`rbac.ts`), config, services, storage.
+- `src/app/`: pages for each role and server actions (`actions.ts`).
