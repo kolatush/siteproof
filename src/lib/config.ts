@@ -1,0 +1,47 @@
+/* Business constants. Placeholder values are marked; change them here until a settings screen exists. */
+
+export const PLANS = {
+  standard: { name: "Standard", setupPence: 29900, perInspectionPence: 4000 },
+  premium: { name: "Premium", setupPence: 49900, perInspectionPence: 3500 },
+} as const;
+export type PlanKey = keyof typeof PLANS;
+
+/** Escrow handling, in percent of each stage funded. The partner's share is a placeholder until a partner is signed. */
+export const ESCROW = { partnerPct: 1.0, marginPct: 0.75 };
+
+/** Inspector pay per visit, in kobo. */
+export const PAYOUT = { baseKobo: 2_000_000, transportKobo: 400_000 };
+
+/** Reporting assumptions for the Earnings page (placeholders). */
+export const REPORTING = {
+  ngnPerGbp: 2000,
+  cardPct: 2.9,
+  cardFixedPence: 20,
+  idCheckKobo: 25_000,
+  messageKobo: { WhatsApp: 800, SMS: 500, Email: 100, Push: 0 } as Record<string, number>,
+  hostingKoboPerProjectMonth: 300_000,
+};
+
+export const INSPECTION_DEADLINE_HOURS = 72;
+export const DUE_SOON_DAYS = 10;
+export const INSPECTOR_IDLE_SECONDS = 60;
+export const SESSION_DAYS = 14;
+export const RESET_CODE_MINUTES = 15;
+export const RESET_CODE_TRIES = 5;
+
+export const STAGE_TEMPLATES: Record<string, { name: string; means: string; days: number }[]> = {
+  bungalow: [
+    { name: "Site clearing and setting out", means: "Site cleared and building lines pegged out to the approved drawing.", days: 10 },
+    { name: "Foundation", means: "Strip foundation dug, blinded, reinforced and cast to drawing depth.", days: 21 },
+    { name: "Blockwork to DPC and oversite", means: "Blockwork to damp-proof course, hardcore compacted, membrane and oversite concrete laid.", days: 18 },
+    { name: "Walls to lintel level", means: "Walls raised to lintel with openings as drawn and lintel cast.", days: 25 },
+    { name: "Decking (ceiling slab)", means: "Formwork, beams and slab cast and curing.", days: 30 },
+    { name: "Roofing", means: "Roof trusses fixed and roof covering complete and watertight.", days: 28 },
+  ],
+  renovation: [
+    { name: "Strip-out", means: "Old finishes and fittings removed, rubbish cleared.", days: 7 },
+    { name: "First fix", means: "Electrical and plumbing first fix done and tested.", days: 14 },
+    { name: "Plaster and screed", means: "Walls plastered and floors screeded level.", days: 14 },
+    { name: "Second fix and finishes", means: "Fittings installed, painting and tiling complete.", days: 21 },
+  ],
+};

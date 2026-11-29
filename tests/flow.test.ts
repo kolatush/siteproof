@@ -1,0 +1,171 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { asc, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
+import * as acc from "@/domain/accounts";
+import * as pr from "@/domain/projects";
+import * as st from "@/domain/stages";
+import { allEarnings, dueFlag, dueList } from "@/domain/reports";
+import { resetPassword, sendResetCode, signIn, userForToken } from "@/lib/auth";
+import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
+
+const site = { lat: 6.4698, lng: 3.5852 };
+const photos = (n = 4) => Array.from({ length: n }, (_, i) => ({ kind: "photo" as const, fileKey: `p${i}.jpg`, lat: site.lat, lng: site.lng, takenAt: new Date() }));
+
+describe("SiteProof end-to-end workflow", () => {
+  let superA: any, projA: any, finA: any, owner: any, contractor: any, insp: any, insp2: any, project: any, stages: any[] = [];
+
+  beforeAll(async () => {
+    await resetDb();
+    superA = await makeAdmin("Ngozi Eze", "super");
+    projA = await makeAdmin("Tayo Adebayo", "project");
+    finA = await makeAdmin("Amaka Okoro", "finance");
+  });
+
+  it("registers an owner with NIN and BVN, and rejects a failing NIN", async () => {
+    await expect(acc.registerOwner({ name: "Bad Nin", email: "bad@x.test", phone: "+447700900000", password: "Owner#2026", nin: "12345678000", bvn: "22345678901" }))
+      .rejects.toThrow("NIN check failed");
+    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+    expect(owner.status).toBe("pending");
+  });
+
+  it("only the Super admin approves owners", async () => {
+    await expect(acc.approveOwner(projA, owner.id)).rejects.toThrow("can't do this");
+    owner = await acc.approveOwner(superA, owner.id);
+    expect(owner.status).toBe("active");
+  });
+
+  it("owner submits a project, Super admin alone accepts it, then the contractor is invited", async () => {
+    project = await pr.createProject(owner, {
+      name: "4-bed bungalow, Ajah", address: "Plot 14, Ogombo Road, Ajah, Lagos", ...site, plan: "standard", escrow: true,
+      stages: [
+        { name: "Foundation", completeMeans: "Strip foundation cast to depth.", amountNaira: 6_000_000 },
+        { name: "Blockwork to DPC", completeMeans: "Blockwork to DPC and oversite laid.", amountNaira: 4_500_000 },
+      ],
+      contractorName: "Emeka Nwosu", contractorPhone: "+2348030000000", contractorEmail: "emeka@builders.test", cardToken: "tok_ok", agree: true,
+    });
+    expect(project.code).toMatch(/^SP-LAG-\d{4}-0001$/);
+    expect(await lastEmail("+2348030000000")).toBeUndefined(); // no contractor message before acceptance
+    await expect(pr.acceptProject(projA, project.id)).rejects.toThrow("can't do this");
+    const { code } = await pr.acceptProject(superA, project.id);
+    expect(code).toMatch(/^\d{6}$/);
+    expect((await lastEmail("+2348030000000"))?.body).toContain(code);
+    contractor = await acc.contractorJoin({ projectId: project.id, code, email: "emeka@builders.test", password: "Build#2026", password2: "Build#2026", nin: "32345678901" });
+    expect(contractor.status).toBe("active");
+    stages = await db.select().from(schema.stages).where(eq(schema.stages.projectId, project.id)).orderBy(asc(schema.stages.idx));
+  });
+
+  it("funding waits until the owner approves the contractor's dates", async () => {
+    await expect(st.startFunding(owner, stages[0].id)).rejects.toThrow("dates to be agreed");
+    const bad = await pr.suggestSchedule(project.id, [5, 5]);
+    bad.stages[stages[1].id].start = "2020-01-01";
+    await expect(pr.submitSchedule(contractor, project.id, bad)).rejects.toThrow("inside the overall project dates");
+    await pr.submitSchedule(contractor, project.id, await pr.suggestSchedule(project.id, [5, 5]));
+    await expect(pr.requestScheduleChanges(owner, project.id, "")).rejects.toThrow("Say what needs to change");
+    await pr.requestScheduleChanges(owner, project.id, "Foundation needs 10 days");
+    await pr.submitSchedule(contractor, project.id, await pr.suggestSchedule(project.id, [10, 5]));
+    await pr.approveSchedule(owner, project.id);
+  });
+
+  it("enforces two different admins on every payment", async () => {
+    const { payment } = await st.startFunding(owner, stages[0].id);
+    await expect(st.confirmPayment(finA, payment.id)).rejects.toThrow("must verify this payment first");
+    await expect(st.verifyPayment(finA, payment.id)).rejects.toThrow("can't do this");
+    await st.verifyPayment(superA, payment.id);
+    await expect(st.confirmPayment(superA, payment.id)).rejects.toThrow("different admin");
+    await st.confirmPayment(finA, payment.id);
+    const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[0].id));
+    expect(s.status).toBe("funded");
+  });
+
+  it("onboards inspectors: invite, accept with username, Super admin validates, then sign-in works", async () => {
+    await expect(acc.inviteInspector(projA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "Builder", guarantorName: "Mr N", guarantorPhone: "+2348030000001" }))
+      .rejects.toThrow("can't do this");
+    const { code } = await acc.inviteInspector(superA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.30001", guarantorName: "Mr N", guarantorPhone: "+2348030000001" });
+    const accept = { email: "ada@x.test", code, username: "ada.nwankwo", password: "Ada#2026x", password2: "Ada#2026x", nin: "42345678901", residentialAddress: "5 Allen Avenue, Ikeja", bankName: "GTBank", bankAccount: "0123456789", agree: true as const };
+    await expect(acc.inspectorAccept({ ...accept, code: "000000" })).rejects.toThrow("doesn't match");
+    await acc.inspectorAccept(accept);
+    await expect(signIn("inspector", "ada.nwankwo", "Ada#2026x")).rejects.toThrow("waiting for SiteProof");
+    insp = await acc.validateInspector(superA, (await db.select().from(schema.users).where(eq(schema.users.username, "ada.nwankwo")))[0].id);
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x");
+    expect((await userForToken(token))?.id).toBe(insp.id);
+    const i2 = await acc.inviteInspector(superA, { name: "Funmi Adeyemi", email: "funmi@x.test", phone: "+2348070000002", inspectorType: "Builder", guarantorName: "Mrs A", guarantorPhone: "+2348030000002" });
+    await acc.inspectorAccept({ ...accept, email: "funmi@x.test", code: i2.code, username: "funmi.a", nin: "52345678901" });
+    insp2 = await acc.validateInspector(superA, i2.user.id);
+  });
+
+  it("ends an inspector session after a minute of inactivity", async () => {
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x");
+    await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 61_000) });
+    expect(await userForToken(token)).toBeNull();
+  });
+
+  it("runs inspection, report, owner approval and release", async () => {
+    await st.requestInspection(contractor, stages[0].id);
+    const ins = await st.assignInspector(projA, stages[0].id, insp.id);
+    await expect(st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos(3) })).rejects.toThrow("at least 4 photos");
+    await expect(st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos().map((m) => ({ ...m, lat: 6.6 })) }))
+      .rejects.toThrow("weren't taken at the site");
+    await st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos() });
+    await st.publishReport(projA, ins.id);
+    await st.approveStage(owner, stages[0].id);
+    const [rel] = await db.select().from(schema.payments).where(eq(schema.payments.kind, "release"));
+    await st.verifyPayment(projA, rel.id);
+    await st.confirmPayment(finA, rel.id);
+    const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[0].id));
+    expect(s.status).toBe("paid");
+  });
+
+  it("handles a dispute with a re-inspection by a different inspector", async () => {
+    const { payment } = await st.startFunding(owner, stages[1].id);
+    await st.verifyPayment(projA, payment.id);
+    await st.confirmPayment(superA, payment.id);
+    await st.requestInspection(contractor, stages[1].id);
+    const ins = await st.assignInspector(projA, stages[1].id, insp.id);
+    await st.submitReport(insp, ins.id, { verdict: "pass", notes: "Blockwork to DPC done.", ...site, media: photos() });
+    await st.publishReport(projA, ins.id);
+    await st.disputeStage(owner, stages[1].id, "The oversite concrete is cracked in two rooms.");
+    await expect(st.assignReinspection(projA, stages[1].id, insp.id)).rejects.toThrow("different inspector");
+    const re = await st.assignReinspection(projA, stages[1].id, insp2.id);
+    await st.submitReport(insp2, re.id, { verdict: "fail", notes: "Cracks confirmed in rooms 2 and 3.", ...site, media: photos() });
+    await st.decideDispute(projA, stages[1].id, "redo", "Break out and recast the cracked oversite.");
+    const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[1].id));
+    expect(s.status).toBe("funded");
+  });
+
+  it("resets a password with an emailed code, with limited tries", async () => {
+    await sendResetCode("owner", "adaeze@x.test");
+    const code = (await lastEmail("adaeze@x.test"))!.body.match(/code is (\d{6})/)![1];
+    await expect(resetPassword("owner", "adaeze@x.test", "111111" === code ? "222222" : "111111", "Newpass#1")).rejects.toThrow("wrong");
+    await expect(resetPassword("owner", "adaeze@x.test", code, "short")).rejects.toThrow("at least 8");
+    await resetPassword("owner", "adaeze@x.test", code, "Newpass#1");
+    await expect(signIn("owner", "adaeze@x.test", "Owner#2026")).rejects.toThrow("don't match");
+    await signIn("owner", "adaeze@x.test", "Newpass#1");
+  });
+
+  it("keeps the audit log append-only", async () => {
+    await expect(db.update(schema.auditLog).set({ action: "x" })).rejects.toThrow();
+    await expect(db.delete(schema.auditLog)).rejects.toThrow();
+  });
+
+  it("protects the last Super admin", async () => {
+    await expect(acc.setAdminDisabled(superA, superA.id, true)).rejects.toThrow("your own");
+    await expect(acc.setAdminRole(projA, superA.id, "finance")).rejects.toThrow("can't do this");
+    const s2 = await acc.createAdmin(superA, { name: "Bola Ade", email: "bola@siteproof.test", role: "project" });
+    await acc.setAdminRole(superA, s2.id, "finance");
+    expect((await reload(s2.id)).adminRole).toBe("finance");
+  });
+
+  it("flags due dates within 10 days and reports earnings", async () => {
+    expect(dueFlag("2026-01-10", false, "2026-01-01")).toEqual({ level: "soon", text: "Due in 9 days" });
+    expect(dueFlag("2026-01-20", false, "2026-01-01")).toBeNull();
+    expect(dueFlag("2025-12-30", false, "2026-01-01")?.level).toBe("over");
+    expect(dueFlag("2025-12-30", true, "2026-01-01")).toBeNull();
+    const due = await dueList([project.id]);
+    expect(Array.isArray(due)).toBe(true);
+    const e = await allEarnings();
+    expect(e.total.revenue).toBeGreaterThan(0);
+    expect(e.total.inspectorPay).toBe(3 * 2_400_000);
+    expect(e.share).toBeGreaterThan(0);
+    expect(e.share).toBeLessThan(100);
+  });
+});

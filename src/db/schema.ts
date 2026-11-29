@@ -1,0 +1,249 @@
+import { sql } from "drizzle-orm";
+import {
+  bigint, bigserial, boolean, check, date, doublePrecision, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+} from "drizzle-orm/pg-core";
+
+/* All money is stored in minor units (kobo for NGN, pence for GBP). SiteProof never holds escrow money:
+   "fund" and "release" payments are instructions to, and confirmations from, the licensed escrow partner. */
+
+export const userKind = pgEnum("user_kind", ["owner", "contractor", "inspector", "admin"]);
+export const adminRole = pgEnum("admin_role", ["super", "project", "finance"]);
+export const userStatus = pgEnum("user_status", ["invited", "pending", "active", "disabled"]);
+export const projectStatus = pgEnum("project_status", ["submitted", "accepted", "active", "complete", "rejected"]);
+export const scheduleStatus = pgEnum("schedule_status", ["draft", "submitted", "changes", "approved"]);
+export const stageStatus = pgEnum("stage_status", [
+  "unfunded", "funding", "funded", "requested", "inspecting", "review", "report", "approved", "paid", "disputed", "reinspect", "decision", "hold",
+]);
+export const inspectionKind = pgEnum("inspection_kind", ["standard", "spot", "reinspect"]);
+export const inspectionStatus = pgEnum("inspection_status", ["assigned", "submitted", "published", "aborted"]);
+export const paymentKind = pgEnum("payment_kind", ["fund", "release", "payout"]);
+export const paymentStatus = pgEnum("payment_status", ["pending", "verified", "confirmed", "rejected"]);
+export const currency = pgEnum("currency", ["NGN", "GBP"]);
+export const feeKind = pgEnum("fee_kind", ["setup", "inspection", "spot", "reinspect", "escrow"]);
+
+const ts = (name: string) => timestamp(name, { withTimezone: true });
+const money = (name: string) => bigint(name, { mode: "number" });
+
+export const users = pgTable("users", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: userKind("kind").notNull(),
+  adminRole: adminRole("admin_role"),
+  status: userStatus("status").notNull().default("pending"),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone"),
+  company: text("company"),
+  username: text("username"),
+  passwordHash: text("password_hash"),
+  ninVerified: boolean("nin_verified").notNull().default(false),
+  bvnVerified: boolean("bvn_verified").notNull().default(false),
+  approvedBy: uuid("approved_by"),
+  approvedAt: ts("approved_at"),
+  lastSignInAt: ts("last_sign_in_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [
+  uniqueIndex("users_email_kind").on(sql`lower(${t.email})`, t.kind),
+  uniqueIndex("users_username").on(sql`lower(${t.username})`),
+  check("admin_role_only_for_admins", sql`(${t.kind} = 'admin') = (${t.adminRole} is not null)`),
+]);
+
+export const sessions = pgTable("sessions", {
+  id: text("id").primaryKey(), // sha-256 of the token; the token itself only lives in the cookie
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
+  expiresAt: ts("expires_at").notNull(),
+  idleSeconds: integer("idle_seconds"), // inspectors: 60
+}, (t) => [index("sessions_user").on(t.userId)]);
+
+export const passwordResets = pgTable("password_resets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  tries: integer("tries").notNull().default(0),
+  usedAt: ts("used_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* Private inspector details. Only the Super admin can read these (address, bank, guarantor, NIN, credentials). */
+export const inspectorProfiles = pgTable("inspector_profiles", {
+  userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  inspectorType: text("inspector_type").notNull(),
+  corenNumber: text("coren_number"),
+  residentialAddress: text("residential_address"),
+  bankName: text("bank_name"),
+  bankAccount: text("bank_account"),
+  guarantorName: text("guarantor_name"),
+  guarantorPhone: text("guarantor_phone"),
+  nin: text("nin"),
+  inviteCodeHash: text("invite_code_hash"),
+  inviteExpiresAt: ts("invite_expires_at"),
+  submittedAt: ts("submitted_at"),
+});
+
+export const inspectorCredentials = pgTable("inspector_credentials", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: text("label").notNull(),
+  fileKey: text("file_key").notNull(),
+  uploadedAt: ts("uploaded_at").notNull().defaultNow(),
+});
+
+export const projects = pgTable("projects", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  code: text("code").notNull().unique(),
+  name: text("name").notNull(),
+  address: text("address").notNull(),
+  lat: doublePrecision("lat"),
+  lng: doublePrecision("lng"),
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  contractorId: uuid("contractor_id").references(() => users.id),
+  contractorInviteName: text("contractor_invite_name"),
+  contractorInvitePhone: text("contractor_invite_phone"),
+  contractorInviteEmail: text("contractor_invite_email"),
+  contractorInviteHash: text("contractor_invite_hash"),
+  contractorInviteExpiresAt: ts("contractor_invite_expires_at"),
+  plan: text("plan").notNull(),
+  escrow: boolean("escrow").notNull().default(true),
+  status: projectStatus("status").notNull().default("submitted"),
+  acceptedBy: uuid("accepted_by").references(() => users.id),
+  acceptedAt: ts("accepted_at"),
+  ownerSignedAt: ts("owner_signed_at"),
+  contractorSignedAt: ts("contractor_signed_at"),
+  scheduleStatus: scheduleStatus("schedule_status").notNull().default("draft"),
+  startDate: date("start_date"),
+  endDate: date("end_date"),
+  scheduleNote: text("schedule_note"),
+  scheduleSubmittedAt: ts("schedule_submitted_at"),
+  scheduleApprovedAt: ts("schedule_approved_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("projects_owner").on(t.ownerId), index("projects_contractor").on(t.contractorId)]);
+
+export const stages = pgTable("stages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  idx: integer("idx").notNull(),
+  name: text("name").notNull(),
+  completeMeans: text("complete_means").notNull(),
+  amount: money("amount").notNull(), // kobo
+  status: stageStatus("status").notNull().default("unfunded"),
+  plannedStart: date("planned_start"),
+  plannedEnd: date("planned_end"),
+  dueNotified: text("due_notified"), // "soon" | "over": last due-date alert sent
+  decisionNote: text("decision_note"),
+}, (t) => [uniqueIndex("stages_project_idx").on(t.projectId, t.idx)]);
+
+export const inspections = pgTable("inspections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id),
+  stageId: uuid("stage_id").notNull().references(() => stages.id),
+  inspectorId: uuid("inspector_id").notNull().references(() => users.id),
+  kind: inspectionKind("kind").notNull().default("standard"),
+  status: inspectionStatus("status").notNull().default("assigned"),
+  assignedAt: ts("assigned_at").notNull().defaultNow(),
+  deadline: ts("deadline").notNull(),
+  submittedAt: ts("submitted_at"),
+  verdict: text("verdict"), // "pass" | "fail"
+  notes: text("notes"),
+  lat: doublePrecision("lat"),
+  lng: doublePrecision("lng"),
+  publishedBy: uuid("published_by").references(() => users.id),
+  publishedAt: ts("published_at"),
+});
+
+export const inspectionMedia = pgTable("inspection_media", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  inspectionId: uuid("inspection_id").notNull().references(() => inspections.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(), // photo | video
+  fileKey: text("file_key").notNull(),
+  lat: doublePrecision("lat"),
+  lng: doublePrecision("lng"),
+  takenAt: ts("taken_at").notNull(),
+});
+
+/* Four-eyes control: a Project admin verifies, a different admin (Finance or Super) confirms. */
+export const payments = pgTable("payments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  kind: paymentKind("kind").notNull(),
+  projectId: uuid("project_id").notNull().references(() => projects.id),
+  stageId: uuid("stage_id").references(() => stages.id),
+  inspectionId: uuid("inspection_id").references(() => inspections.id),
+  payeeId: uuid("payee_id").references(() => users.id),
+  amount: money("amount").notNull(),
+  currency: currency("currency").notNull().default("NGN"),
+  status: paymentStatus("status").notNull().default("pending"),
+  externalRef: text("external_ref"),
+  verifiedBy: uuid("verified_by").references(() => users.id),
+  verifiedAt: ts("verified_at"),
+  confirmedBy: uuid("confirmed_by").references(() => users.id),
+  confirmedAt: ts("confirmed_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [
+  check("four_eyes", sql`${t.confirmedBy} is null or ${t.confirmedBy} <> ${t.verifiedBy}`),
+  check("confirm_after_verify", sql`${t.confirmedBy} is null or ${t.verifiedBy} is not null`),
+]);
+
+/* SiteProof's own charges. For escrow handling, marginAmount is SiteProof's share; the rest passes to the partner.
+   Rates are frozen on each row when it is charged. */
+export const fees = pgTable("fees", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id),
+  kind: feeKind("kind").notNull(),
+  label: text("label").notNull(),
+  amount: money("amount").notNull(),
+  currency: currency("currency").notNull(),
+  marginAmount: money("margin_amount"),
+  cardCost: money("card_cost"),
+  ref: text("ref"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const disputes = pgTable("disputes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  stageId: uuid("stage_id").notNull().references(() => stages.id),
+  raisedBy: uuid("raised_by").notNull().references(() => users.id),
+  reason: text("reason").notNull(),
+  decision: text("decision"),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  decidedAt: ts("decided_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const notifications = pgTable("notifications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  channels: text("channels").array().notNull(),
+  readAt: ts("read_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);
+
+/* Append-only: UPDATE and DELETE are blocked by a trigger (see migration 0001). */
+export const auditLog = pgTable("audit_log", {
+  id: bigserial("id", { mode: "number" }).primaryKey(),
+  at: ts("at").notNull().defaultNow(),
+  actorId: uuid("actor_id"),
+  actorLabel: text("actor_label").notNull(),
+  action: text("action").notNull(),
+  detail: text("detail").notNull().default(""),
+  projectId: uuid("project_id"),
+});
+
+/* Reporting rates (exchange rate, unit costs). Read-only in the app for now. */
+export const rates = pgTable("rates", {
+  key: text("key").primaryKey(),
+  value: doublePrecision("value").notNull(),
+  updatedBy: uuid("updated_by"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/* Copy of every email and message sent through the mock providers, so they can be read in development. */
+export const outbox = pgTable("outbox", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  channel: text("channel").notNull(), // Email | WhatsApp | SMS | Push
+  to: text("to").notNull(),
+  subject: text("subject"),
+  body: text("body").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
