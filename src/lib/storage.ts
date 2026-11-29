@@ -2,24 +2,33 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 
-/* Local disk storage for development. Swap for S3 / Cloudflare R2 in production (same two functions). */
-const ROOT = process.env.UPLOAD_DIR ?? path.join(process.cwd(), "uploads");
+/* STORAGE=db keeps files in Postgres (works on Vercel). STORAGE=disk writes to UPLOAD_DIR. Swap for S3/R2 in production. */
+const MODE = process.env.STORAGE ?? (process.env.VERCEL ? "db" : "disk");
+const ROOT = process.env.UPLOAD_DIR ?? path.join(/* turbopackIgnore: true */ process.cwd(), "uploads");
 const ALLOWED: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "application/pdf": "pdf" };
 const MAX = 50 * 1024 * 1024;
 
-export async function saveUpload(file: File): Promise<string> {
-  const ext = ALLOWED[file.type];
+export async function saveBytes(buf: Buffer, mime: string): Promise<string> {
+  const ext = ALLOWED[mime];
   if (!ext) throw new Error("Unsupported file type");
-  if (file.size > MAX) throw new Error("File too large");
-  await mkdir(ROOT, { recursive: true });
+  if (buf.length > MAX) throw new Error("File too large");
   const key = `${Date.now()}-${randomBytes(8).toString("hex")}.${ext}`;
-  await writeFile(path.join(ROOT, key), Buffer.from(await file.arrayBuffer()));
+  if (MODE === "db") await db.insert(schema.uploads).values({ key, mime, data: buf.toString("base64") });
+  else { await mkdir(ROOT, { recursive: true }); await writeFile(path.join(ROOT, key), buf); }
   return key;
 }
 
-export async function readUpload(key: string) {
+export async function saveUpload(file: File) {
+  return saveBytes(Buffer.from(await file.arrayBuffer()), file.type);
+}
+
+export async function readUpload(key: string): Promise<Buffer | null> {
   if (!/^[\w-]+\.(jpg|png|webp|mp4|mov|pdf)$/.test(key)) return null;
+  const [row] = await db.select().from(schema.uploads).where(eq(schema.uploads.key, key));
+  if (row) return Buffer.from(row.data, "base64");
   try {
     return await readFile(path.join(ROOT, key));
   } catch {

@@ -46,6 +46,14 @@ npm run dev                   # http://localhost:3000
 
 Read mock emails and messages (reset codes, invites) in the `outbox` table.
 
+## Test site on Vercel
+
+1. Import the GitHub repo in Vercel, and add a Neon Postgres database from the project's **Storage** tab (this sets `DATABASE_URL`).
+2. Add environment variables: `DEMO_MODE=1`, `SEED_DEMO=1`, `SESSION_SECRET` (any long random text), `CRON_SECRET` (any long random text).
+3. Deploy. Each build runs migrations and, with `SEED_DEMO=1`, resets the demo data. Photos are stored in Postgres on Vercel.
+
+`DEMO_MODE=1` shows the demo sign-ins on the home page, opens `/demo/outbox` (mock emails and messages, including reset codes), and relaxes the on-site GPS check. **Never set `DEMO_MODE` or `SEED_DEMO` on a real deployment.**
+
 ## Tests
 
 ```bash

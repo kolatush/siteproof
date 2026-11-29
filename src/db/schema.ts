@@ -247,3 +247,11 @@ export const outbox = pgTable("outbox", {
   body: text("body").notNull(),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+/* Uploaded files kept in the database (used on hosts without a writable disk, e.g. Vercel). Swap for S3/R2 at scale. */
+export const uploads = pgTable("uploads", {
+  key: text("key").primaryKey(),
+  mime: text("mime").notNull(),
+  data: text("data").notNull(), // base64
+  createdAt: ts("created_at").notNull().defaultNow(),
+});

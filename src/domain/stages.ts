@@ -4,6 +4,7 @@ import { ESCROW, INSPECTION_DEADLINE_HOURS, PAYOUT, PLANS, REPORTING, type PlanK
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { ngn } from "@/lib/format";
+import { DEMO } from "@/lib/demo";
 import { audit, notify, notifyAdmins, type Stage, type User } from "./common";
 import { getProject, lockStage, requireCap, requireKind } from "./guards";
 
@@ -159,7 +160,7 @@ export async function submitReport(actor: User | null, inspectionId: string, inp
     if (!ins || ins.inspectorId !== i.id) fail("Inspection not found");
     if (ins!.status !== "assigned") fail("This inspection has already been submitted");
     const p = await getProject(tx, ins!.projectId);
-    if (p.lat != null && p.lng != null) {
+    if (p.lat != null && p.lng != null && !DEMO) {
       const far = input.media.find((m) => distanceM(m.lat, m.lng, p.lat!, p.lng!) > 300);
       if (far) fail("Some photos weren't taken at the site. Take them on site with location on.");
     }

@@ -6,9 +6,20 @@ import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 
-if (process.env.NODE_ENV === "production") throw new Error("Don't seed production");
+import { deflateSync } from "node:zlib";
+if (process.env.NODE_ENV === "production" && process.env.SEED_DEMO !== "1") throw new Error("Refusing to seed: set SEED_DEMO=1 on a demo deployment only");
+
+/** A plain placeholder site photo (PNG), so seeded reports have pictures without any files on disk. */
+function png(w: number, h: number, rgb: [number, number, number], band: [number, number, number]) {
+  const crc = (b: Buffer) => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = (c >>> 1) ^ (0xedb88320 & -(c & 1)); } return ~c >>> 0; };
+  const chunk = (t: string, d: Buffer) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) { raw[y * (w * 3 + 1)] = 0; for (let x = 0; x < w; x++) { const c = y > h * 0.45 && x > w * 0.12 && x < w * 0.88 ? band : rgb; raw.set(c, y * (w * 3 + 1) + 1 + x * 3); } }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
 await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
-  inspector_credentials, inspector_profiles, password_resets, sessions, users, rates restart identity cascade`);
+  inspector_credentials, inspector_profiles, password_resets, sessions, users, rates, uploads restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>
   (await db.insert(schema.users).values({ kind: "admin", adminRole: role, name, email, status: "active", passwordHash: await hashPassword("Admin#2026") }).returning())[0];
@@ -52,7 +63,12 @@ const f1 = await st.startFunding(owner, ss[0].id);
 await st.verifyPayment(proj, f1.payment.id); await st.confirmPayment(fin, f1.payment.id);
 await st.requestInspection(c, ss[0].id);
 const x1 = await st.assignInspector(proj, ss[0].id, i1.id);
-const photos = Array.from({ length: 4 }, (_, k) => ({ kind: "photo" as const, fileKey: `seed-${k}.jpg`, ...site, takenAt: new Date() }));
+const photos = [];
+for (let k = 0; k < 4; k++) {
+  const key = `seed-${k}.png`;
+  await db.insert(schema.uploads).values({ key, mime: "image/png", data: png(320, 240, [150 + k * 15, 175, 190], [150, 140, 128]).toString("base64") });
+  photos.push({ kind: "photo" as const, fileKey: key, ...site, takenAt: new Date() });
+}
 await st.submitReport(i1, x1.id, { verdict: "pass", notes: "Setting out matches the drawing. Pegs and profiles checked.", ...site, media: photos });
 await st.publishReport(proj, x1.id);
 await st.approveStage(owner, ss[0].id);
