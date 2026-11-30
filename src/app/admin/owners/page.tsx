@@ -6,13 +6,13 @@ import { requireAdmin } from "@/lib/adminGuard";
 import { usersOfKind } from "@/lib/queries";
 import { when } from "@/lib/format";
 
-export const metadata = { title: "Owners" };
+export const metadata = { title: "Owner approvals" };
 
 export default async function Page() {
   const a = await requireAdmin("kyc");
   const owners = await usersOfKind("owner");
   return (
-    <AdminShell a={a} title="Owners" current="/admin/owners">
+    <AdminShell a={a} title="Owner approvals" current="/admin/owners">
       <section className="card"><div className="scroll"><table className="stack"><thead><tr><th>Name</th><th>Contact</th><th>Identity</th><th>Status</th><th /></tr></thead><tbody>
         {owners.map((o) => (
           <tr key={o.id}>

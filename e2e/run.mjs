@@ -71,6 +71,25 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await f.p.screenshot({ path: `${shots}/earnings.png`, fullPage: true });
   await f.c.close();
 }
+// Owners and contractors page
+{
+  const { c, p } = await ctx();
+  await signIn(p, "admin", "amaka@siteproof.ng", "Admin#2026");
+  await p.goto(`${BASE}/admin/relationships`);
+  ok(await p.getByRole("heading", { name: "Adaeze Okafor" }).isVisible() && await p.getByRole("heading", { name: "Tunde Bakare" }).isVisible(), "relationships page lists owners");
+  ok(await p.getByText("Sola Build").first().isVisible(), "owner rows show their contractors");
+  await p.screenshot({ path: `${shots}/relationships.png`, fullPage: true });
+  await p.getByRole("link", { name: "Contractor", exact: true }).click(); await p.waitForURL(/v=contractor/); await p.waitForTimeout(500);
+  ok(await p.getByRole("heading", { name: /Emeka Nwosu/ }).isVisible(), "grouping by contractor works");
+  await p.fill("#q", "Yaba"); await p.getByRole("button", { name: "Filter" }).click(); await p.waitForURL(/q=Yaba/); await p.waitForTimeout(500);
+  ok((await p.locator("tbody tr").count()) >= 1 && !(await p.getByText("4-bed bungalow").count()), "search filters the list");
+  await c.close();
+  const m = await ctx(390);
+  await signIn(m.p, "admin", "ngozi@siteproof.ng", "Admin#2026");
+  await m.p.goto(`${BASE}/admin/relationships`);
+  ok((await wide(m.p)) <= 390, "relationships page fits a 390px phone");
+  await m.c.close();
+}
 // Contractor requests inspection, project admin assigns, inspector submits from site
 {
   const { c, p } = await ctx();

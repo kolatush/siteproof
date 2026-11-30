@@ -6,7 +6,8 @@ import type { User } from "@/domain/common";
 const MENU: [string, string, Cap | null][] = [
   ["/admin", "Dashboard", null],
   ["/admin/projects", "Projects", "project"],
-  ["/admin/owners", "Owners", "kyc"],
+  ["/admin/relationships", "Owners and contractors", null],
+  ["/admin/owners", "Owner approvals", "kyc"],
   ["/admin/payments", "Payments", null],
   ["/admin/inspectors", "Inspectors", "inspectors"],
   ["/admin/earnings", "Earnings", "earnings"],
@@ -15,7 +16,7 @@ const MENU: [string, string, Cap | null][] = [
 ];
 
 export function AdminShell({ a, title, current, children }: { a: User; title: string; current: string; children: ReactNode }) {
-  const menu = MENU.filter(([href, , cap]) => (href === "/admin/payments" ? can(a.adminRole, "verify") || can(a.adminRole, "confirm") : !cap || can(a.adminRole, cap)))
+  const menu = MENU.filter(([href, , cap]) => (href === "/admin/payments" ? can(a.adminRole, "verify") || can(a.adminRole, "confirm") : href === "/admin/relationships" ? can(a.adminRole, "project") || can(a.adminRole, "earnings") : !cap || can(a.adminRole, cap)))
     .map(([h, l]) => [h, l] as [string, string]);
   return (
     <Shell title={title} label="SiteProof operations" kind="admin" current={current} menu={menu}
