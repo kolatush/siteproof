@@ -8,7 +8,7 @@ import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { activeInspectors, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
 import { PLANS, type PlanKey } from "@/lib/config";
-import { fd, gbp, ngn, when } from "@/lib/format";
+import { fd, ngn, when } from "@/lib/format";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const a = await requireAdmin(["project", "accept"]);
@@ -33,7 +33,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div className="row between"><div><Pid code={p.code} /> <span className="mute">{p.address}</span></div><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div>
         <div className="kv"><span>Owner</span><span>{o?.name} · {o?.status === "active" ? "approved" : "awaiting approval"}</span></div>
         <div className="kv"><span>Contractor</span><span>{c ? `${c.name} · ${c.status}` : `${p.contractorInviteName} · ${p.contractorInvitePhone} (not invited yet)`}</span></div>
-        <div className="kv"><span>Plan</span><span>{plan.name} · {gbp(plan.setupPence)} setup + {gbp(plan.perInspectionPence)} per inspection{p.escrow ? " · escrow" : ""}</span></div>
+        <div className="kv"><span>Plan</span><span>{plan.name} · {ngn(plan.setupKobo)} setup + {ngn(plan.perInspectionKobo)} per inspection{p.escrow ? " · escrow" : ""}</span></div>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
       </section>

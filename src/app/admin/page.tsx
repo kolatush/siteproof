@@ -8,7 +8,8 @@ import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { allProjects, notesFor } from "@/lib/queries";
 import { allEarnings } from "@/domain/reports";
-import { gbp, ngn } from "@/lib/format";
+import { feeKobo, ngn } from "@/lib/format";
+import { REPORTING } from "@/lib/config";
 
 export const metadata = { title: "Admin dashboard" };
 
@@ -35,7 +36,7 @@ export default async function Page() {
   if (can(role, "confirm")) toConfirm.filter((p) => p.verifiedBy !== a.id).forEach((p) => queue.push({ k: "c" + p.id, title: `Confirm ${p.kind} payment`, sub: `${P(p.projectId).code} · ${ngn(p.amount)}`, href: "/admin/payments" }));
   const fin = can(role, "earnings") ? await allEarnings() : null;
   const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
-  const fees = (await db.select().from(schema.fees)).filter((f) => f.currency === "GBP").reduce((t, f) => t + f.amount, 0);
+  const fees = (await db.select().from(schema.fees)).filter((f) => f.kind !== "escrow").reduce((t, f) => t + feeKobo(f, REPORTING.ngnPerGbp), 0);
   return (
     <AdminShell a={a} title="Overview" current="/admin">
       <section className="card">Hello, {a.name.split(" ")[0]}. {queue.length ? <b>{queue.length} item{queue.length === 1 ? "" : "s"} need{queue.length === 1 ? "s" : ""} you.</b> : "Nothing needs you right now."}</section>
@@ -44,7 +45,7 @@ export default async function Page() {
         {fin ? <Tile k="Company share" v={`${fin.share.toFixed(1)}%`} s={`${ngn(fin.total.kept)} kept of ${ngn(fin.total.revenue)}`} href="/admin/earnings" /> : null}
         {role !== "finance" ? <Tile k="Active projects" v={ps.filter((p) => p.status === "active").length} s={`${ps.length} total`} /> : null}
         {role !== "project" ? <Tile k="Released to contractors" v={ngn(sum(ss.filter((s) => s.status === "paid")))} s="Confirmed by the escrow partner" /> : null}
-        {role !== "project" ? <Tile k="SiteProof fees charged" v={gbp(fees)} s="Setup and inspections" /> : null}
+        {role !== "project" ? <Tile k="SiteProof fees charged" v={ngn(fees)} s="Setup and inspections" /> : null}
         {role !== "finance" ? <Tile k="Reports to review" v={ins.filter((x) => x.status === "submitted").length} s="Check, spot-check if needed, publish" /> : null}
         <Tile k="Payments to verify" v={toVerify.length} s={toVerify.length ? ngn(toVerify.reduce((t, p) => t + p.amount, 0)) : "Nothing waiting"} />
         <Tile k="Payments to confirm" v={toConfirm.length} s={toConfirm.length ? ngn(toConfirm.reduce((t, p) => t + p.amount, 0)) : "Nothing waiting"} />

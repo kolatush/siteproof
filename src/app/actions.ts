@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { ZodError } from "zod";
 import { UserError } from "@/lib/errors";
 import { currentUser, setSessionCookie, COOKIE } from "@/lib/session";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
+import * as sec from "@/domain/security";
 import * as auth from "@/lib/auth";
 import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
@@ -45,33 +46,97 @@ const kindOf = (f: FormData) => {
 const home = (k: Kind) => (k === "inspector" ? "/inspector" : `/${k}`);
 
 /* ---------- Sign-in and passwords ---------- */
+const PENDING = "sp_pending"; // admin sign-in between the password and the emailed code
+
+/** The site's own address, for links in emails. */
+async function origin() {
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
+  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
 export async function signInAction(_: State, f: FormData) {
   return run(async () => {
     const kind = kindOf(f);
-    const { token } = await auth.signIn(kind, s(f, "id"), raw(f, "password"));
-    await setSessionCookie(token, kind === "inspector");
+    const r = await auth.signIn(kind, s(f, "id"), raw(f, "password"));
+    if (r.pending) {
+      (await cookies()).set(PENDING, r.pending, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 15 * 60 });
+      return { go: "/admin/signin?step=code" };
+    }
+    await setSessionCookie(r.token!, kind === "inspector");
     return { go: home(kind) };
   });
+}
+export async function verifyLoginCodeAction(_: State, f: FormData) {
+  return run(async () => {
+    const jar = await cookies();
+    let token: string;
+    try { token = await auth.verifyLoginCode(jar.get(PENDING)?.value, s(f, "code")); } catch (e) {
+      if (e instanceof UserError && !/not right|expired. Send/.test(e.message)) jar.delete(PENDING);
+      throw e;
+    }
+    jar.delete(PENDING);
+    await setSessionCookie(token, false);
+    return { go: "/admin" };
+  });
+}
+export async function resendLoginCodeAction(_: State) {
+  return run(async () => {
+    const jar = await cookies();
+    const p = await auth.resendLoginCode(jar.get(PENDING)?.value);
+    jar.set(PENDING, p, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 15 * 60 });
+    return { ok: "New code sent. Check your email." };
+  });
+}
+export async function cancelLoginCodeAction() {
+  (await cookies()).delete(PENDING);
+  redirect("/admin/signin");
 }
 export async function signOutAction(f: FormData) {
   const jar = await cookies();
   await auth.signOut(jar.get(COOKIE)?.value);
   jar.delete(COOKIE);
   const k = s(f, "kind");
-  redirect(k === "inspector" ? "/inspector/signin" : "/");
+  redirect(k === "inspector" ? "/inspector/signin" : k === "admin" ? "/admin/signin" : "/");
 }
 export async function sendResetAction(_: State, f: FormData) {
   return run(async () => {
-    await auth.sendResetCode(kindOf(f), s(f, "id"));
-    return { ok: "If that account exists, we've emailed a 6-digit code to its registered email. It expires in 15 minutes.", data: { sent: "1", id: s(f, "id") } };
+    const id = s(f, "id");
+    if (!id) throw new UserError("Enter the email registered on your account");
+    await auth.sendResetLink(kindOf(f), id, await origin());
+    return { ok: "If that account exists, we've emailed a link to choose a new password. It works once and expires in 30 minutes.", data: { sent: "1" } };
   });
 }
-export async function resetAction(_: State, f: FormData) {
+export async function resetWithLinkAction(_: State, f: FormData) {
   return run(async () => {
-    if (raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
-    await auth.resetPassword(kindOf(f), s(f, "id"), s(f, "code"), raw(f, "password"));
-    return { ok: "Password changed. Sign in with your new password.", data: { done: "1" } };
+    const kind = await auth.resetWithLink(s(f, "t"), raw(f, "password"), raw(f, "password2"));
+    return { ok: "Password changed. Sign in with your new password.", data: { done: "1", kind } };
   });
+}
+
+/* ---------- Accounts and sign-in (Super admin) ---------- */
+export async function lockAccountAction(_: State, f: FormData) { return run(async () => `${await sec.lockAccount(await me(), s(f, "id"))} is locked and signed out.`); }
+export async function unlockAccountAction(_: State, f: FormData) { return run(async () => `${await sec.unlockAccount(await me(), s(f, "id"))} is unlocked.`); }
+export async function unlockAllAction(_: State) { return run(async () => { const n = await sec.unlockAll(await me()); return `${n} account${n === 1 ? "" : "s"} unlocked.`; }); }
+export async function lockAllAction(_: State, f: FormData) {
+  return run(async () => {
+    if (s(f, "confirm") !== "LOCK") throw new UserError("Type LOCK to confirm");
+    const n = await sec.lockAll(await me());
+    return `${n} accounts locked. Super admins can still sign in.`;
+  });
+}
+export async function adminResetLinkAction(_: State, f: FormData) { return run(async () => `Reset link emailed to ${await sec.adminSendResetLink(await me(), s(f, "id"), await origin())}.`); }
+
+/* ---------- Public site ---------- */
+export async function applyToInspectAction(_: State, f: FormData) {
+  return run(async () => {
+    await sec.applyToInspect({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), background: s(f, "background"), zone: s(f, "zone"), coren: s(f, "coren") });
+    return { ok: "Thanks. We've got your application and will email you about next steps.", data: { done: "1" } };
+  });
+}
+export async function useApplicationAction(_: State, f: FormData) {
+  return run(async () => { await sec.markApplicationUsed(await me(), s(f, "id")); return { go: "/admin/inspectors/onboard?app=" + s(f, "id") }; });
 }
 
 /* ---------- Joining ---------- */
@@ -79,7 +144,7 @@ export async function registerOwnerAction(_: State, f: FormData) {
   return run(async () => {
     if (raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
     await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn") });
-    const { token } = await auth.signIn("owner", s(f, "email"), raw(f, "password"));
+    const { token } = await auth.signIn("owner", s(f, "email"), raw(f, "password")) as { token: string };
     await setSessionCookie(token, false);
     return { go: "/owner" };
   });
@@ -88,7 +153,7 @@ export async function contractorJoinAction(_: State, f: FormData) {
   return run(async () => {
     if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
     await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin") });
-    const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password"));
+    const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password")) as { token: string };
     await setSessionCookie(token, false);
     return { go: "/contractor/dates?p=" + s(f, "projectId") };
   });

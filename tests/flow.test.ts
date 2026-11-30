@@ -5,7 +5,8 @@ import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 import { allEarnings, dueFlag, dueList } from "@/domain/reports";
-import { resetPassword, sendResetCode, signIn, userForToken } from "@/lib/auth";
+import { resetWithLink, sendResetLink, signIn, userForToken, verifyLoginCode } from "@/lib/auth";
+import * as sec from "@/domain/security";
 import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
 
 const site = { lat: 6.4698, lng: 3.5852 };
@@ -86,7 +87,7 @@ describe("SiteProof end-to-end workflow", () => {
     await acc.inspectorAccept(accept);
     await expect(signIn("inspector", "ada.nwankwo", "Ada#2026x")).rejects.toThrow("waiting for SiteProof");
     insp = await acc.validateInspector(superA, (await db.select().from(schema.users).where(eq(schema.users.username, "ada.nwankwo")))[0].id);
-    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x");
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     expect((await userForToken(token))?.id).toBe(insp.id);
     const i2 = await acc.inviteInspector(superA, { name: "Funmi Adeyemi", email: "funmi@x.test", phone: "+2348070000002", inspectorType: "Builder", guarantorName: "Mrs A", guarantorPhone: "+2348030000002" });
     await acc.inspectorAccept({ ...accept, email: "funmi@x.test", code: i2.code, username: "funmi.a", nin: "52345678901" });
@@ -94,7 +95,7 @@ describe("SiteProof end-to-end workflow", () => {
   });
 
   it("ends an inspector session after a minute of inactivity", async () => {
-    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x");
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 61_000) });
     expect(await userForToken(token)).toBeNull();
   });
@@ -132,13 +133,45 @@ describe("SiteProof end-to-end workflow", () => {
     expect(s.status).toBe("funded");
   });
 
-  it("resets a password with an emailed code, with limited tries", async () => {
-    await sendResetCode("owner", "adaeze@x.test");
-    const code = (await lastEmail("adaeze@x.test"))!.body.match(/code is (\d{6})/)![1];
-    await expect(resetPassword("owner", "adaeze@x.test", "111111" === code ? "222222" : "111111", "Newpass#1")).rejects.toThrow("wrong");
-    await expect(resetPassword("owner", "adaeze@x.test", code, "short")).rejects.toThrow("at least 8");
-    await resetPassword("owner", "adaeze@x.test", code, "Newpass#1");
+  it("resets a password with a one-time emailed link", async () => {
+    await sendResetLink("owner", "adaeze@x.test", "https://siteproof.test");
+    const t = (await lastEmail("adaeze@x.test"))!.body.match(/reset\/new\?t=([\w-]+)/)![1];
+    await expect(resetWithLink(t, "short", "short")).rejects.toThrow("at least 8");
+    await expect(resetWithLink(t, "Newpass#1", "Newpass#2")).rejects.toThrow("don't match");
+    await resetWithLink(t, "Newpass#1", "Newpass#1");
+    await expect(resetWithLink(t, "Newpass#3", "Newpass#3")).rejects.toThrow("already been used");
     await expect(signIn("owner", "adaeze@x.test", "Owner#2026")).rejects.toThrow("don't match");
+    await signIn("owner", "adaeze@x.test", "Newpass#1");
+  });
+
+  it("locks an account after 3 wrong passwords, then unlocks after 10 minutes", async () => {
+    await expect(signIn("owner", "adaeze@x.test", "wrong1")).rejects.toThrow("don't match");
+    await expect(signIn("owner", "adaeze@x.test", "wrong2")).rejects.toThrow("don't match");
+    await expect(signIn("owner", "adaeze@x.test", "wrong3")).rejects.toThrow("locked after 3 failed");
+    await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked"); // even the right password
+    await db.update(schema.users).set({ lockedUntil: new Date(Date.now() - 1000) }).where(eq(schema.users.email, "adaeze@x.test"));
+    await signIn("owner", "adaeze@x.test", "Newpass#1");
+  });
+
+  it("asks admins for an emailed code at sign-in", async () => {
+    await db.update(schema.users).set({ passwordHash: await (await import("@/lib/auth")).hashPassword("Admin#2026") }).where(eq(schema.users.id, superA.id));
+    const r = await signIn("admin", superA.email, "Admin#2026");
+    expect(r.token).toBeUndefined();
+    const code = (await lastEmail(superA.email))!.body.match(/code is (\d{6})/)![1];
+    await expect(verifyLoginCode(r.pending, code === "000000" ? "111111" : "000000")).rejects.toThrow("not right");
+    const token = await verifyLoginCode(r.pending, code);
+    expect((await userForToken(token))?.id).toBe(superA.id);
+    await expect(verifyLoginCode(r.pending, code)).rejects.toThrow("Start again");
+  });
+
+  it("lets the Super admin lock, unlock and send reset links, but never for Super admins", async () => {
+    await expect(sec.lockAll(projA)).rejects.toThrow();
+    await expect(sec.adminSendResetLink(superA, superA.id, "https://x")).rejects.toThrow();
+    const n = await sec.lockAll(superA);
+    expect(n).toBeGreaterThan(3);
+    await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked by SiteProof");
+    await expect(sec.adminSendResetLink(superA, owner.id, "https://x")).resolves.toBe("adaeze@x.test");
+    await sec.unlockAll(superA);
     await signIn("owner", "adaeze@x.test", "Newpass#1");
   });
 

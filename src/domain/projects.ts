@@ -19,7 +19,7 @@ const projectIn = z.object({
   name: z.string().trim().min(3, "Give the project a name"),
   address: z.string().trim().min(8, "Enter the site address"),
   lat: z.number().optional(), lng: z.number().optional(),
-  plan: z.enum(Object.keys(PLANS) as [PlanKey, ...PlanKey[]]),
+  plan: z.enum(Object.keys(PLANS).filter((k) => !PLANS[k as PlanKey].hidden) as [PlanKey, ...PlanKey[]]),
   escrow: z.boolean(),
   stages: z.array(stageIn).min(2, "Add at least two stages").max(20),
   contractorName: z.string().trim().min(2, "Enter the contractor's name"),
@@ -41,7 +41,7 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
   const o = requireKind(actor, "owner");
   const d = projectIn.parse(input);
   const plan = PLANS[d.plan];
-  const charge = await services.card.charge({ amountPence: plan.setupPence, description: `${plan.name} plan setup fee`, cardToken: d.cardToken });
+  const charge = await services.card.charge({ amountKobo: plan.setupKobo, description: `${plan.name} plan setup fee`, cardToken: d.cardToken });
   if (!charge.ok) fail("Payment failed: " + charge.reason);
   return db.transaction(async (tx) => {
     const code = await nextCode();
@@ -54,8 +54,8 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
       projectId: p.id, idx: i, name: s.name, completeMeans: s.completeMeans, amount: s.amountNaira * 100,
     })));
     await tx.insert(schema.fees).values({
-      projectId: p.id, kind: "setup", label: `${plan.name} plan setup fee`, amount: plan.setupPence, currency: "GBP", ref: charge.ref,
-      cardCost: Math.round(plan.setupPence * REPORTING.cardPct / 100 + REPORTING.cardFixedPence),
+      projectId: p.id, kind: "setup", label: `${plan.name} plan setup fee`, amount: plan.setupKobo, currency: "NGN", ref: charge.ref,
+      cardCost: Math.round(plan.setupKobo * REPORTING.cardPct / 100 + REPORTING.cardFixedKobo),
     });
     await audit(tx, o, "Project submitted", `${code} · ${d.name}`, p.id);
     await notify(tx, o.id, `Project ${code} submitted. SiteProof will review your build plan, then invite ${d.contractorName}.`);

@@ -23,6 +23,7 @@ const MENU: [string, string, Cap | null][] = [
   ["/admin/earnings", "Earnings", "earnings"],
   ["/admin/control", "Control", "admins"],
   ["/admin/audit", "Audit log", "audit"],
+  ["/admin/accounts", "Accounts and sign-in", "admins"],
 ];
 
 export function AdminShell({ a, title, current, children }: { a: User; title: string; current: string; children: ReactNode }) {

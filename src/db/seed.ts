@@ -19,7 +19,7 @@ function png(w: number, h: number, rgb: [number, number, number], band: [number,
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
 await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
-  inspector_credentials, inspector_profiles, password_resets, sessions, users, rates, uploads restart identity cascade`);
+  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>
   (await db.insert(schema.users).values({ kind: "admin", adminRole: role, name, email, status: "active", passwordHash: await hashPassword("Admin#2026") }).returning())[0];

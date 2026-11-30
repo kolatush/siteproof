@@ -1,27 +1,57 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
 import { ActionForm, Submit } from "./ActionForm";
-import { resetAction, sendResetAction } from "@/app/actions";
+import { resetWithLinkAction, sendResetAction } from "@/app/actions";
 
+const signInFor = (kind: string) => (kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin/signin" : `/signin/${kind}`);
+
+/** Step 1: ask for a one-time link by email. */
 export function Reset({ kind }: { kind: string }) {
-  const [id, setId] = useState("");
-  const back = kind === "inspector" ? "/inspector/signin" : `/signin/${kind}`;
+  const back = signInFor(kind);
   return (
     <section className="card">
       <h1 style={{ marginBottom: 6 }}>Reset your password</h1>
-      <p className="sm mute">We'll email a 6-digit code to the email address registered on your account. Enter it below to choose a new password.</p>
-      <ActionForm action={sendResetAction} hidden={{ kind }}>
-        <div className="field"><label htmlFor="rid">{kind === "inspector" ? "Username or email" : "Email"}</label><input id="rid" name="id" value={id} onChange={(e) => setId(e.target.value)} required /></div>
-        <Submit cls="alt">Email me a code</Submit>
-      </ActionForm>
-      <hr style={{ border: 0, borderTop: "1px solid var(--line)", margin: "18px 0" }} />
-      <ActionForm action={resetAction} hidden={{ kind, id }} render={(s) => s?.data?.done ? <Link className="btn act" href={back}>Sign in</Link> : (
+      <p className="sm mute">We'll email a link to the address registered on your account. Open it to choose a new password yourself. The link works once and expires in 30 minutes.</p>
+      <ActionForm action={sendResetAction} hidden={{ kind }} render={(st) => st?.data?.sent ? (
         <>
-          <div className="field"><label htmlFor="code">6-digit code</label><input id="code" name="code" inputMode="numeric" maxLength={6} required /></div>
+          <div className="alert okb">Check your inbox for the reset link.</div>
+          <p className="sm mute">No email after a few minutes? Check your spam folder, or <a href={`/reset/${kind}`}>send another link</a>.</p>
+          <Link className="btn alt" href={back}>Back to sign-in</Link>
+        </>
+      ) : (
+        <>
+          <div className="field"><label htmlFor="rid">{kind === "inspector" ? "Username or email" : "Email"}</label><input id="rid" name="id" autoComplete="username" required /></div>
+          <div className="row between"><Submit>Email me a reset link</Submit><Link href={back}>Back to sign-in</Link></div>
+        </>
+      )} />
+    </section>
+  );
+}
+
+/** Step 2: the page the emailed link opens. */
+export function NewPassword({ token, forName, kind, error }: { token: string; forName?: string; kind?: string; error?: string }) {
+  if (error) return (
+    <section className="card">
+      <h1 style={{ marginBottom: 6 }}>This link can't be used</h1>
+      <div className="alert err" role="alert">{error}</div>
+      <p className="sm mute">Go to your sign-in page and choose Forgot password to get a new link.</p>
+      <div className="row"><Link className="btn alt" href="/signin/owner">Owner sign-in</Link><Link className="btn alt" href="/signin/contractor">Contractor sign-in</Link><Link className="btn alt" href="/inspector/signin">Inspector app</Link></div>
+    </section>
+  );
+  return (
+    <section className="card">
+      <h1 style={{ marginBottom: 6 }}>Choose a new password</h1>
+      <p className="sm mute">For {forName}. You'll be signed out on every device.</p>
+      <ActionForm action={resetWithLinkAction} hidden={{ t: token }} render={(st) => st?.data?.done ? (
+        <>
+          <div className="alert okb" role="status">{st.ok}</div>
+          <Link className="btn act" href={signInFor(st.data.kind ?? kind ?? "owner")}>Sign in</Link>
+        </>
+      ) : (
+        <>
           <div className="field"><label htmlFor="pw">New password</label><input id="pw" name="password" type="password" autoComplete="new-password" required /><span className="hint">At least 8 characters, including a number.</span></div>
           <div className="field"><label htmlFor="pw2">Repeat new password</label><input id="pw2" name="password2" type="password" autoComplete="new-password" required /></div>
-          <div className="row between"><Submit>Change password</Submit><Link href={back}>Back to sign-in</Link></div>
+          <Submit>Change password</Submit>
         </>
       )} />
     </section>

@@ -6,7 +6,7 @@ import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
 import { approveScheduleAction, approveStageAction, disputeStageAction, scheduleChangesAction, startFundingAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
 import { feesOf, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
-import { fd, gbp, ngn, when } from "@/lib/format";
+import { fd, money, ngn, when } from "@/lib/format";
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ created?: string }> }) {
   const o = await requireUser("owner");
@@ -72,7 +72,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       })}
 
       <section className="card"><h2>SiteProof fees</h2>
-        {fees.length ? fees.map((f) => <div className="kv" key={f.id}><span>{f.label}<div className="sm mute">{when(f.createdAt)} · {f.ref}</div></span><span className="num">{f.currency === "GBP" ? gbp(f.amount) : ngn(f.amount)}</span></div>) : <p className="sm mute">No fees yet.</p>}
+        {fees.length ? fees.map((f) => <div className="kv" key={f.id}><span>{f.label}<div className="sm mute">{when(f.createdAt)} · {f.ref}</div></span><span className="num">{money(f.amount, f.currency)}</span></div>) : <p className="sm mute">No fees yet.</p>}
       </section>
     </OwnerShell>
   );

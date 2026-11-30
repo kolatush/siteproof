@@ -18,10 +18,17 @@ async function ctx(w = 1280, extra = {}) {
   p.on("console", (m) => { if (m.type() === "error" && !/401|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   return { c, p };
 }
+const lastBody = async (to) => (await db.query("select body from outbox where \"to\" = $1 order by created_at desc limit 1", [to])).rows[0]?.body ?? "";
 const signIn = async (p, kind, id, pw) => {
-  await p.goto(`${BASE}${kind === "inspector" ? "/inspector/signin" : "/signin/" + kind}`);
+  await p.goto(`${BASE}${kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin" : "/signin/" + kind}`);
   await p.fill("#id", id); await p.fill("#password", pw);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  if (kind === "admin") {
+    await p.waitForURL(/step=code/);
+    const code = (await lastBody(id)).match(/code is (\d{6})/)[1];
+    await p.fill("#code", code);
+    await p.getByRole("button", { name: "Verify and sign in" }).click();
+  }
   await p.waitForURL((u) => !/signin/.test(u.pathname));
 };
 const click = async (p, name) => { await p.getByRole("button", { name, exact: true }).first().click(); await p.waitForTimeout(600); };
@@ -134,21 +141,94 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const { c, p } = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4699, longitude: 3.5853 } });
   await signIn(p, "inspector", "bayo.ogun", "Inspect#2026");
   await db.query("update sessions set last_seen_at = now() - interval '61 seconds'");
-  await p.goto(`${BASE}/inspector`);
+  // The app may already be redirecting itself to sign-in, which can abort this navigation; either way it must end on sign-in.
+  await p.goto(`${BASE}/inspector`).catch(() => {});
+  await p.waitForURL(/signin/, { timeout: 5000 });
   ok(/signin/.test(p.url()), "inspector signed out after a minute without activity");
   await c.close();
 }
-// Password reset by emailed code
+// Password reset by a one-time emailed link
 {
   const { c, p } = await ctx();
   await p.goto(`${BASE}/reset/owner`);
-  await p.fill("#rid", "adaeze@example.com"); await click(p, "Email me a code");
-  const { rows } = await db.query("select body from outbox where \"to\" = 'adaeze@example.com' order by created_at desc limit 1");
-  const code = rows[0].body.match(/code is (\d{6})/)[1];
-  await p.fill("#code", code); await p.fill("#pw", "Owner#2027"); await p.fill("#pw2", "Owner#2027"); await click(p, "Change password");
-  ok(await p.getByText("Password changed").isVisible(), "owner reset password with emailed code");
+  await p.fill("#rid", "adaeze@example.com"); await click(p, "Email me a reset link");
+  ok(await p.getByText("Check your inbox for the reset link").isVisible(), "reset link requested");
+  const link = (await lastBody("adaeze@example.com")).match(/(https?:\/\/\S+\/reset\/new\?t=[\w-]+)/)[1];
+  await p.goto(link);
+  await p.fill("#pw", "Owner#2027"); await p.fill("#pw2", "Owner#2027"); await click(p, "Change password");
+  ok(await p.getByText("Password changed").first().isVisible(), "owner chose a new password from the emailed link");
+  await p.goto(link);
+  ok(await p.getByText("already been used").isVisible(), "reset link works only once");
   await signIn(p, "owner", "adaeze@example.com", "Owner#2027");
   ok(/\/owner/.test(p.url()), "owner signed in with new password");
+  await c.close();
+}
+// Lock after 3 failed sign-ins; Super admin unlocks from Accounts and sign-in
+{
+  const { c, p } = await ctx();
+  await p.goto(`${BASE}/signin/contractor`);
+  for (let i = 0; i < 3; i++) { await p.fill("#id", "emeka@emekabuilders.ng"); await p.fill("#password", "wrong" + i); await click(p, "Sign in"); }
+  ok(await p.getByText("locked after 3 failed sign-ins").isVisible(), "account locks after 3 failed sign-ins");
+  await p.fill("#id", "emeka@emekabuilders.ng"); await p.fill("#password", "Build#2026"); await click(p, "Sign in");
+  ok(/signin/.test(p.url()) && await p.getByText("locked").first().isVisible(), "locked account can't sign in with the right password");
+  const a = await ctx();
+  await signIn(a.p, "admin", "ngozi@siteproof.ng", "Admin#2026");
+  await a.p.goto(`${BASE}/admin/accounts?f=locked`);
+  ok(await a.p.getByText("Emeka").first().isVisible(), "Super admin sees the locked contractor");
+  await a.p.screenshot({ path: `${shots}/accounts.png`, fullPage: true });
+  await click(a.p, "Unlock");
+  ok(await a.p.getByText("No accounts match").isVisible(), "Super admin unlocked the account");
+  await a.p.goto(`${BASE}/admin/accounts?f=admin`);
+  const superRow = a.p.locator("tr", { hasText: "ngozi@siteproof.ng" });
+  ok(await superRow.getByText("This is you").isVisible() && !(await superRow.getByText("Send reset link").count()), "no reset link for the Super admin's own account");
+  ok((await a.p.locator("tr", { hasText: "tayo@siteproof.ng" }).getByRole("button", { name: "Send reset link" }).count()) === 1, "Super admin can send a reset link to a Project admin");
+  await a.c.close();
+  await signIn(p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
+  ok(/\/contractor/.test(p.url()), "unlocked contractor signs in");
+  await c.close();
+}
+// Project admin can't open Accounts and sign-in
+{
+  const { c, p } = await ctx();
+  await signIn(p, "admin", "tayo@siteproof.ng", "Admin#2026");
+  const r = await p.goto(`${BASE}/admin/accounts`);
+  ok(r.status() === 404, "Accounts and sign-in is for the Super admin only");
+  await c.close();
+}
+// Public site
+{
+  const { c, p } = await ctx(1280);
+  await p.goto(`${BASE}/`);
+  ok(await p.getByRole("heading", { name: "Build at home, from anywhere" }).isVisible(), "landing page headline");
+  ok((await p.locator('a[href*="admin"]').count()) === 0, "public site has no admin link");
+  ok((await p.locator(".slides img").count()) >= 9, "landing photo slideshows");
+  ok(await p.getByText("Free for contractors and inspectors.").first().isVisible(), "free badge");
+  ok(await p.locator("#fees").getByText("₦600,000").isVisible(), "fees in naira");
+  await p.selectOption("#lp-cur", "GBP");
+  ok(await p.locator("#fees").getByText(/£334\.\d\d/).isVisible(), "fees shown in pounds");
+  await p.selectOption("#lp-cur", "NGN");
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.getByRole("link", { name: "Inspector app (download)" }).click(); await p.waitForTimeout(800);
+  ok(await p.evaluate(() => { const r = document.querySelector("#getapp h2").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), "Inspector app sign-in option goes to the download section");
+  await p.getByRole("button", { name: "Apply to inspect" }).click();
+  await p.fill("#ap-name", "Kunle Bello"); await p.fill("#ap-email", "kunle@example.com"); await p.fill("#ap-phone", "08030000000");
+  await click(p, "Send application");
+  ok(await p.getByText("We've got your application").first().isVisible(), "Apply to inspect sends an application");
+  await p.screenshot({ path: `${shots}/landing.png`, fullPage: true });
+  const m = await ctx(390);
+  await m.p.goto(`${BASE}/`);
+  ok((await wide(m.p)) <= 390, "landing page fits a 390px phone");
+  await m.p.goto(`${BASE}/inspector/signin`);
+  ok((await wide(m.p)) <= 390, "inspector sign-in with background fits a phone");
+  await m.p.screenshot({ path: `${shots}/inspector-signin.png` });
+  await m.c.close();
+  const a = await ctx();
+  await signIn(a.p, "admin", "ngozi@siteproof.ng", "Admin#2026");
+  await a.p.goto(`${BASE}/admin/inspectors/onboard`);
+  await a.p.locator(".kv", { hasText: "Kunle Bello" }).getByRole("button", { name: "Use in invite form" }).click();
+  await a.p.waitForURL(/app=/);
+  ok((await a.p.inputValue("#iemail")) === "kunle@example.com", "website application fills the inspector invite form");
+  await a.c.close();
   await c.close();
 }
 await browser.close(); await db.end();

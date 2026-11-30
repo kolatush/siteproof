@@ -13,7 +13,7 @@ export async function currentUser(touch = true): Promise<User | null> {
 
 export async function requireUser(kind: User["kind"]): Promise<User> {
   const u = await currentUser();
-  if (!u || u.kind !== kind) redirect(kind === "inspector" ? "/inspector/signin" : `/signin/${kind}`);
+  if (!u || u.kind !== kind) redirect(kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin/signin" : `/signin/${kind}`);
   return u;
 }
 

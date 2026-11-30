@@ -8,7 +8,10 @@ Independent stage inspections and escrow-backed stage payments for building proj
 
 | Area | What works |
 |---|---|
-| Accounts | Sign-in for owners, contractors, admins and inspectors. Password reset by a 6-digit code emailed to the registered address (15 minutes, 5 tries). Owner sign-up with NIN and BVN checks. |
+| Accounts | Sign-in for owners, contractors, admins and inspectors. Any account locks for 10 minutes after 3 wrong passwords, then unlocks itself. Password reset by a one-time link emailed to the registered address (30 minutes). Owner sign-up with NIN and BVN checks. |
+| Admin sign-in | Unlisted at `/admin` (no link from the public site, not indexed). Two steps: password, then a 6-digit code emailed to the admin (10 minutes, 3 tries). |
+| Accounts and sign-in (Super admin) | Lock or unlock any account, Unlock all, Lock all (Super admins excluded), and email a reset link to anyone except a Super admin. |
+| Public site | Landing page with photo slideshows, how it works, who it's for, Apply to inspect (lands on Onboard inspectors), inspector app download section, fees in naira with a currency picker (GBP, USD, EUR, CAD at indicative CBN rates in `FX`, `src/lib/config.ts`), FAQs and contact. |
 | Owners | Create a project with a build plan (stages, "complete means", amounts), pay the setup fee, approve or send back the contractor's dates, fund stages in order, approve or dispute each inspection report. |
 | Contractors | Invited only after the Super admin accepts the project. Join with the invite code, NIN check and signed agreement. Set project and stage start and end dates for the owner to approve. Request inspections. |
 | Due dates | Every project and stage shows its due date. Within 10 days it's flagged "Due in N days", then "Overdue". Contractors get a dashboard card and Push, WhatsApp and email alerts (`dueScan`). |
@@ -28,7 +31,7 @@ All outside services sit behind small interfaces in `src/lib/services/index.ts`,
 |---|---|---|
 | Escrow partner | Returns made-up references | The licensed partner's API |
 | NIN and BVN | Any 11 digits pass, ending in `000` fails | e.g. Smile ID, Dojah, Prembly |
-| Card payments (GBP fees) | Token `decline` is declined | e.g. Stripe |
+| Card payments (owner fees in naira) | Token `decline` is declined | e.g. Stripe |
 | Email, WhatsApp, SMS, Push | Written to the `outbox` table | e.g. Postmark, WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
 | File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
 
@@ -46,7 +49,7 @@ npm run db:seed               # demo data; prints the sign-ins
 npm run dev                   # http://localhost:3000
 ```
 
-Read mock emails and messages (reset codes, invites) in the `outbox` table.
+Read mock emails and messages (reset links, admin sign-in codes, invites) in the `outbox` table.
 
 ## Test site on Vercel
 
@@ -54,7 +57,7 @@ Read mock emails and messages (reset codes, invites) in the `outbox` table.
 2. Add environment variables: `DEMO_MODE=1`, `SEED_DEMO=1`, `SESSION_SECRET` (any long random text), `CRON_SECRET` (any long random text).
 3. Deploy. Each build runs migrations and, with `SEED_DEMO=1`, resets the demo data. Photos are stored in Postgres on Vercel.
 
-`DEMO_MODE=1` shows the demo sign-ins on the home page, opens `/demo/outbox` (mock emails and messages, including reset codes), and relaxes the on-site GPS check. **Never set `DEMO_MODE` or `SEED_DEMO` on a real deployment.**
+`DEMO_MODE=1` shows the demo sign-ins on the home page, opens `/demo/outbox` (mock emails and messages, including reset links and admin sign-in codes), and relaxes the on-site GPS check. **Never set `DEMO_MODE` or `SEED_DEMO` on a real deployment.**
 
 ## Tests
 

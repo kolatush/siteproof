@@ -94,7 +94,7 @@ const inviteSchema = z.object({
 export async function inviteInspector(actor: User | null, input: z.input<typeof inviteSchema>) {
   const a = requireCap(actor, "onboard");
   const d = inviteSchema.parse(input);
-  if (/engineer/i.test(d.inspectorType) && !d.corenNumber) fail("Enter the COREN registration number");
+  if (/coren/i.test(d.inspectorType) && !d.corenNumber) fail("Enter the COREN registration number");
   if (await emailTaken("inspector", d.email)) fail("An inspector with this email already exists");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const u = await db.transaction(async (tx) => {

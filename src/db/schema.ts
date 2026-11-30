@@ -40,6 +40,10 @@ export const users = pgTable("users", {
   approvedBy: uuid("approved_by"),
   approvedAt: ts("approved_at"),
   lastSignInAt: ts("last_sign_in_at"),
+  // Sign-in security: locks after 3 wrong passwords for 10 minutes; a Super admin can also lock until unlocked.
+  failedSignIns: integer("failed_sign_ins").notNull().default(0),
+  lockedUntil: ts("locked_until"),
+  lockedByAdmin: boolean("locked_by_admin").notNull().default(false),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("users_email_kind").on(sql`lower(${t.email})`, t.kind),
@@ -62,6 +66,30 @@ export const passwordResets = pgTable("password_resets", {
   codeHash: text("code_hash").notNull(),
   expiresAt: ts("expires_at").notNull(),
   tries: integer("tries").notNull().default(0),
+  usedAt: ts("used_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* Admin sign-in, second step: a 6-digit code emailed after the password is right. The pending token lives in a short cookie. */
+export const loginCodes = pgTable("login_codes", {
+  id: text("id").primaryKey(), // sha-256 of the pending token
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  tries: integer("tries").notNull().default(0),
+  usedAt: ts("used_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* "Apply to inspect" from the public website. A Super admin uses one to fill the inspector invite form. */
+export const inspectorApplications = pgTable("inspector_applications", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  email: text("email").notNull(),
+  phone: text("phone").notNull(),
+  background: text("background").notNull(),
+  zone: text("zone").notNull(),
+  coren: text("coren"),
   usedAt: ts("used_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });

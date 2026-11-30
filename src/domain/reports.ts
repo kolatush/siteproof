@@ -63,13 +63,15 @@ const K = (pence: number) => pence * REPORTING.ngnPerGbp; // pence -> kobo at th
 
 export async function projectEarnings(p: Project): Promise<Earnings> {
   const f = await db.select().from(schema.fees).where(eq(schema.fees.projectId, p.id));
-  const gbp = f.filter((x) => x.currency === "GBP"), ngnF = f.filter((x) => x.currency === "NGN");
-  const setup = K(gbp.filter((x) => x.kind === "setup").reduce((a, x) => a + x.amount, 0));
-  const inspections = K(gbp.filter((x) => x.kind !== "setup").reduce((a, x) => a + x.amount, 0));
-  const margin = ngnF.reduce((a, x) => a + (x.marginAmount ?? 0), 0);
+  // Owner fees are in naira; fees charged in pounds before the switch are converted at the reporting rate.
+  const kobo = (x: (typeof f)[number], v: number) => (x.currency === "GBP" ? K(v) : v);
+  const owner = f.filter((x) => x.kind !== "escrow");
+  const setup = owner.filter((x) => x.kind === "setup").reduce((a, x) => a + kobo(x, x.amount), 0);
+  const inspections = owner.filter((x) => x.kind !== "setup").reduce((a, x) => a + kobo(x, x.amount), 0);
+  const margin = f.filter((x) => x.kind === "escrow").reduce((a, x) => a + (x.marginAmount ?? 0), 0);
   const pays = await db.select().from(schema.payments).where(and(eq(schema.payments.projectId, p.id), eq(schema.payments.kind, "payout")));
   const inspectorPay = pays.filter((x) => x.status !== "rejected").reduce((a, x) => a + x.amount, 0);
-  const card = K(gbp.reduce((a, x) => a + (x.cardCost ?? 0), 0));
+  const card = owner.reduce((a, x) => a + kobo(x, x.cardCost ?? 0), 0);
   const identity = (p.contractorId ? 3 : 2) * REPORTING.idCheckKobo;
   const people = [p.ownerId, p.contractorId].filter(Boolean) as string[];
   const notes = await db.select().from(schema.notifications).where(inArray(schema.notifications.userId, people));

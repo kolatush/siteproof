@@ -185,7 +185,7 @@ export async function publishReport(actor: User | null, inspectionId: string) {
   if (!ins || ins.status !== "submitted") fail("This report isn't waiting to be published");
   const p = await getProject(db, ins!.projectId);
   const plan = PLANS[p.plan as PlanKey];
-  const charge = await services.card.charge({ amountPence: plan.perInspectionPence, description: "Inspection fee", cardToken: "on-file" });
+  const charge = await services.card.charge({ amountKobo: plan.perInspectionKobo, description: "Inspection fee", cardToken: "on-file" });
   if (!charge.ok) fail("The owner's card was declined: " + charge.reason);
   await db.transaction(async (tx) => {
     const s = await lockStage(tx, ins!.stageId);
@@ -194,8 +194,8 @@ export async function publishReport(actor: User | null, inspectionId: string) {
     const kind = ins!.kind === "standard" ? "inspection" : ins!.kind;
     await tx.insert(schema.fees).values({
       projectId: p.id, kind, label: `${kind === "inspection" ? "Inspection" : kind === "spot" ? "Spot-check" : "Re-inspection"}, stage ${n(s)}`,
-      amount: plan.perInspectionPence, currency: "GBP", ref: charge.ref,
-      cardCost: Math.round(plan.perInspectionPence * REPORTING.cardPct / 100 + REPORTING.cardFixedPence),
+      amount: plan.perInspectionKobo, currency: "NGN", ref: charge.ref,
+      cardCost: Math.round(plan.perInspectionKobo * REPORTING.cardPct / 100 + REPORTING.cardFixedKobo),
     });
     await audit(tx, a, "Report published", `${p.code} stage ${n(s)} · fee charged`, p.id);
     if (ins!.kind === "standard") await notify(tx, p.ownerId, `The inspection report for stage ${n(s)} of ${p.name} is ready. Approve it to release payment, or dispute it.`);

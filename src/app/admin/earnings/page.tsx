@@ -39,8 +39,8 @@ export default async function Page() {
         <section className="card"><h2>Costs by type</h2><Bars fmt={ngn} rows={[["Inspector pay", t.inspectorPay], ["Card processing", t.card], ["Identity checks", t.identity], ["Messages", t.messages], ["Hosting and storage", t.hosting]]} /></section>
       </div>
       <section className="card" style={{ marginTop: 18 }}><h2>Assumptions</h2><p className="sm mute">Placeholder rates until real supplier prices are agreed. Only SiteProof's {ESCROW.marginPct}% escrow margin counts as revenue; the partner's {ESCROW.partnerPct}% passes straight through. Charges keep the rate they were made at.</p>
-        <div className="kv"><span>Exchange rate</span><span>₦{REPORTING.ngnPerGbp.toLocaleString("en-GB")} per £1</span></div>
-        <div className="kv"><span>Card processing</span><span>{REPORTING.cardPct}% + £{(REPORTING.cardFixedPence / 100).toFixed(2)} per charge</span></div>
+        <div className="kv"><span>Older fees charged in pounds</span><span>counted at ₦{REPORTING.ngnPerGbp.toLocaleString("en-GB")} per £1</span></div>
+        <div className="kv"><span>Card processing</span><span>{REPORTING.cardPct}% + ₦{(REPORTING.cardFixedKobo / 100).toLocaleString("en-GB")} per charge</span></div>
         <div className="kv"><span>Identity check (NIN or BVN)</span><span>{ngn(REPORTING.idCheckKobo)} each</span></div>
         <div className="kv"><span>Messages</span><span>WhatsApp {ngn(REPORTING.messageKobo.WhatsApp)} · SMS {ngn(REPORTING.messageKobo.SMS)} · Email {ngn(REPORTING.messageKobo.Email)}</span></div>
         <div className="kv"><span>Hosting and storage</span><span>{ngn(REPORTING.hostingKoboPerProjectMonth)} per project per month</span></div>

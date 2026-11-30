@@ -13,3 +13,7 @@ export const addDays = (iso: string, n: number) => isoDate(new Date(Date.parse(i
 export const daysBetween = (a: string, b: string) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / 86_400_000);
 export const when = (t?: Date | null) =>
   t ? t.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" }) : "";
+/** A fee in its own currency (owner fees are in naira; older ones may be in pounds). */
+export const money = (amount: number, currency: string) => (currency === "GBP" ? gbp(amount) : ngn(amount));
+/** Owner fees in naira, counting older pound fees at the reporting rate. */
+export const feeKobo = (f: { amount: number; currency: string }, ngnPerGbp: number) => (f.currency === "GBP" ? f.amount * ngnPerGbp : f.amount);

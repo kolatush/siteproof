@@ -16,7 +16,7 @@ export interface IdentityProvider {
   verifyBvn(bvn: string, name: string): Promise<{ ok: boolean; reason?: string }>;
 }
 export interface CardProvider {
-  charge(input: { amountPence: number; description: string; cardToken: string }): Promise<{ ok: boolean; ref: string; reason?: string }>;
+  charge(input: { amountKobo: number; description: string; cardToken: string }): Promise<{ ok: boolean; ref: string; reason?: string }>;
 }
 export interface MessageProvider {
   send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string): Promise<void>;

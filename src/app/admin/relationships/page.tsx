@@ -4,7 +4,8 @@ import { AdminShell } from "@/components/AdminShell";
 import { Chip, Due, PROJ, Pid, SCHED, STAGE, Tile } from "@/components/ui";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
-import { gbp, ngn } from "@/lib/format";
+import { feeKobo, ngn } from "@/lib/format";
+import { REPORTING } from "@/lib/config";
 import type { Project, User } from "@/domain/common";
 
 export const metadata = { title: "Owners and contractors" };
@@ -34,7 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
       held: ss.filter((s) => HELD.includes(s.status)).reduce((t, s) => t + s.amount, 0),
       released: ss.filter((s) => s.status === "paid").reduce((t, s) => t + s.amount, 0),
       waiting: open.reduce((t, x) => t + x.amount, 0), waitingN: open.length,
-      fees: fees.filter((f) => f.projectId === p.id && f.currency === "GBP").reduce((t, f) => t + f.amount, 0),
+      fees: fees.filter((f) => f.projectId === p.id && f.kind !== "escrow").reduce((t, f) => t + feeKobo(f, REPORTING.ngnPerGbp), 0),
       paidN: ss.filter((s) => s.status === "paid").length, stagesN: ss.length,
       cur: cur ? { idx: cur.idx, name: cur.name, status: cur.status } : undefined,
     };
@@ -109,7 +110,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
             })}
             {g.rows.length > 1 ? <tr className="tot"><td data-l="Total" colSpan={3}>Total for {g.label.split(" (")[0]}</td><td data-l="Payments"><Money r={{ budget: sum(g.rows, "budget"), held: sum(g.rows, "held"), released: sum(g.rows, "released"), waiting: sum(g.rows, "waiting"), waitingN: g.rows.reduce((t, x) => t + x.waitingN, 0) }} /></td><td /></tr> : null}
           </tbody></table></div>
-          {!byContractor && g.rows.some((r) => r.fees) ? <p className="sm mute" style={{ marginTop: 8 }}>SiteProof fees paid by this owner: {gbp(g.rows.reduce((t, r) => t + r.fees, 0))}</p> : null}
+          {!byContractor && g.rows.some((r) => r.fees) ? <p className="sm mute" style={{ marginTop: 8 }}>SiteProof fees paid by this owner: {ngn(g.rows.reduce((t, r) => t + r.fees, 0))}</p> : null}
         </section>
       )) : <section className="card"><p className="mute">No owners or contractors match.</p></section>}
       <p className="sm mute">"With escrow" is held by the escrow partner, not SiteProof. "Waiting approval" is funding or release payments still waiting for the two-admin check.</p>

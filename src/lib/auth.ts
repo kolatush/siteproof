@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { INSPECTOR_IDLE_SECONDS, RESET_CODE_MINUTES, RESET_CODE_TRIES, SESSION_DAYS } from "./config";
+import { INSPECTOR_IDLE_SECONDS, LOCK_MINUTES, LOGIN_CODE_MINUTES, LOGIN_CODE_TRIES, MAX_FAILED_SIGN_INS, RESET_LINK_MINUTES, SESSION_DAYS } from "./config";
 import { fail } from "./errors";
 import { audit, type User } from "@/domain/common";
 import { services } from "./services";
@@ -31,24 +31,109 @@ export async function findAccount(kind: Kind, id: string) {
   return rows[0] ?? null;
 }
 
-/** Sign in. Returns the raw session token to put in the cookie. */
-export async function signIn(kind: Kind, id: string, password: string) {
-  const u = await findAccount(kind, id);
-  // Same message whether the account exists or not.
-  if (!u || !u.passwordHash || !(await checkPassword(password, u.passwordHash))) fail("That sign-in and password don't match");
-  const user = u!;
-  if (user.status === "disabled") fail("This account is disabled. Contact SiteProof.");
-  if (kind === "inspector" && user.status !== "active") fail("Your account is waiting for SiteProof to validate it");
+const hhmm = (t: Date) => t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
+type Row = typeof schema.users.$inferSelect;
+
+/** Is this account locked right now? Locks from failed sign-ins end on their own after LOCK_MINUTES. */
+export function lockState(u: Pick<Row, "lockedByAdmin" | "lockedUntil">): { locked: false } | { locked: true; by: "admin" | "fails"; until?: Date } {
+  if (u.lockedByAdmin) return { locked: true, by: "admin" };
+  if (u.lockedUntil && u.lockedUntil.getTime() > Date.now()) return { locked: true, by: "fails", until: u.lockedUntil };
+  return { locked: false };
+}
+export function lockMessage(st: ReturnType<typeof lockState>) {
+  if (!st.locked) return "";
+  return st.by === "admin"
+    ? "This account has been locked by SiteProof. Contact support to unlock it."
+    : `This account is locked after ${MAX_FAILED_SIGN_INS} failed sign-ins. Try again after ${hhmm(st.until!)}, reset your password, or ask SiteProof to unlock it.`;
+}
+
+/** Count a wrong password (or too many wrong admin codes). The third in a row locks the account for LOCK_MINUTES. */
+async function failedSignIn(u: Row): Promise<string> {
+  const expired = u.lockedUntil && u.lockedUntil.getTime() <= Date.now();
+  const fails = (expired ? 0 : u.failedSignIns) + 1;
+  if (fails < MAX_FAILED_SIGN_INS) {
+    await db.update(schema.users).set({ failedSignIns: fails, ...(expired ? { lockedUntil: null } : {}) }).where(eq(schema.users.id, u.id));
+    return "That sign-in and password don't match";
+  }
+  const until = new Date(Date.now() + LOCK_MINUTES * 60_000);
+  await db.update(schema.users).set({ failedSignIns: 0, lockedUntil: until }).where(eq(schema.users.id, u.id));
+  await audit(db, null, "Account locked", `${u.name} · ${MAX_FAILED_SIGN_INS} failed sign-ins · unlocks at ${hhmm(until)}`);
+  await services.messages.send("Email", u.email,
+    `Your SiteProof account was locked after ${MAX_FAILED_SIGN_INS} failed sign-in attempts. It unlocks automatically at ${hhmm(until)} (Lagos time). If this wasn't you, reset your password.`,
+    "Your SiteProof account is locked");
+  return lockMessage({ locked: true, by: "fails", until });
+}
+
+async function startSession(user: Row, how: string) {
   const token = randomBytes(32).toString("base64url");
   await db.insert(schema.sessions).values({
     id: sha(token),
     userId: user.id,
     expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000),
-    idleSeconds: kind === "inspector" ? INSPECTOR_IDLE_SECONDS : null,
+    idleSeconds: user.kind === "inspector" ? INSPECTOR_IDLE_SECONDS : null,
   });
-  await db.update(schema.users).set({ lastSignInAt: new Date() }).where(eq(schema.users.id, user.id));
-  await audit(db, user, "Signed in");
-  return { token, user };
+  await db.update(schema.users).set({ lastSignInAt: new Date(), failedSignIns: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
+  await audit(db, user, "Signed in", how);
+  return token;
+}
+
+/** Check the password. Owners, contractors and inspectors get a session token.
+ *  Admins get a pending token instead and a 6-digit code by email (second step). */
+export async function signIn(kind: Kind, id: string, password: string): Promise<{ token: string; pending?: undefined } | { pending: string; token?: undefined }> {
+  const u = await findAccount(kind, id);
+  const st = u ? lockState(u) : { locked: false as const };
+  if (st.locked) fail(lockMessage(st));
+  // Same message whether the account exists or not.
+  if (!u || !u.passwordHash) fail("That sign-in and password don't match");
+  const user = u!;
+  if (!(await checkPassword(password, user.passwordHash!))) fail(await failedSignIn(user));
+  if (user.status === "disabled") fail("This account is disabled. Contact SiteProof.");
+  if (kind === "inspector" && user.status !== "active") fail("Your account is waiting for SiteProof to validate it");
+  if (kind === "admin") return { pending: await sendLoginCode(user) };
+  return { token: await startSession(user, "Email and password") };
+}
+
+/** Admin second step: email a fresh 6-digit code. Returns the pending token (kept in a short-lived cookie). */
+export async function sendLoginCode(user: Row, oldPending?: string) {
+  if (oldPending) await db.delete(schema.loginCodes).where(eq(schema.loginCodes.id, sha(oldPending)));
+  const pending = randomBytes(24).toString("base64url");
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await db.insert(schema.loginCodes).values({ id: sha(pending), userId: user.id, codeHash: sha(code), expiresAt: new Date(Date.now() + LOGIN_CODE_MINUTES * 60_000) });
+  await services.messages.send("Email", user.email,
+    `Your SiteProof admin sign-in code is ${code}. It expires in ${LOGIN_CODE_MINUTES} minutes. Never share it with anyone.`, "Your SiteProof sign-in code");
+  await audit(db, user, "Two-step code sent", "Password accepted");
+  return pending;
+}
+
+export async function resendLoginCode(pending: string | undefined) {
+  const [r] = pending ? await db.select().from(schema.loginCodes).where(eq(schema.loginCodes.id, sha(pending))) : [];
+  if (!r || r.usedAt) fail("Start again: enter your email and password");
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, r!.userId));
+  const st = lockState(u);
+  if (st.locked) fail(lockMessage(st));
+  return sendLoginCode(u, pending);
+}
+
+/** Check the emailed code. Three wrong codes end the attempt and count as a failed sign-in. */
+export async function verifyLoginCode(pending: string | undefined, code: string): Promise<string> {
+  const [r] = pending ? await db.select().from(schema.loginCodes).where(eq(schema.loginCodes.id, sha(pending))) : [];
+  if (!r || r.usedAt) fail("Start again: enter your email and password");
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, r!.userId));
+  const st = lockState(u);
+  if (st.locked || u.status === "disabled") { await db.delete(schema.loginCodes).where(eq(schema.loginCodes.id, r!.id)); fail(st.locked ? lockMessage(st) : "This account is disabled. Contact SiteProof."); }
+  if (r!.expiresAt.getTime() < Date.now()) fail("That code has expired. Send a new code.");
+  if (r!.codeHash !== sha(code.trim())) {
+    const tries = r!.tries + 1;
+    if (tries >= Math.min(3, LOGIN_CODE_TRIES)) {
+      await db.delete(schema.loginCodes).where(eq(schema.loginCodes.id, r!.id));
+      const msg = await failedSignIn(u);
+      fail(msg.startsWith("That sign-in") ? "Too many wrong codes. Sign in again." : msg);
+    }
+    await db.update(schema.loginCodes).set({ tries }).where(eq(schema.loginCodes.id, r!.id));
+    fail(`That code is not right. ${3 - tries} ${3 - tries === 1 ? "try" : "tries"} left.`);
+  }
+  await db.update(schema.loginCodes).set({ usedAt: new Date() }).where(eq(schema.loginCodes.id, r!.id));
+  return startSession(u, "Password and two-step code");
 }
 
 /** Resolve a session token. Inspector sessions end after a minute without activity. */
@@ -63,7 +148,7 @@ export async function userForToken(token: string | undefined, touch = true): Pro
     return null;
   }
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, s.userId));
-  if (!u || u.status === "disabled") return null;
+  if (!u || u.status === "disabled" || u.lockedByAdmin) return null;
   if (touch) await db.update(schema.sessions).set({ lastSeenAt: new Date() }).where(eq(schema.sessions.id, id));
   return u;
 }
@@ -72,41 +157,52 @@ export async function signOut(token: string | undefined) {
   if (token) await db.delete(schema.sessions).where(eq(schema.sessions.id, sha(token)));
 }
 
-/** Email a 6-digit reset code. Always looks successful, so it can't be used to discover accounts. */
-export async function sendResetCode(kind: Kind, id: string) {
+/** Email a one-time link to choose a new password. Always looks successful, so it can't be used to discover accounts.
+ *  `by` is set when a Super admin sends it for someone. */
+export async function sendResetLink(kind: Kind, id: string, origin: string) {
   const u = await findAccount(kind, id);
   if (!u || u.status === "disabled") return;
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await emailResetLink(u, origin, null);
+}
+
+export async function emailResetLink(u: Row, origin: string, by: User | null) {
+  const token = randomBytes(32).toString("base64url");
   await db.update(schema.passwordResets).set({ usedAt: new Date() })
     .where(and(eq(schema.passwordResets.userId, u.id), isNull(schema.passwordResets.usedAt)));
   await db.insert(schema.passwordResets).values({
-    userId: u.id, codeHash: sha(code), expiresAt: new Date(Date.now() + RESET_CODE_MINUTES * 60_000),
+    userId: u.id, codeHash: sha(token), expiresAt: new Date(Date.now() + RESET_LINK_MINUTES * 60_000),
   });
   await services.messages.send("Email", u.email,
-    `Your SiteProof password reset code is ${code}. It expires in ${RESET_CODE_MINUTES} minutes. If you didn't ask for this, ignore this email.`,
-    "Your SiteProof reset code");
-  await audit(db, u, "Password reset code sent");
+    `${by ? "A SiteProof administrator started a password reset for your account. " : ""}Choose a new password here: ${origin}/reset/new?t=${token} . The link works once and expires in ${RESET_LINK_MINUTES} minutes. If you didn't expect this, ignore this email.`,
+    "Reset your SiteProof password");
+  await audit(db, by ?? u, "Password reset link emailed", `${u.name} · ${u.email}`);
 }
 
-export async function resetPassword(kind: Kind, id: string, code: string, newPassword: string) {
-  const u = await findAccount(kind, id);
-  const bad = "That code is wrong or has expired. Ask for a new one.";
-  if (!u) fail(bad);
-  const user = u!;
-  const [r] = await db.select().from(schema.passwordResets)
-    .where(and(eq(schema.passwordResets.userId, user.id), isNull(schema.passwordResets.usedAt)))
-    .orderBy(sql`${schema.passwordResets.createdAt} desc`).limit(1);
-  if (!r || r.expiresAt.getTime() < Date.now() || r.tries >= RESET_CODE_TRIES) fail(bad);
-  if (r!.codeHash !== sha(code.trim())) {
-    await db.update(schema.passwordResets).set({ tries: r!.tries + 1 }).where(eq(schema.passwordResets.id, r!.id));
-    fail(r!.tries + 1 >= RESET_CODE_TRIES ? "Too many wrong codes. Ask for a new one." : "That code is wrong. Check your email and try again.");
-  }
+/** Who a reset link is for, if it's still good. */
+export async function resetLinkUser(token: string | undefined) {
+  if (!token) return { error: "That link has expired or is not valid. Request a new one." };
+  const [r] = await db.select().from(schema.passwordResets).where(eq(schema.passwordResets.codeHash, sha(token)));
+  if (!r) return { error: "That link has expired or is not valid. Request a new one." };
+  if (r.usedAt) return { error: "That link has already been used or replaced by a newer one. Request a new one." };
+  if (r.expiresAt.getTime() < Date.now()) return { error: "That link has expired. Request a new one." };
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, r.userId));
+  return u && u.status !== "disabled" ? { user: u, reset: r } : { error: "That link has expired or is not valid. Request a new one." };
+}
+
+/** Set a new password from a reset link. Clears failed sign-ins and time locks (not a lock set by an admin). */
+export async function resetWithLink(token: string, newPassword: string, again: string) {
+  const r = await resetLinkUser(token);
+  if (!("user" in r) || !r.user) fail(r.error!);
+  const { user, reset } = r as { user: Row; reset: typeof schema.passwordResets.$inferSelect };
   const p = passwordProblem(newPassword);
   if (p) fail(p);
+  if (newPassword !== again) fail("The two passwords don't match");
   await db.transaction(async (tx) => {
-    await tx.update(schema.passwordResets).set({ usedAt: new Date() }).where(eq(schema.passwordResets.id, r!.id));
-    await tx.update(schema.users).set({ passwordHash: await hashPassword(newPassword) }).where(eq(schema.users.id, user.id));
+    await tx.update(schema.passwordResets).set({ usedAt: new Date() }).where(eq(schema.passwordResets.id, reset.id));
+    await tx.update(schema.users).set({ passwordHash: await hashPassword(newPassword), failedSignIns: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
     await tx.delete(schema.sessions).where(eq(schema.sessions.userId, user.id)); // sign out everywhere
-    await audit(tx, user, "Password changed with reset code");
+    await audit(tx, user, "Password changed with emailed link");
   });
+  await services.messages.send("Email", user.email, "Your SiteProof password was changed. If this wasn't you, contact SiteProof support now.", "Your SiteProof password was changed");
+  return user.kind;
 }
