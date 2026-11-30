@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { ESCROW, FX, PLANS } from "@/lib/config";
-import { ApplyToInspect, Fees, FromPrice, SignInMenu, Slides } from "@/components/Landing";
+import { FX, PLANS } from "@/lib/config";
+import { ApplyToInspect, FromPrice, SignInMenu, SiteFooter, SiteNavLinks, Slides } from "@/components/Landing";
 import { QrPlaceholder, StepIcon } from "@/components/LandingArt";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +16,11 @@ const FAQ: [string, string][] = [
 ];
 
 export default function Home() {
-  const plans = Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([key, p]) => ({ key, name: p.name, who: p.who, setup: p.setupKobo / 100, per: p.perInspectionKobo / 100 }));
-  const from = Math.min(...plans.map((p) => p.setup));
+  const from = Math.min(...Object.values(PLANS).filter((p) => !p.hidden).map((p) => p.setupKobo / 100));
   return (
     <div className="wrap lp">
       <nav className="lpnav" aria-label="Site">
-        <a href="#how">How it works</a><a href="#who">Who it&apos;s for</a><a href="#fees">Fees</a><a href="#faq">FAQs</a><a href="#contact">Contact</a>
+        <SiteNavLinks />
         <SignInMenu />
       </nav>
 
@@ -31,7 +30,7 @@ export default function Home() {
           <h1>Build at home, from anywhere</h1>
           <p className="lead">Every stage is checked on site by an independent inspector before the escrow partner releases payment. SiteProof never holds your money.</p>
           <div className="row"><Link className="btn act big" href="/register">Get started</Link><a className="btn alt big" href="#how">See how it works</a></div>
-          <p className="sm mute" style={{ marginTop: 12 }}>Setup from <FromPrice naira={from} fx={FX} />. No subscription. Free for contractors and inspectors.</p>
+          <p className="sm mute" style={{ marginTop: 12 }}>Setup from <FromPrice naira={from} fx={FX} />. No subscription. Free for contractors and inspectors. <Link href="/pricing">See pricing</Link></p>
         </div>
         <div className="heroside">
           <Slides k="hero" cls="hero-ph" />
@@ -89,13 +88,16 @@ export default function Home() {
         </div>
       </section>
 
-      <section className="lpsec" id="fees"><Fees plans={plans} fx={FX} marginPct={ESCROW.marginPct} /></section>
+      <section className="lpsec faq" id="faq"><div className="center-col"><p className="kick">FAQs</p><h2>Questions people ask</h2><p className="mute">Straight answers about money, inspectors and reports.</p>
+        <div className="faqlist">{FAQ.map(([q, a]) => <details key={q}><summary><span>{q}</span><i aria-hidden="true" /></summary><p>{a}</p></details>)}</div></div></section>
 
-      <section className="lpsec faq" id="faq"><h2>FAQs</h2>{FAQ.map(([q, a]) => <details key={q}><summary>{q}</summary><p className="sm" style={{ margin: "8px 0 0" }}>{a}</p></details>)}</section>
+      <section className="lpsec" id="contact"><div className="center-col"><p className="kick">Contact</p><h2>Talk to us</h2><p className="mute">Questions before you start? We reply within one working day, UK and Nigeria hours.</p>
+        <div className="contactrow">
+          <a className="contactcard" href="mailto:hello@siteproof.ng"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><small>Email</small><b>hello@siteproof.ng</b></span></a>
+          <a className="contactcard" href="tel:+2348123233332"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg></span><span><small>Phone or WhatsApp</small><b>+234 812 323 3332</b></span></a>
+        </div></div></section>
 
-      <section className="lpsec" id="contact"><h2>Contact</h2><p>Questions before you start? Email <a href="mailto:hello@siteproof.ng">hello@siteproof.ng</a> or message us on WhatsApp. We reply within one working day, UK and Nigeria hours.</p></section>
-
-      <footer className="lpfoot sm mute"><div className="row between"><span>© 2026 SiteProof. SiteProof is not a bank and never holds customer money. Stage payments are held by a licensed escrow partner.</span><span><a href="#contact">Contact</a> · Privacy · Terms</span></div></footer>
+      <SiteFooter />
     </div>
   );
 }

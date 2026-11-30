@@ -203,10 +203,17 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok((await p.locator('a[href*="admin"]').count()) === 0, "public site has no admin link");
   ok((await p.locator(".slides img").count()) >= 9, "landing photo slideshows");
   ok(await p.getByText("Free for contractors and inspectors.").first().isVisible(), "free badge");
-  ok(await p.locator("#fees").getByText("₦600,000").isVisible(), "fees in naira");
+  ok((await p.locator("#fees").count()) === 0, "fees are not on the home page");
+  ok((await p.locator('a[href="tel:+2348123233332"]').count()) === 1, "contact shows the phone number");
+  await p.locator(".lpnav").getByRole("link", { name: "Pricing" }).click(); await p.waitForURL(/\/pricing/);
+  ok(await p.getByRole("heading", { name: "Simple pricing, set in naira" }).isVisible() && (await p.locator(".pcard").count()) === 3, "Pricing page shows the three plans");
+  ok(await p.locator(".pcard.featured").getByText("₦600,000").isVisible(), "pricing in naira");
   await p.selectOption("#lp-cur", "GBP");
-  ok(await p.locator("#fees").getByText(/£334\.\d\d/).isVisible(), "fees shown in pounds");
+  ok(await p.locator(".pcard.featured").getByText(/£334\.\d\d/).isVisible(), "pricing shown in pounds");
   await p.selectOption("#lp-cur", "NGN");
+  await p.screenshot({ path: `${shots}/pricing.png`, fullPage: true });
+  await p.locator(".lpnav").getByRole("link", { name: "FAQs" }).click(); await p.waitForURL((u) => u.pathname === "/");
+  await p.waitForTimeout(500);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
   await p.getByRole("link", { name: "Inspector app (download)" }).click(); await p.waitForTimeout(800);
   ok(await p.evaluate(() => { const r = document.querySelector("#getapp h2").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), "Inspector app sign-in option goes to the download section");
@@ -218,6 +225,8 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const m = await ctx(390);
   await m.p.goto(`${BASE}/`);
   ok((await wide(m.p)) <= 390, "landing page fits a 390px phone");
+  await m.p.goto(`${BASE}/pricing`);
+  ok((await wide(m.p)) <= 390, "Pricing page fits a 390px phone");
   await m.p.goto(`${BASE}/inspector/signin`);
   ok((await wide(m.p)) <= 390, "inspector sign-in with background fits a phone");
   await m.p.screenshot({ path: `${shots}/inspector-signin.png` });

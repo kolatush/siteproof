@@ -31,8 +31,9 @@ export function Slides({ k, cls = "" }: { k: string; cls?: string }) {
 }
 
 function goApp(e?: { preventDefault(): void }) {
-  e?.preventDefault();
   const el = document.getElementById("getapp");
+  if (!el) return; // on other pages the link's href (/#getapp) takes over
+  e?.preventDefault();
   el?.scrollIntoView({ behavior: "smooth", block: "center" });
   el?.querySelector(".getapp")?.classList.add("flash");
   setTimeout(() => el?.querySelector(".getapp")?.classList.remove("flash"), 2200);
@@ -53,7 +54,7 @@ export function SignInMenu() {
       {open ? <div className="lpmenu" id="lp-signin">
         <Link href="/signin/owner">Owner sign in</Link>
         <Link href="/signin/contractor">Contractor sign in</Link>
-        <a href="#getapp" onClick={(e) => { setOpen(false); goApp(e); }}>Inspector app (download)</a>
+        <a href="/#getapp" onClick={(e) => { setOpen(false); goApp(e); }}>Inspector app (download)</a>
       </div> : null}
       <Link className="btn act" href="/register">Get started</Link>
     </span>
@@ -92,23 +93,51 @@ export function FromPrice({ naira, fx }: { naira: number; fx: Fx }) {
   return <>{fmt(naira, cur in fx.rates ? cur : "NGN", fx)}</>;
 }
 
-export function Fees({ plans, fx, marginPct }: { plans: Plan[]; fx: Fx; marginPct: number }) {
+const FEAT: Record<string, string[]> = {
+  starter: ["Up to 5 payment stages", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments"],
+  standard: ["6 to 10 payment stages", "Everything in Starter", "Due-date alerts for every stage", "Re-inspection if you dispute a report"],
+  engineer: ["Up to 10 payment stages", "A COREN-registered engineer on every visit", "Structural checks on every report", "Everything in Standard"],
+};
+
+/** The Pricing page body: currency picker and plan cards. Prices are set in naira; other currencies are a guide. */
+export function PricingPlans({ plans, fx }: { plans: Plan[]; fx: Fx }) {
   const [c, setCur] = useCurrency();
   const cur = c in fx.rates ? c : "NGN";
   return (
     <>
-      <div className="row between"><h2>Fees</h2>
-        <div className="field" style={{ margin: 0, minWidth: "14rem" }}><label htmlFor="lp-cur">Show prices in</label>
-          <select id="lp-cur" value={cur} onChange={(e) => setCur(e.target.value)}>{Object.entries(fx.names).map(([k, [sym, name]]) => <option key={k} value={k}>{sym} {k} · {name}</option>)}</select></div>
+      <div className="curpick"><label htmlFor="lp-cur">Show prices in</label>
+        <select id="lp-cur" value={cur} onChange={(e) => setCur(e.target.value)}>{Object.entries(fx.names).map(([k, [sym, name]]) => <option key={k} value={k}>{sym} {k} · {name}</option>)}</select></div>
+      <div className="plans3">
+        {plans.map((p) => (
+          <article key={p.key} className={"pcard" + (p.key === "standard" ? " featured" : "")}>
+            {p.key === "standard" ? <span className="popbadge">Most popular</span> : null}
+            <h2>{p.name}</h2><p className="sm mute pwho">{p.who}</p>
+            <div className="pprice"><span className="amt">{fmt(p.setup, cur, fx)}</span><span className="sm mute">one-off setup</span></div>
+            <div className="pper"><b>{fmt(p.per, cur, fx)}</b> <span className="sm mute">per inspection</span></div>
+            <ul className="pfeat">{(FEAT[p.key] ?? []).map((f) => <li key={f}>{f}</li>)}</ul>
+            <Link className={"btn " + (p.key === "standard" ? "act" : "alt")} href="/register">Get started</Link>
+          </article>
+        ))}
       </div>
-      <p className="freebadge"><span aria-hidden="true">✓</span> Free for contractors and inspectors. They never pay SiteProof anything. Only owners pay.</p>
-      <p className="mute">Prices are set in naira. Pay by card in naira or in your own currency; we charge the same value at the day&apos;s exchange rate.</p>
-      <div className="scroll" style={{ marginTop: 14 }}><table className="stack"><thead><tr><th>Plan</th><th>For</th><th className="r">Setup</th><th className="r">Per inspection</th></tr></thead><tbody>
-        {plans.map((p) => <tr key={p.key}><td data-l="Plan"><b>{p.name}</b></td><td data-l="For" className="sm">{p.who}</td><td data-l="Setup" className="r num">{fmt(p.setup, cur, fx)}</td><td data-l="Per inspection" className="r num">{fmt(p.per, cur, fx)}</td></tr>)}
-      </tbody></table></div>
-      <p className="sm mute" style={{ marginTop: 10 }}>Escrow handling on each stage you fund: the partner&apos;s fee plus a SiteProof margin of {marginPct}%, shown before you pay.{cur !== "NGN" ? ` Amounts in ${cur} use the CBN official rate of ${fx.asOf} and are a guide; the naira price is what counts.` : ""}</p>
+      {cur !== "NGN" ? <p className="sm mute pnote">Amounts in {cur} use the CBN official rate of {fx.asOf} and are a guide; the naira price is what counts.</p> : null}
     </>
   );
+}
+
+/** Top links of the public site; on other pages they point back to the home page sections. */
+export function SiteNavLinks({ current }: { current?: "pricing" }) {
+  const h = current ? "/" : "";
+  return (
+    <>
+      <Link href={`${h}#how`}>How it works</Link><Link href={`${h}#who`}>Who it&apos;s for</Link>
+      <Link href="/pricing" aria-current={current === "pricing" ? "page" : undefined}>Pricing</Link>
+      <Link href={`${h}#faq`}>FAQs</Link><Link href={`${h}#contact`}>Contact</Link>
+    </>
+  );
+}
+
+export function SiteFooter() {
+  return <footer className="lpfoot sm mute"><div className="row between"><span>© 2026 SiteProof. SiteProof is not a bank and never holds customer money. Stage payments are held by a licensed escrow partner.</span><span><Link href="/#contact">Contact</Link> · Privacy · Terms</span></div></footer>;
 }
 
 const BACKGROUNDS = ["Civil engineering graduate", "Quantity surveyor", "Site supervisor", "NYSC corps member (civil eng.)", "COREN-registered engineer"];
