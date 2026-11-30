@@ -240,6 +240,64 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await a.c.close();
   await c.close();
 }
+// My profile: change password; one Accounts and admins page; credentials compulsory for inspectors
+{
+  const { c, p } = await ctx();
+  await signIn(p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
+  await p.getByRole("link", { name: "My profile" }).click(); await p.waitForURL(/\/contractor\/profile/);
+  ok(await p.getByRole("heading", { name: "Password and sign-in" }).isVisible(), "contractor has a My profile page with password and sign-in");
+  await click(p, "Change password");
+  await p.fill("#cp-cur", "wrong#2026"); await p.fill("#cp-np", "Build#2027"); await p.fill("#cp-np2", "Build#2027"); await click(p, "Save new password");
+  ok(await p.getByText("current password is not right").isVisible(), "wrong current password is refused");
+  await p.fill("#cp-cur", "Build#2026"); await p.fill("#cp-np", "Build#2027"); await p.fill("#cp-np2", "Build#2027"); await click(p, "Save new password");
+  ok(await p.getByText("Your password is changed").first().isVisible(), "contractor changed password from profile");
+  await p.screenshot({ path: `${shots}/profile.png`, fullPage: true });
+  await click(p, "Done");
+  await click(p, "Forgot it? Email me a reset link");
+  ok(/reset\/new\?t=/.test(await lastBody("emeka@emekabuilders.ng")), "profile can email a reset link");
+  await c.close();
+  const a = await ctx();
+  await signIn(a.p, "admin", "ngozi@siteproof.ng", "Admin#2026");
+  ok((await a.p.locator(".side").getByRole("link", { name: "Control" }).count()) === 0 && await a.p.locator(".side").getByRole("link", { name: "Accounts and admins" }).isVisible(), "Control is merged into Accounts and admins");
+  await a.p.goto(`${BASE}/admin/control`); await a.p.waitForURL(/tab=admins/);
+  ok(await a.p.getByRole("heading", { name: "Add an admin" }).isVisible(), "Admins and roles tab has add admin");
+  await a.p.goto(`${BASE}/admin/profile`);
+  ok(await a.p.getByText("Two-step sign-in").isVisible(), "admin profile shows two-step sign-in");
+  // invite an inspector, then accept with and without credentials
+  await a.p.goto(`${BASE}/admin/inspectors/onboard`);
+  await a.p.fill("#iname", "Seyi Ade"); await a.p.fill("#iemail", "seyi@example.com"); await a.p.fill("#iphone", "+2348050000000");
+  await a.p.selectOption("#itype", "Quantity surveyor"); await a.p.fill("#igname", "G Ade"); await a.p.fill("#igphone", "+2348060000000");
+  await click(a.p, "Create profile and email invite");
+  const code = (await lastBody("seyi@example.com")).match(/code (\d{6})/)[1];
+  const m = await ctx(390);
+  await m.p.goto(`${BASE}/inspector/accept`);
+  ok(await m.p.locator("#cred_id[required]").count() === 1 && await m.p.locator("#cred_cert[required]").count() === 1, "credential uploads are required on the invite form");
+  const fill = async () => {
+    await m.p.fill("#email", "seyi@example.com"); await m.p.fill("#code", code); await m.p.fill("#username", "seyi.ade");
+    await m.p.fill("#password", "Inspect#2027"); await m.p.fill("#password2", "Inspect#2027"); await m.p.fill("#nin", "62345678901");
+    await m.p.fill("#address", "3 Herbert Macaulay Way, Yaba"); await m.p.fill("#bank", "Access Bank"); await m.p.fill("#account", "0123456780"); await m.p.check("input[name=agree]");
+  };
+  await fill();
+  await m.p.evaluate(() => document.querySelectorAll("input[type=file]").forEach((i) => i.removeAttribute("required")));
+  await click(m.p, "Submit for validation");
+  ok(await m.p.getByText("Credentials are compulsory").isVisible(), "server refuses an invite acceptance without credentials");
+  const pdf = { mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") };
+  await fill(); // the form clears after a refused submit
+  await m.p.setInputFiles("#cred_id", { name: "id.pdf", ...pdf }); await m.p.setInputFiles("#cred_cert", { name: "cert.pdf", ...pdf });
+  await click(m.p, "Submit for validation"); await m.p.waitForTimeout(800);
+  ok(await m.p.getByText("SiteProof will check your details").first().isVisible(), "inspector accepted the invite with credentials: " + (await m.p.locator(".alert.err").innerText().catch(() => "")));
+  await m.c.close();
+  await a.p.goto(`${BASE}/admin/inspectors/onboard`);
+  await a.p.locator("tr", { hasText: "Seyi Ade" }).getByRole("button", { name: "Validate" }).click(); await a.p.waitForTimeout(800);
+  ok(await a.p.getByText("Inspector validated").first().isVisible(), "inspector with credentials can be validated");
+  await a.c.close();
+  const i = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4699, longitude: 3.5853 } });
+  await signIn(i.p, "inspector", "seyi.ade", "Inspect#2027");
+  await i.p.getByRole("link", { name: "My profile" }).click(); await i.p.waitForURL(/\/inspector\/profile/);
+  ok(await i.p.getByText("2 uploaded").isVisible() && await i.p.getByRole("heading", { name: "Password and sign-in" }).isVisible(), "inspector app has My profile with credentials and password");
+  ok((await wide(i.p)) <= 390, "inspector profile fits a phone");
+  await i.c.close();
+}
 await browser.close(); await db.end();
 console.log(`\n${n} checks passed. Console errors: ${errors.length ? JSON.stringify(errors) : "none"}`);
 if (errors.length) process.exit(1);

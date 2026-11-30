@@ -17,6 +17,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return (
     <InspectorFrame>
       {(await searchParams).submitted ? <div className="alert okb">Report submitted. Thank you.</div> : null}
+      <div className="row between" style={{ marginBottom: 10 }}><span className="sm mute">Signed in as {i.username}</span><Link className="btn alt small" href="/inspector/profile">My profile</Link></div>
       <section className="card"><h2>Hello, {i.name.split(" ")[0]}</h2><p className="sm mute">{open.length ? `${open.length} visit${open.length === 1 ? "" : "s"} to do` : "No visits assigned right now."}</p>
         {open.map(({ x, p, s }) => (
           <div className="q" key={x.id}>

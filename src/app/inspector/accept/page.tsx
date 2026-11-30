@@ -17,6 +17,12 @@ export default function Page() {
           <div className="field"><label htmlFor="password">Choose a password</label><input id="password" name="password" type="password" autoComplete="new-password" required /><span className="hint">At least 8 characters, including a number.</span></div>
           <div className="field"><label htmlFor="password2">Repeat password</label><input id="password2" name="password2" type="password" autoComplete="new-password" required /></div>
           <div className="field"><label htmlFor="nin">NIN</label><input id="nin" name="nin" inputMode="numeric" maxLength={11} required /></div>
+          <h2 style={{ margin: "18px 0 4px" }}>Credentials</h2>
+          <p className="sm"><b>Compulsory.</b> You can&apos;t submit without them. Upload clear copies as PDF, JPG or PNG. SiteProof checks them before validating your account.</p>
+          <div className="field"><label htmlFor="cred_id">Government ID (NIN slip, passport or driver&apos;s licence) <span className="reqtag">Required</span></label><input id="cred_id" name="cred_id" type="file" accept=".pdf,image/jpeg,image/png" required /></div>
+          <div className="field"><label htmlFor="cred_cert">Degree, HND, OND or professional certificate <span className="reqtag">Required</span></label><input id="cred_cert" name="cred_cert" type="file" accept=".pdf,image/jpeg,image/png" required /></div>
+          <div className="field"><label htmlFor="cred_coren">COREN certificate <span className="reqtag">Required for COREN-registered engineers</span></label><input id="cred_coren" name="cred_coren" type="file" accept=".pdf,image/jpeg,image/png" /></div>
+          <h2 style={{ margin: "18px 0 4px" }}>Your details</h2>
           <div className="field"><label htmlFor="address">Home address</label><input id="address" name="address" required /></div>
           <div className="field"><label htmlFor="bank">Bank (for inspection fees)</label><input id="bank" name="bank" required /></div>
           <div className="field"><label htmlFor="account">Account number</label><input id="account" name="account" inputMode="numeric" maxLength={10} required /></div>

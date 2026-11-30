@@ -91,7 +91,7 @@ export default function Home() {
       <section className="lpsec faq" id="faq"><div className="center-col"><p className="kick">FAQs</p><h2>Questions people ask</h2><p className="mute">Straight answers about money, inspectors and reports.</p>
         <div className="faqlist">{FAQ.map(([q, a]) => <details key={q}><summary><span>{q}</span><i aria-hidden="true" /></summary><p>{a}</p></details>)}</div></div></section>
 
-      <section className="lpsec" id="contact"><div className="center-col"><p className="kick">Contact</p><h2>Talk to us</h2><p className="mute">Questions before you start? We reply within one working day, UK and Nigeria hours.</p>
+      <section className="lpsec" id="contact"><div className="center-col"><p className="kick">Contact</p><h2>Talk to us</h2><p className="mute">Questions before you start? We reply immediately.</p>
         <div className="contactrow">
           <a className="contactcard" href="mailto:hello@siteproof.ng"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><small>Email</small><b>hello@siteproof.ng</b></span></a>
           <a className="contactcard" href="tel:+2348123233332"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg></span><span><small>Phone or WhatsApp</small><b>+234 812 323 3332</b></span></a>

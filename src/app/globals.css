@@ -175,3 +175,8 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .pextra{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:16px;max-width:1120px;margin:28px auto 0}
 .pextra>div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}.pextra h3{margin-bottom:6px}
 .lpnav>a[aria-current=page]{color:var(--pin)}
+/* Profiles and credentials */
+.reqtag{display:inline-block;margin-left:6px;font-size:.72rem;font-weight:700;color:var(--pin);background:var(--pinbg);border-radius:99px;padding:1px 8px;vertical-align:middle}
+.actabs{margin-bottom:16px;flex-wrap:wrap;max-width:100%}
+.profwrap{display:grid;gap:0;max-width:760px}
+.secure .cpform{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.secure .cpform .field{max-width:420px}

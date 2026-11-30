@@ -206,3 +206,26 @@ export async function resetWithLink(token: string, newPassword: string, again: s
   await services.messages.send("Email", user.email, "Your SiteProof password was changed. If this wasn't you, contact SiteProof support now.", "Your SiteProof password was changed");
   return user.kind;
 }
+
+/** Change your own password from your profile. Other devices are signed out; this one stays signed in. */
+export async function changePassword(user: User, current: string, next: string, again: string, keepToken?: string) {
+  const [u] = await db.select().from(schema.users).where(eq(schema.users.id, user.id));
+  if (!u?.passwordHash || !(await checkPassword(current, u.passwordHash))) fail('Your current password is not right. Use "Email me a reset link" if you have forgotten it.');
+  if (current === next) fail("Choose a password you haven't used here before");
+  const p = passwordProblem(next);
+  if (p) fail(p);
+  if (next !== again) fail("The two passwords don't match");
+  await db.transaction(async (tx) => {
+    await tx.update(schema.users).set({ passwordHash: await hashPassword(next), failedSignIns: 0 }).where(eq(schema.users.id, u.id));
+    await tx.delete(schema.sessions).where(keepToken ? and(eq(schema.sessions.userId, u.id), sql`${schema.sessions.id} <> ${sha(keepToken)}`) : eq(schema.sessions.userId, u.id));
+    await audit(tx, u, "Password changed from profile");
+  });
+  await services.messages.send("Email", u.email, "Your SiteProof password was changed from your profile. If this wasn't you, reset it now or contact SiteProof support.", "Your SiteProof password was changed");
+}
+
+/** When this account's password was last changed, from the audit log. */
+export async function passwordChangedAt(userId: string) {
+  const [r] = await db.select({ at: schema.auditLog.at }).from(schema.auditLog)
+    .where(and(eq(schema.auditLog.actorId, userId), sql`${schema.auditLog.action} like 'Password changed%'`)).orderBy(sql`${schema.auditLog.at} desc`).limit(1);
+  return r?.at ?? null;
+}

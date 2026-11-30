@@ -115,6 +115,24 @@ export async function resetWithLinkAction(_: State, f: FormData) {
   });
 }
 
+/* ---------- My profile: every account ---------- */
+export async function changePasswordAction(_: State, f: FormData) {
+  return run(async () => {
+    const u = await me();
+    if (!u) throw new UserError("Sign in again to change your password");
+    await auth.changePassword(u, raw(f, "current"), raw(f, "password"), raw(f, "password2"), (await cookies()).get(COOKIE)?.value);
+    return { ok: "Password changed. Other devices have been signed out.", data: { done: "1" } };
+  });
+}
+export async function myResetLinkAction(_: State) {
+  return run(async () => {
+    const u = await me();
+    if (!u) throw new UserError("Sign in again");
+    await auth.emailResetLink(u, await origin(), null);
+    return `Reset link emailed to ${u.email}. It works once and expires in 30 minutes.`;
+  });
+}
+
 /* ---------- Accounts and sign-in (Super admin) ---------- */
 export async function lockAccountAction(_: State, f: FormData) { return run(async () => `${await sec.lockAccount(await me(), s(f, "id"))} is locked and signed out.`); }
 export async function unlockAccountAction(_: State, f: FormData) { return run(async () => `${await sec.unlockAccount(await me(), s(f, "id"))} is unlocked.`); }
@@ -163,7 +181,10 @@ export async function inspectorAcceptAction(_: State, f: FormData) {
     await acc.inspectorAccept({
       email: s(f, "email"), code: s(f, "code"), username: s(f, "username"), password: raw(f, "password"), password2: raw(f, "password2"),
       nin: s(f, "nin"), residentialAddress: s(f, "address"), bankName: s(f, "bank"), bankAccount: s(f, "account"), agree: f.get("agree") === "on" ? true : (false as never),
-    });
+    }, ([["cred_id", acc.CRED_ID], ["cred_cert", acc.CRED_CERT], ["cred_coren", acc.CRED_COREN]] as const).map(([k, label]) => {
+      const v = f.get(k);
+      return { label, file: v instanceof File && v.size > 0 ? v : null };
+    }), (c) => saveUpload(c.file as File));
     return { ok: "Thanks. SiteProof will check your details. You'll get a notification when you can sign in." };
   });
 }

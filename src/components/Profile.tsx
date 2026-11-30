@@ -1,0 +1,21 @@
+import type { ReactNode } from "react";
+import { SecurityCard } from "./Security";
+import { passwordChangedAt } from "@/lib/auth";
+import { when } from "@/lib/format";
+import type { User } from "@/domain/common";
+
+/** "My profile" for every account: details, then password and sign-in. */
+export async function ProfileBody({ u, sub, rows, note }: { u: User; sub: string; rows: [string, ReactNode][]; note?: ReactNode }) {
+  const changed = await passwordChangedAt(u.id);
+  return (
+    <div className="profwrap">
+      <section className="card">
+        <h2>{u.name}</h2><p className="sm mute">{sub}</p>
+        {rows.map(([k, v]) => <div className="kv" key={k}><span className="mute">{k}</span><span>{v || <span className="mute">Not provided</span>}</span></div>)}
+        {note ? <p className="sm mute" style={{ marginTop: 10 }}>{note}</p> : null}
+      </section>
+      <SecurityCard signIn={u.kind === "inspector" ? ["Username", u.username ?? ""] : ["Sign-in email", u.email]} resetTo={u.email}
+        changed={changed ? when(changed) : "Not changed since the account was set up"} twoStep={u.kind === "admin"} />
+    </div>
+  );
+}

@@ -10,6 +10,8 @@ import * as sec from "@/domain/security";
 import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
 
 const site = { lat: 6.4698, lng: 3.5852 };
+const creds = [{ label: acc.CRED_ID, file: { size: 10 } }, { label: acc.CRED_CERT, file: { size: 10 } }, { label: acc.CRED_COREN, file: { size: 10 } }];
+const fakeSave = async () => `${Date.now()}-${Math.random().toString(16).slice(2)}.pdf`;
 const photos = (n = 4) => Array.from({ length: n }, (_, i) => ({ kind: "photo" as const, fileKey: `p${i}.jpg`, lat: site.lat, lng: site.lng, takenAt: new Date() }));
 
 describe("SiteProof end-to-end workflow", () => {
@@ -83,14 +85,15 @@ describe("SiteProof end-to-end workflow", () => {
       .rejects.toThrow("can't do this");
     const { code } = await acc.inviteInspector(superA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.30001", guarantorName: "Mr N", guarantorPhone: "+2348030000001" });
     const accept = { email: "ada@x.test", code, username: "ada.nwankwo", password: "Ada#2026x", password2: "Ada#2026x", nin: "42345678901", residentialAddress: "5 Allen Avenue, Ikeja", bankName: "GTBank", bankAccount: "0123456789", agree: true as const };
-    await expect(acc.inspectorAccept({ ...accept, code: "000000" })).rejects.toThrow("doesn't match");
-    await acc.inspectorAccept(accept);
+    await expect(acc.inspectorAccept({ ...accept, code: "000000" }, creds, fakeSave)).rejects.toThrow("doesn't match");
+    await expect(acc.inspectorAccept(accept, [], fakeSave)).rejects.toThrow("Credentials are compulsory");
+    await acc.inspectorAccept(accept, creds, fakeSave);
     await expect(signIn("inspector", "ada.nwankwo", "Ada#2026x")).rejects.toThrow("waiting for SiteProof");
     insp = await acc.validateInspector(superA, (await db.select().from(schema.users).where(eq(schema.users.username, "ada.nwankwo")))[0].id);
     const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     expect((await userForToken(token))?.id).toBe(insp.id);
     const i2 = await acc.inviteInspector(superA, { name: "Funmi Adeyemi", email: "funmi@x.test", phone: "+2348070000002", inspectorType: "Builder", guarantorName: "Mrs A", guarantorPhone: "+2348030000002" });
-    await acc.inspectorAccept({ ...accept, email: "funmi@x.test", code: i2.code, username: "funmi.a", nin: "52345678901" });
+    await acc.inspectorAccept({ ...accept, email: "funmi@x.test", code: i2.code, username: "funmi.a", nin: "52345678901" }, creds, fakeSave);
     insp2 = await acc.validateInspector(superA, i2.user.id);
   });
 
@@ -173,6 +176,16 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(sec.adminSendResetLink(superA, owner.id, "https://x")).resolves.toBe("adaeze@x.test");
     await sec.unlockAll(superA);
     await signIn("owner", "adaeze@x.test", "Newpass#1");
+  });
+
+  it("lets any account change its own password from its profile", async () => {
+    const owner2 = (await db.select().from(schema.users).where(eq(schema.users.email, "adaeze@x.test")))[0];
+    const { changePassword } = await import("@/lib/auth");
+    await expect(changePassword(owner2, "nope", "Better#2027", "Better#2027")).rejects.toThrow("current password is not right");
+    await expect(changePassword(owner2, "Newpass#1", "short", "short")).rejects.toThrow("at least 8");
+    await changePassword(owner2, "Newpass#1", "Better#2027", "Better#2027");
+    await signIn("owner", "adaeze@x.test", "Better#2027");
+    await db.update(schema.users).set({ passwordHash: await (await import("@/lib/auth")).hashPassword("Newpass#1") }).where(eq(schema.users.id, owner2.id));
   });
 
   it("keeps the audit log append-only", async () => {

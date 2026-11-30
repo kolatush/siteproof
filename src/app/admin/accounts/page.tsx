@@ -7,16 +7,24 @@ import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES } from "@/lib/rbac";
 import { accountsList } from "@/domain/security";
 import { LOCK_MINUTES, MAX_FAILED_SIGN_INS } from "@/lib/config";
+import { AdminsPanel } from "@/components/AdminsPanel";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Accounts and sign-in" };
+export const metadata = { title: "Accounts and admins" };
 
 const TY: Record<string, string> = { owner: "Owner", contractor: "Contractor", inspector: "Inspector", admin: "Admin" };
 const hhmm = (t: Date) => t.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ f?: string; q?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ f?: string; q?: string; tab?: string }> }) {
   const a = await requireAdmin("admins");
-  const { f = "all", q = "" } = await searchParams;
+  const { f = "all", q = "", tab } = await searchParams;
+  const tabNav = (
+    <nav className="seg actabs" aria-label="Accounts">
+      <Link href="/admin/accounts" className={tab !== "admins" ? "on" : ""} aria-current={tab !== "admins" ? "page" : undefined}>All accounts and sign-in</Link>
+      <Link href="/admin/accounts?tab=admins" className={tab === "admins" ? "on" : ""} aria-current={tab === "admins" ? "page" : undefined}>Admins and roles</Link>
+    </nav>
+  );
+  if (tab === "admins") return <AdminShell a={a} title="Accounts and admins" current="/admin/accounts">{tabNav}<AdminsPanel a={a} /></AdminShell>;
   const rows = await accountsList(a);
   const nL = rows.filter((r) => r.lock.locked).length;
   const qq = q.trim().toLowerCase();
@@ -24,7 +32,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   const tabs: [string, string][] = [["all", `All ${rows.length}`], ["locked", `Locked ${nL}`], ["owner", "Owners"], ["contractor", "Contractors"], ["inspector", "Inspectors"], ["admin", "Admins"]];
   const href = (k: string) => `/admin/accounts?f=${k}${q ? "&q=" + encodeURIComponent(q) : ""}`;
   return (
-    <AdminShell a={a} title="Accounts and sign-in" current="/admin/accounts">
+    <AdminShell a={a} title="Accounts and admins" current="/admin/accounts">
+      {tabNav}
       <section className="card"><h2>Sign-in protection</h2>
         <p className="sm">Every account locks for {LOCK_MINUTES} minutes after {MAX_FAILED_SIGN_INS} failed sign-ins, then unlocks itself. Admins also need a 6-digit code emailed at each sign-in. Password resets are always a one-time link emailed to the account's own address; nobody sees or sets another person's password. Super admin passwords can only be reset by their owner.</p>
         <div className="row" style={{ marginTop: 10 }}>
