@@ -59,6 +59,19 @@ Read mock emails and messages (reset links, admin sign-in codes, invites) in the
 
 `DEMO_MODE=1` shows the demo sign-ins on the home page, opens `/demo/outbox` (mock emails and messages, including reset links and admin sign-in codes), and relaxes the on-site GPS check. **Never set `DEMO_MODE` or `SEED_DEMO` on a real deployment.**
 
+Demo sign-ins (not shown on the public site):
+
+| Role | Sign in at | With | Password |
+|---|---|---|---|
+| Owner | /signin/owner | adaeze@example.com | Owner#2026 |
+| Contractor | /signin/contractor | emeka@emekabuilders.ng | Build#2026 |
+| Super admin | /admin | ngozi@siteproof.ng | Admin#2026 |
+| Project admin | /admin | tayo@siteproof.ng | Admin#2026 |
+| Finance admin | /admin | amaka@siteproof.ng | Admin#2026 |
+| Inspector (phone) | /inspector/signin | funmi.adeyemi or bayo.ogun | Inspect#2026 |
+
+Admin sign-in codes and reset links appear in `/demo/outbox`.
+
 ## Tests
 
 ```bash

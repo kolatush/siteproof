@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { DEMO } from "@/lib/demo";
 import { ESCROW, FX, PLANS } from "@/lib/config";
 import { ApplyToInspect, Fees, FromPrice, SignInMenu, Slides } from "@/components/Landing";
 import { QrPlaceholder, StepIcon } from "@/components/LandingArt";
@@ -46,20 +45,6 @@ export default function Home() {
         </div>
       </section>
 
-      {DEMO ? (
-        <section className="card duecard">
-          <h2>Test site</h2>
-          <p className="sm">No real money, messages or identity checks. Emails and WhatsApp messages (reset links, sign-in codes, invites) appear in the <Link href="/demo/outbox">demo outbox</Link>. The inspector GPS check is relaxed so you can test from anywhere. Demo data is reset on every deployment. Admins sign in at /admin, which the public site doesn&apos;t link to.</p>
-          <div className="scroll"><table><thead><tr><th>Role</th><th>Sign in with</th><th>Password</th></tr></thead><tbody>
-            <tr><td>Owner</td><td>adaeze@example.com</td><td>Owner#2026</td></tr>
-            <tr><td>Contractor</td><td>emeka@emekabuilders.ng</td><td>Build#2026</td></tr>
-            <tr><td>Super admin</td><td>ngozi@siteproof.ng</td><td>Admin#2026</td></tr>
-            <tr><td>Project admin</td><td>tayo@siteproof.ng</td><td>Admin#2026</td></tr>
-            <tr><td>Finance admin</td><td>amaka@siteproof.ng</td><td>Admin#2026</td></tr>
-            <tr><td>Inspector (phone)</td><td>funmi.adeyemi or bayo.ogun</td><td>Inspect#2026</td></tr>
-          </tbody></table></div>
-        </section>
-      ) : null}
 
       <section className="lpsec" id="how"><h2>How it works</h2><p className="mute">Four steps for every project, and the same check before every payment.</p>
         <div className="steps">
