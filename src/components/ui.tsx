@@ -56,16 +56,25 @@ export function Notes({ notes }: { notes: { id: string; text: string; channels: 
   return <>{notes.map((n) => <div className="note" key={n.id}><div><span className="ch">{n.channels.join(" + ")}</span><span className="sm mute">{when(n.createdAt)}</span></div>{n.text}</div>)}</>;
 }
 
+export type MenuItem = [string, string, (number | string)?];
+export type MenuEntry = MenuItem | { group: string; items: MenuItem[] };
+
 export function Shell({ title, label, menu, current, kind, children, right }: {
-  title: string; label: string; menu: [string, string, (number | string)?][]; current: string; kind: string; children: ReactNode; right?: ReactNode;
+  title: string; label: string; menu: MenuEntry[]; current: string; kind: string; children: ReactNode; right?: ReactNode;
 }) {
+  const link = ([href, l, n]: MenuItem) => (
+    <Link key={href} href={href} aria-current={href === current ? "page" : undefined}><span>{l}</span>{n ? <span className="chip act">{n}</span> : null}</Link>
+  );
   return (
     <div className="wrap">
       <div className="shell">
         <nav className="side" aria-label="Menu">
           <div className="lbl">{label}</div>
-          {menu.map(([href, l, n]) => (
-            <Link key={href} href={href} aria-current={href === current ? "page" : undefined}><span>{l}</span>{n ? <span className="chip act">{n}</span> : null}</Link>
+          {menu.map((e) => Array.isArray(e) ? link(e) : (
+            <details key={e.group} className="grp" open={e.items.some(([h]) => h === current) || undefined}>
+              <summary className={e.items.some(([h]) => h === current) ? "in" : undefined}><span>{e.group}</span><span className="chev" aria-hidden="true">›</span></summary>
+              <div className="sub" role="group" aria-label={e.group}>{e.items.map(link)}</div>
+            </details>
           ))}
           <hr />
           <form action={signOutAction}><input type="hidden" name="kind" value={kind} /><button className="btn alt small" style={{ width: "100%" }}>Sign out</button></form>
