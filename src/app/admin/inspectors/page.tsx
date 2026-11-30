@@ -1,57 +1,46 @@
-import { db, schema } from "@/db";
+import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { Chip } from "@/components/ui";
-import { inviteInspectorAction, validateInspectorAction } from "@/app/actions";
+import { Score } from "@/components/InspectorBits";
+import { validateInspectorAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
-import { when } from "@/lib/format";
+import { INS_ST, loadInspectors, mask } from "@/lib/inspectors";
 
-export const metadata = { title: "Inspectors" };
-const ST: Record<string, [string, string]> = { invited: ["Invite sent", "todo"], pending: ["Waiting for validation", "act"], active: ["Active", "done"], disabled: ["Disabled", "hold"] };
+export const metadata = { title: "All inspectors" };
+const TABS: [string, string][] = [["all", "All"], ["active", "Active"], ["pending", "Awaiting validation"], ["invited", "Invited"]];
 
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const a = await requireAdmin("inspectors");
+  const f = (await searchParams).s ?? "all";
   const full = can(a.adminRole, "inspectorPrivate"), onboard = can(a.adminRole, "onboard");
-  const [users, profs, ins] = await Promise.all([db.select().from(schema.users), db.select().from(schema.inspectorProfiles), db.select().from(schema.inspections)]);
-  const list = users.filter((u) => u.kind === "inspector").sort((x, y) => x.name.localeCompare(y.name));
+  const { list } = await loadInspectors();
+  const shown = list.filter((x) => f === "all" || x.u.status === f);
   return (
-    <AdminShell a={a} title="Inspectors" current="/admin/inspectors">
-      {!full ? <section className="card"><p className="sm mute">Credentials, home address, bank details, guarantor and NIN are visible to the Super admin only.</p></section> : null}
-      <section className="card"><div className="scroll"><table className="stack"><thead><tr><th>Inspector</th><th>Type</th><th>Status</th><th className="r">Jobs</th><th className="r">On time</th>{full ? <th>Private details</th> : null}<th /></tr></thead><tbody>
-        {list.map((u) => {
-          const p = profs.find((x) => x.userId === u.id), mine = ins.filter((x) => x.inspectorId === u.id && x.submittedAt);
-          const ontime = mine.filter((x) => x.submittedAt! <= x.deadline).length;
-          return (
-            <tr key={u.id}>
-              <td data-l="Inspector">{u.name}<div className="sm mute">{u.username ? "@" + u.username : u.email}</div></td>
-              <td data-l="Type" className="sm">{p?.inspectorType}{p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}</td>
-              <td data-l="Status"><Chip c={ST[u.status][1]}>{ST[u.status][0]}</Chip></td>
-              <td data-l="Jobs" className="r num">{mine.length}</td>
-              <td data-l="On time" className="r num">{mine.length ? Math.round((ontime / mine.length) * 100) + "%" : "–"}</td>
-              {full ? <td data-l="Private" className="sm">{p?.residentialAddress ?? "–"}<div>{p?.bankName} {p?.bankAccount}</div><div>Guarantor: {p?.guarantorName} {p?.guarantorPhone}</div><div>NIN {p?.nin ?? "–"}</div></td> : null}
-              <td>{u.status === "pending" && onboard ? <ActionForm action={validateInspectorAction} hidden={{ id: u.id }}><Submit small>Validate</Submit></ActionForm> : null}</td>
-            </tr>
-          );
-        })}
-      </tbody></table></div></section>
-      {onboard ? (
-        <section className="card"><h2>Onboard an inspector</h2><p className="sm mute">We email a 6-digit invite code. They choose a username and password, submit their details, and can sign in once you validate them.</p>
-          <ActionForm action={inviteInspectorAction}>
-            <div className="grid2">
-              <div className="field"><label htmlFor="iname">Full name</label><input id="iname" name="name" required /></div>
-              <div className="field"><label htmlFor="iemail">Email</label><input id="iemail" name="email" type="email" required /></div>
-              <div className="field"><label htmlFor="iphone">Phone</label><input id="iphone" name="phone" type="tel" required /></div>
-              <div className="field"><label htmlFor="itype">Type</label><select id="itype" name="type"><option>COREN-registered engineer</option><option>Experienced builder</option><option>Quantity surveyor</option></select></div>
-              <div className="field"><label htmlFor="icoren">COREN number (engineers)</label><input id="icoren" name="coren" /></div>
-              <div className="field"><label htmlFor="igname">Guarantor's name</label><input id="igname" name="gname" required /></div>
-              <div className="field"><label htmlFor="igphone">Guarantor's phone</label><input id="igphone" name="gphone" type="tel" required /></div>
-            </div>
-            <Submit>Create profile and email invite</Submit>
-          </ActionForm>
+    <AdminShell a={a} title="All inspectors" current="/admin/inspectors">
+      <section className="card">
+        <div className="row between"><p className="sm mute" style={{ margin: 0 }}>{full ? "You can see private details and credentials." : "Credentials, home address, bank details, guarantor and NIN are visible to the Super admin only."}</p>
+          <div className="row" style={{ gap: 6 }}>{TABS.map(([k, l]) => <Link key={k} className={`btn small ${k === f ? "" : "alt"}`} href={k === "all" ? "/admin/inspectors" : `/admin/inspectors?s=${k}`}>{l} {list.filter((x) => k === "all" || x.u.status === k).length}</Link>)}</div></div>
+      </section>
+      {shown.length ? <div className="grid2">{shown.map(({ u, p, stats, creds }) => (
+        <section className="card" key={u.id}>
+          <div className="row between" style={{ alignItems: "flex-start" }}><div><h2>{u.name}</h2><p className="sm mute" style={{ margin: 0 }}>{p?.inspectorType}{p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}</p></div><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></div>
+          <div className="kv"><span className="mute">Contact</span><span>{u.username ? "@" + u.username + " · " : ""}{u.email}{u.phone ? " · " + u.phone : ""}</span></div>
+          <div className="kv"><span className="mute">Jobs</span><span className="num">{stats.jobs}{stats.jobs ? ` · ${Math.round(stats.rate * 100)}% on time` : ""}</span></div>
+          <div className="kv"><span className="mute">Score</span><span style={{ minWidth: 140 }}><Score s={stats} /></span></div>
+          {full ? <>
+            <div className="kv"><span className="mute">Address</span><span>{p?.residentialAddress ?? "–"}</span></div>
+            <div className="kv"><span className="mute">Payout account</span><span>{p?.bankName ? `${p.bankName} ${mask(p.bankAccount)}` : "–"}</span></div>
+            <div className="kv"><span className="mute">Guarantor</span><span>{p?.guarantorName ?? "–"} {p?.guarantorPhone ?? ""}</span></div>
+            <div className="kv"><span className="mute">NIN · credentials</span><span>{p?.nin ?? "–"} · {creds.length} file{creds.length === 1 ? "" : "s"}</span></div>
+          </> : null}
+          <div className="row" style={{ marginTop: 10 }}>
+            <Link className="btn small alt" href={`/admin/inspectors/${u.id}`}>Profile</Link>
+            {u.status === "pending" && onboard ? <ActionForm action={validateInspectorAction} hidden={{ id: u.id }}><Submit small>Validate</Submit></ActionForm> : null}
+          </div>
         </section>
-      ) : null}
-      <p className="sm mute">Updated {when(new Date())}</p>
+      ))}</div> : <section className="card"><p className="mute">No inspectors in this view.</p></section>}
     </AdminShell>
   );
 }

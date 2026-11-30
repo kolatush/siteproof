@@ -1,0 +1,48 @@
+import Link from "next/link";
+import { AdminShell } from "@/components/AdminShell";
+import { ActionForm, Submit } from "@/components/ActionForm";
+import { Chip } from "@/components/ui";
+import { inviteInspectorAction, validateInspectorAction } from "@/app/actions";
+import { requireAdmin } from "@/lib/adminGuard";
+import { INS_ST, loadInspectors } from "@/lib/inspectors";
+import { when } from "@/lib/format";
+
+export const metadata = { title: "Onboard inspectors" };
+
+export default async function Page() {
+  const a = await requireAdmin("onboard");
+  const { list } = await loadInspectors();
+  const queue = list.filter((x) => x.u.status === "pending" || x.u.status === "invited");
+  return (
+    <AdminShell a={a} title="Onboard inspectors" current="/admin/inspectors/onboard">
+      <section className="card"><h2>Waiting to finish onboarding</h2>
+        <p className="sm mute">Invited inspectors choose a username and password and submit their details. Validate them once the checks are done; only then can they sign in.</p>
+        {queue.length ? <div className="scroll"><table className="stack"><thead><tr><th>Inspector</th><th>Type</th><th>Status</th><th>Details submitted</th><th /></tr></thead><tbody>
+          {queue.map(({ u, p, creds }) => (
+            <tr key={u.id}>
+              <td data-l="Inspector">{u.name}<div className="sm mute">{u.email}</div></td>
+              <td data-l="Type" className="sm">{p?.inspectorType}{p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}</td>
+              <td data-l="Status"><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></td>
+              <td data-l="Submitted" className="sm">{p?.submittedAt ? `${when(p.submittedAt)} · ${creds.length} credential file${creds.length === 1 ? "" : "s"}` : "Not yet"}</td>
+              <td><div className="row" style={{ gap: 6 }}><Link className="btn small alt" href={`/admin/inspectors/${u.id}`}>Profile</Link>{u.status === "pending" ? <ActionForm action={validateInspectorAction} hidden={{ id: u.id }}><Submit small>Validate</Submit></ActionForm> : null}</div></td>
+            </tr>
+          ))}
+        </tbody></table></div> : <p className="mute">Nobody is waiting.</p>}
+      </section>
+      <section className="card"><h2>Onboard an inspector</h2><p className="sm mute">We email a 6-digit invite code. They choose a username and password, submit their details, and can sign in once you validate them.</p>
+        <ActionForm action={inviteInspectorAction}>
+          <div className="grid2">
+            <div className="field"><label htmlFor="iname">Full name</label><input id="iname" name="name" required /></div>
+            <div className="field"><label htmlFor="iemail">Email</label><input id="iemail" name="email" type="email" required /></div>
+            <div className="field"><label htmlFor="iphone">Phone</label><input id="iphone" name="phone" type="tel" required /></div>
+            <div className="field"><label htmlFor="itype">Type</label><select id="itype" name="type"><option>COREN-registered engineer</option><option>Experienced builder</option><option>Quantity surveyor</option></select></div>
+            <div className="field"><label htmlFor="icoren">COREN number (engineers)</label><input id="icoren" name="coren" /></div>
+            <div className="field"><label htmlFor="igname">Guarantor&apos;s name</label><input id="igname" name="gname" required /></div>
+            <div className="field"><label htmlFor="igphone">Guarantor&apos;s phone</label><input id="igphone" name="gphone" type="tel" required /></div>
+          </div>
+          <Submit>Create profile and email invite</Submit>
+        </ActionForm>
+      </section>
+    </AdminShell>
+  );
+}

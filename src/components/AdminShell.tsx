@@ -8,12 +8,18 @@ const OWNER: [string, string, Cap | null][] = [
   ["/admin/owners", "Owner approvals", "kyc"],
 ];
 
+const INSPECTORS: [string, string, Cap | null][] = [
+  ["/admin/inspectors", "All inspectors", "inspectors"],
+  ["/admin/inspectors/onboard", "Onboard inspectors", "onboard"],
+  ["/admin/inspectors/quality", "Inspectors and payouts", "inspectors"],
+];
+
 const MENU: [string, string, Cap | null][] = [
   ["/admin", "Dashboard", null],
   ["/admin/projects", "Projects", "project"],
   ["group:Owner", "Owner", null],
   ["/admin/payments", "Payments", null],
-  ["/admin/inspectors", "Inspectors", "inspectors"],
+  ["group:Inspectors", "Inspectors", null],
   ["/admin/earnings", "Earnings", "earnings"],
   ["/admin/control", "Control", "admins"],
   ["/admin/audit", "Audit log", "audit"],
@@ -24,9 +30,12 @@ export function AdminShell({ a, title, current, children }: { a: User; title: st
     href === "/admin/payments" ? can(a.adminRole, "verify") || can(a.adminRole, "confirm")
       : href === "/admin/relationships" ? can(a.adminRole, "project") || can(a.adminRole, "earnings")
       : !cap || can(a.adminRole, cap);
-  const owner: MenuItem[] = OWNER.filter(show).map(([h, l]) => [h, l]);
+  const groups: Record<string, MenuItem[]> = {
+    "group:Owner": OWNER.filter(show).map(([h, l]) => [h, l]),
+    "group:Inspectors": INSPECTORS.filter(show).map(([h, l]) => [h, l]),
+  };
   const menu: MenuEntry[] = MENU.flatMap(([h, l, cap]): MenuEntry[] =>
-    h === "group:Owner" ? (owner.length ? [{ group: l, items: owner }] : []) : show([h, l, cap]) ? [[h, l]] : []);
+    groups[h] ? (groups[h].length ? [{ group: l, items: groups[h] }] : []) : show([h, l, cap]) ? [[h, l]] : []);
   return (
     <Shell title={title} label="SiteProof operations" kind="admin" current={current} menu={menu}
       right={<span className="sm"><b>{a.name}</b> <span className="mute">· {ADMIN_ROLES[a.adminRole!].title}</span></span>}>

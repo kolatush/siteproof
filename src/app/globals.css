@@ -13,14 +13,14 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand img{width:30px;height:30px;border-radius:8px}
 .wrap{max-width:var(--maxw);margin:0 auto;padding:22px var(--gut) 60px}
 .shell{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:24px;align-items:start}
-.side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;position:sticky;top:12px;display:grid;gap:2px}
+.side{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px;position:sticky;top:12px;display:grid;gap:2px;align-content:start;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .side .lbl{font-size:.8125rem;color:var(--mute);padding:6px 12px 2px}
 .side a{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;text-decoration:none;color:var(--ink);font-weight:600}
 .side a:hover{background:var(--bg)}.side a[aria-current=page]{background:var(--ink);color:var(--bg)}
 .side hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
 .ahead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin-bottom:18px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:18px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px;align-items:start}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px;align-items:start;margin-bottom:18px}
 .grid2>.card{margin-bottom:0}
 .row{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.between{justify-content:space-between}
 .mute{color:var(--mute)}.sm{font-size:.875rem;line-height:1.45}
@@ -68,13 +68,13 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .gate{text-align:center;padding:30px 10px}
 .banner{position:sticky;top:0;z-index:5;background:var(--ink);color:var(--bg);border-radius:12px;padding:10px 14px;margin-bottom:12px;font-size:.9rem}
 .photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px}.photos img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
-@media(max-width:820px){.shell{grid-template-columns:minmax(0,1fr)}.side{position:static;display:flex;overflow-x:auto;gap:4px}.side .lbl,.side hr{display:none}.side a{white-space:nowrap}}
+@media(max-width:820px){.shell{grid-template-columns:minmax(0,1fr)}.side{position:static;max-height:none;display:flex;overflow-x:auto;gap:4px}.side .lbl,.side hr{display:none}.side a{white-space:nowrap}}
 @media(max-width:600px){table.stack thead{display:none}table.stack tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}table.stack td{display:block;position:relative;border:0;padding:4px 0 4px 9em;min-height:1.9em}table.stack td::before{content:attr(data-l);color:var(--mute);font-size:.8125rem;position:absolute;left:0;top:5px;width:8.5em}table.stack td:not([data-l]){padding-left:0}table.stack td.r{text-align:left}.q{grid-template-columns:minmax(0,1fr)}}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:50;background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;max-width:min(560px,calc(100vw - 32px));font-weight:600;box-shadow:0 8px 30px rgba(0,0,0,.25);cursor:pointer}
 .side a .chip{margin-left:8px}
 @media(max-width:820px){.side{flex-wrap:wrap;overflow:visible}.side a{padding:7px 10px}.side form{margin-left:auto}}
 @media(max-width:600px){.kv{grid-template-columns:minmax(0,1fr)}.kv>:last-child{text-align:left}}
-.side summary{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;font-weight:600;cursor:pointer;list-style:none}
+.side summary{display:flex;gap:8px;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:10px;font-weight:600;cursor:pointer;list-style:none}
 .side summary::-webkit-details-marker{display:none}.side summary:hover{background:var(--bg)}.side summary.in{color:var(--pin)}
 .side .chev{transition:transform .15s}.side details[open] .chev{transform:rotate(90deg)}
 .side .sub{display:grid;gap:2px;margin:0 0 4px 12px;padding-left:8px;border-left:2px solid var(--line)}.side .sub a{font-weight:500}
