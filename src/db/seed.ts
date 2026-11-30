@@ -24,6 +24,13 @@ const demoFile = async () => {
   await db.insert(schema.uploads).values({ key, mime: "application/pdf", data: Buffer.from("%PDF-1.4\n% SiteProof demo credential\n%%EOF\n").toString("base64") });
   return key;
 };
+// Demo profile photo for seeded inspectors (the app icon stands in for a camera photo).
+const demoPhoto = async () => {
+  const { readFile } = await import("node:fs/promises");
+  const key = `${Date.now()}-${Math.random().toString(16).slice(2, 10)}.png`;
+  await db.insert(schema.uploads).values({ key, mime: "image/png", data: (await readFile("public/siteproof-app-icon-192.png")).toString("base64") });
+  return key;
+};
 await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
   inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads restart identity cascade`);
 
@@ -59,7 +66,8 @@ await pr.approveSchedule(owner, p.id);
 const inv = async (name: string, email: string, username: string, nin: string) => {
   const r = await acc.inviteInspector(sup, { name, email, phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.3" + nin.slice(-4), guarantorName: "Guarantor", guarantorPhone: "+2348030000000" });
   await acc.inspectorAccept({ email, code: r.code, username, password: "Inspect#2026", password2: "Inspect#2026", nin, residentialAddress: "12 Allen Avenue, Ikeja", bankName: "GTBank", bankAccount: "0123456789", agree: true },
-    [{ label: acc.CRED_ID, file: { size: 1 } }, { label: acc.CRED_CERT, file: { size: 1 } }, { label: acc.CRED_COREN, file: { size: 1 } }], demoFile);
+    [{ label: acc.CRED_ID, file: { size: 1 } }, { label: acc.CRED_CERT, file: { size: 1 } }, { label: acc.CRED_COREN, file: { size: 1 } }],
+    async (c) => (c.label === "Profile photo" ? demoPhoto() : demoFile()), { label: "Profile photo", file: { size: 1 } });
   return acc.validateInspector(sup, r.user.id);
 };
 const i1 = await inv("Funmi Adeyemi", "funmi@example.com", "funmi.adeyemi", "42345678901");

@@ -26,6 +26,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <div className="grid2">
         <section className="card">
           <div className="row between"><h2>Profile</h2><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></div>
+          {p?.photoKey ? <img className="avatar" src={`/api/files/${p.photoKey}`} alt={`${u.name}, profile photo`} style={{ margin: "8px 0" }} /> : <p className="sm mute">No profile photo yet.</p>}
           <div className="kv"><span className="mute">Type</span><span>{p?.inspectorType}{p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}</span></div>
           <div className="kv"><span className="mute">Username</span><span>{u.username ? "@" + u.username : "Not chosen yet"}</span></div>
           <div className="kv"><span className="mute">Email</span><span>{u.email}</span></div>

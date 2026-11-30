@@ -182,9 +182,9 @@ export async function inspectorAcceptAction(_: State, f: FormData) {
       email: s(f, "email"), code: s(f, "code"), username: s(f, "username"), password: raw(f, "password"), password2: raw(f, "password2"),
       nin: s(f, "nin"), residentialAddress: s(f, "address"), bankName: s(f, "bank"), bankAccount: s(f, "account"), agree: f.get("agree") === "on" ? true : (false as never),
     }, ([["cred_id", acc.CRED_ID], ["cred_cert", acc.CRED_CERT], ["cred_coren", acc.CRED_COREN]] as const).map(([k, label]) => {
-      const v = f.get(k);
+      const v = f.get(k) instanceof File && (f.get(k) as File).size > 0 ? f.get(k) : f.get(k + "_cam");
       return { label, file: v instanceof File && v.size > 0 ? v : null };
-    }), (c) => saveUpload(c.file as File));
+    }), (c) => saveUpload(c.file as File), { label: "Profile photo", file: (() => { const v = f.get("photo"); return v instanceof File && v.size > 0 && v.type.startsWith("image/") ? v : null; })() });
     return { ok: "Thanks. SiteProof will check your details. You'll get a notification when you can sign in." };
   });
 }

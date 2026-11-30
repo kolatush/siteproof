@@ -1,5 +1,6 @@
 // Browser walkthrough against a running server with seed data: node e2e/run.mjs [baseUrl]
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
 import pg from "pg";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_PATH ?? "playwright");
@@ -271,30 +272,40 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const code = (await lastBody("seyi@example.com")).match(/code (\d{6})/)[1];
   const m = await ctx(390);
   await m.p.goto(`${BASE}/inspector/accept`);
-  ok(await m.p.locator("#cred_id[required]").count() === 1 && await m.p.locator("#cred_cert[required]").count() === 1, "credential uploads are required on the invite form");
+  ok(await m.p.getByRole("button", { name: "Open camera and take photo" }).isVisible() && await m.p.locator("#photo[capture=user]").count() === 1, "invite form asks for a profile photo from the app camera");
+  ok(await m.p.getByText("Choose from phone").count() === 3 && await m.p.getByText("Scan with camera").count() === 3 && await m.p.locator("#cred_cert_cam[capture=environment]").count() === 1, "each credential has a document picker and a camera scan");
+  ok(/\.docx/.test(await m.p.locator("#cred_cert").getAttribute("accept")), "document picker accepts Word files");
   const fill = async () => {
     await m.p.fill("#email", "seyi@example.com"); await m.p.fill("#code", code); await m.p.fill("#username", "seyi.ade");
     await m.p.fill("#password", "Inspect#2027"); await m.p.fill("#password2", "Inspect#2027"); await m.p.fill("#nin", "62345678901");
     await m.p.fill("#address", "3 Herbert Macaulay Way, Yaba"); await m.p.fill("#bank", "Access Bank"); await m.p.fill("#account", "0123456780"); await m.p.check("input[name=agree]");
   };
   await fill();
-  await m.p.evaluate(() => document.querySelectorAll("input[type=file]").forEach((i) => i.removeAttribute("required")));
   await click(m.p, "Submit for validation");
-  ok(await m.p.getByText("Credentials are compulsory").isVisible(), "server refuses an invite acceptance without credentials");
+  ok(await m.p.getByText("Take your profile photo with the app camera").isVisible(), "invite form refuses to submit without a profile photo");
+  const png = { name: "profile-photo.png", mimeType: "image/png", buffer: readFileSync(new URL("../public/siteproof-app-icon-192.png", import.meta.url)) };
+  await m.p.setInputFiles("#photo", png);
+  ok(await m.p.locator("img.shot").isVisible() && await m.p.getByRole("button", { name: "Retake photo" }).isVisible(), "photo preview and retake show after capture");
+  await click(m.p, "Submit for validation");
+  ok(await m.p.getByText("Add your government ID").isVisible() && await m.p.inputValue("#username") === "seyi.ade", "invite form refuses to submit without credentials and keeps the answers");
   const pdf = { mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") };
-  await fill(); // the form clears after a refused submit
-  await m.p.setInputFiles("#cred_id", { name: "id.pdf", ...pdf }); await m.p.setInputFiles("#cred_cert", { name: "cert.pdf", ...pdf });
+  await m.p.setInputFiles("#cred_id_cam", { name: "id-scan.jpg", mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 0xff, 0xd9]) });
+  await m.p.setInputFiles("#cred_cert", { name: "cert.pdf", ...pdf });
+  ok(await m.p.getByText("Scanned: id-scan.jpg").isVisible() && await m.p.getByText("Chosen: cert.pdf").isVisible(), "picked and scanned documents are listed");
   await click(m.p, "Submit for validation"); await m.p.waitForTimeout(800);
   ok(await m.p.getByText("SiteProof will check your details").first().isVisible(), "inspector accepted the invite with credentials: " + (await m.p.locator(".alert.err").innerText().catch(() => "")));
   await m.c.close();
   await a.p.goto(`${BASE}/admin/inspectors/onboard`);
   await a.p.locator("tr", { hasText: "Seyi Ade" }).getByRole("button", { name: "Validate" }).click(); await a.p.waitForTimeout(800);
   ok(await a.p.getByText("Inspector validated").first().isVisible(), "inspector with credentials can be validated");
+  await a.p.goto(`${BASE}/admin/inspectors`); await a.p.locator("section.card", { hasText: "Seyi Ade" }).getByRole("link", { name: "Profile" }).click(); await a.p.waitForURL(/\/admin\/inspectors\/[^/]+$/);
+  ok(await a.p.waitForFunction(() => { const im = document.querySelector("img.avatar"); return !!im && im.complete && im.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => true, async () => { console.log("debug", a.p.url(), await a.p.locator("img.avatar").getAttribute("src").catch(() => "none")); return false; }), "admin sees the inspector's profile photo");
   await a.c.close();
   const i = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4699, longitude: 3.5853 } });
   await signIn(i.p, "inspector", "seyi.ade", "Inspect#2027");
   await i.p.getByRole("link", { name: "My profile" }).click(); await i.p.waitForURL(/\/inspector\/profile/);
   ok(await i.p.getByText("2 uploaded").isVisible() && await i.p.getByRole("heading", { name: "Password and sign-in" }).isVisible(), "inspector app has My profile with credentials and password");
+  ok(await i.p.waitForFunction(() => { const im = document.querySelector("img.avatar"); return !!im && im.complete && im.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => true, () => false), "inspector sees their profile photo");
   ok((await wide(i.p)) <= 390, "inspector profile fits a phone");
   await i.c.close();
 }

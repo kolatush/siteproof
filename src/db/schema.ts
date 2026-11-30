@@ -108,6 +108,7 @@ export const inspectorProfiles = pgTable("inspector_profiles", {
   inviteCodeHash: text("invite_code_hash"),
   inviteExpiresAt: ts("invite_expires_at"),
   submittedAt: ts("submitted_at"),
+  photoKey: text("photo_key"), // profile photo taken with the app camera during onboarding
 });
 
 export const inspectorCredentials = pgTable("inspector_credentials", {

@@ -8,7 +8,7 @@ import { db, schema } from "@/db";
 /* STORAGE=db keeps files in Postgres (works on Vercel). STORAGE=disk writes to UPLOAD_DIR. Swap for S3/R2 in production. */
 const MODE = process.env.STORAGE ?? (process.env.VERCEL ? "db" : "disk");
 const ROOT = process.env.UPLOAD_DIR ?? path.join(/* turbopackIgnore: true */ process.cwd(), "uploads");
-const ALLOWED: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "application/pdf": "pdf" };
+const ALLOWED: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "video/mp4": "mp4", "video/quicktime": "mov", "application/pdf": "pdf", "application/msword": "doc", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx" };
 const MAX = 50 * 1024 * 1024;
 
 export async function saveBytes(buf: Buffer, mime: string): Promise<string> {
@@ -26,7 +26,7 @@ export async function saveUpload(file: File) {
 }
 
 export async function readUpload(key: string): Promise<Buffer | null> {
-  if (!/^[\w-]+\.(jpg|png|webp|mp4|mov|pdf)$/.test(key)) return null;
+  if (!/^[\w-]+\.(jpg|png|webp|mp4|mov|pdf|doc|docx)$/.test(key)) return null;
   const [row] = await db.select().from(schema.uploads).where(eq(schema.uploads.key, key));
   if (row) return Buffer.from(row.data, "base64");
   try {

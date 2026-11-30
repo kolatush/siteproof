@@ -124,12 +124,13 @@ export type CredUpload = { label: string; file: { size: number } | null };
 export const CRED_ID = "Government ID", CRED_CERT = "Degree or professional certificate", CRED_COREN = "COREN certificate";
 
 /** The inspector accepts the invite: sets username and password, uploads credentials (compulsory) and submits profile details for validation. */
-export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds: CredUpload[], save: (c: CredUpload) => Promise<string>) {
+export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds: CredUpload[], save: (c: CredUpload) => Promise<string>, photo?: CredUpload) {
   const d = acceptSchema.parse(input);
   pw(d.password, d.password2);
   const has = (l: string) => creds.some((c) => c.label === l && c.file && c.file.size > 0);
   if (!has(CRED_ID)) fail("Upload your government ID (NIN slip, passport or driver's licence). Credentials are compulsory.");
   if (!has(CRED_CERT)) fail("Upload your degree or professional certificate. Credentials are compulsory.");
+  if (!photo?.file || photo.file.size === 0) fail("Take your profile photo with the app camera. It's compulsory.");
   const [u] = await db.select().from(schema.users).where(and(eq(schema.users.kind, "inspector"), sql`lower(${schema.users.email}) = ${d.email}`));
   const bad = "That invite code doesn't match. Check the email from SiteProof.";
   if (!u || u.status !== "invited") fail(bad);
@@ -144,13 +145,15 @@ export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds
   for (const c of creds.filter((c) => c.file && c.file.size > 0)) {
     try { stored.push({ label: c.label, fileKey: await save(c) }); } catch (e) { fail(`${c.label}: ${e instanceof Error && /type|large/i.test(e.message) ? "upload a PDF, JPG or PNG under 50 MB" : "the upload failed, try again"}`); }
   }
+  let photoKey: string;
+  try { photoKey = await save(photo!); } catch { fail("Your profile photo couldn't be saved. Take it again."); }
   await db.transaction(async (tx) => {
     await tx.insert(schema.inspectorCredentials).values(stored.map((c) => ({ userId: u!.id, ...c })));
     await tx.update(schema.users).set({ username: d.username, passwordHash: await hashPassword(d.password), status: "pending", ninVerified: true })
       .where(eq(schema.users.id, u!.id));
     await tx.update(schema.inspectorProfiles).set({
       nin: d.nin, residentialAddress: d.residentialAddress, bankName: d.bankName, bankAccount: d.bankAccount,
-      inviteCodeHash: null, submittedAt: new Date(),
+      inviteCodeHash: null, submittedAt: new Date(), photoKey: photoKey!,
     }).where(eq(schema.inspectorProfiles.userId, u!.id));
     await audit(tx, u!, "Inspector accepted invite and submitted profile");
     await notifyAdmins(tx, "super", `${u!.name} submitted an inspector profile for validation.`);
