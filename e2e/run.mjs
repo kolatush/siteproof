@@ -201,6 +201,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const { c, p } = await ctx(1280);
   await p.goto(`${BASE}/`);
   ok(await p.getByRole("heading", { name: "Build at home, from anywhere" }).isVisible(), "landing page headline");
+  ok(await p.locator(".powered a[href=\"https://stratvanta.com\"]").innerText() === "stratvanta.com", "Powered by stratvanta.com shows on every page");
   ok((await p.locator('a[href*="admin"]').count()) === 0, "public site has no admin link");
   ok((await p.locator(".slides img").count()) >= 9, "landing photo slideshows");
   ok(await p.getByText("Free for contractors and inspectors.").first().isVisible(), "free badge");
