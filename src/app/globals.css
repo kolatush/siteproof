@@ -192,3 +192,25 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .powered a{color:inherit;font-weight:600}
 .rep td.neg{color:var(--brown)}
 .repctl{max-width:680px}
+
+/* Signed-in areas and sign-in pages (everything except the public site, which uses .lp): compact, professional type. */
+html:not(:has(.lp)){font-size:clamp(14px,13.2px + .1vw,15px)}
+html:not(:has(.lp)) body{-webkit-font-smoothing:antialiased}
+html:not(:has(.lp)) h1,html:not(:has(.lp)) h2,html:not(:has(.lp)) h3{font-weight:700;letter-spacing:-.015em;line-height:1.2}
+html:not(:has(.lp)) h1{font-size:clamp(1.375rem,1.1rem + .8vw,1.75rem)}
+html:not(:has(.lp)) h2{font-size:1.125rem}
+html:not(:has(.lp)) h3{font-size:1rem;font-weight:600}
+html:not(:has(.lp)) .brand{font-size:1.125rem;font-weight:700}
+html:not(:has(.lp)) .btn{padding:8px 14px;min-height:40px;font-size:.9375rem;border-radius:8px}
+html:not(:has(.lp)) .btn.small{min-height:32px;padding:4px 11px;font-size:.8125rem}
+html:not(:has(.lp)) .side a,html:not(:has(.lp)) .side summary{padding:8px 12px;font-weight:500;font-size:.9375rem}
+html:not(:has(.lp)) .card,html:not(:has(.lp)) .tile,html:not(:has(.lp)) .side{border-radius:12px}
+html:not(:has(.lp)) .card{padding:18px 20px}
+html:not(:has(.lp)) .tile .v{font-size:clamp(1.125rem,1rem + .5vw,1.375rem);font-weight:700}
+html:not(:has(.lp)) .tile .k{font-size:.8125rem}
+html:not(:has(.lp)) .chip{font-weight:500;font-size:.75rem}
+html:not(:has(.lp)) th{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em}
+html:not(:has(.lp)) .pid,html:not(:has(.lp)) tr.tot td,html:not(:has(.lp)) .steps>div::before,html:not(:has(.lp)) .kick{font-weight:700}
+html:not(:has(.lp)) .field label{font-size:.8125rem}
+html:not(:has(.lp)) input:not([type=checkbox]):not([type=radio]):not([type=file]),html:not(:has(.lp)) select,html:not(:has(.lp)) textarea{padding:8px 11px;font-size:.9375rem;min-height:40px;border-radius:8px}
+@media(pointer:coarse){html:not(:has(.lp)) .btn{min-height:44px}html:not(:has(.lp)) .side a,html:not(:has(.lp)) .side summary{min-height:42px}}
