@@ -149,7 +149,7 @@ export async function adminResetLinkAction(_: State, f: FormData) { return run(a
 /* ---------- Public site ---------- */
 export async function applyToInspectAction(_: State, f: FormData) {
   return run(async () => {
-    await sec.applyToInspect({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), background: s(f, "background"), zone: s(f, "zone"), coren: s(f, "coren") });
+    await sec.applyToInspect({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), background: s(f, "background"), zone: s(f, "zone"), coren: s(f, "coren"), certName: s(f, "certName") });
     return { ok: "Thanks. We've got your application and will email you about next steps.", data: { done: "1" } };
   });
 }
@@ -249,7 +249,7 @@ export async function publishReportAction(_: State, f: FormData) { return run(as
 export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as "release", s(f, "note")); return "Decision recorded and shared."; }); }
 export async function inviteInspectorAction(_: State, f: FormData) {
   return run(async () => {
-    await acc.inviteInspector(await me(), { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), inspectorType: s(f, "type"), corenNumber: s(f, "coren") || undefined, guarantorName: s(f, "gname"), guarantorPhone: s(f, "gphone") });
+    await acc.inviteInspector(await me(), { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), inspectorType: s(f, "type"), corenNumber: s(f, "coren") || undefined, certName: s(f, "certName"), guarantorName: s(f, "gname"), guarantorPhone: s(f, "gphone") });
     return "Profile created and invite emailed.";
   });
 }

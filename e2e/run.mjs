@@ -13,7 +13,7 @@ const ok = (c, m) => { if (!c) throw new Error("FAILED: " + m); console.log("✓
 
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
 async function ctx(w = 1280, extra = {}) {
-  const c = await browser.newContext({ viewport: { width: w, height: 900 }, ...extra });
+  const c = await browser.newContext({ viewport: { width: w, height: 900 }, acceptDownloads: true, ...extra });
   const p = await c.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
   p.on("console", (m) => { if (m.type() === "error" && !/401|Failed to load resource/.test(m.text())) errors.push(m.text()); });
@@ -66,7 +66,8 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok(await p.getByText("Tick the box").isVisible(), "verify needs the confirm tick");
   await p.locator("input[name=sure]").first().check(); await click(p, "Verify payment");
   ok(await p.locator(".toast").getByText("Verified. A different admin").isVisible(), "project admin verified funding");
-  ok((await p.getByRole("link", { name: "Earnings" }).count()) === 0, "project admin has no Earnings page");
+  ok((await p.getByRole("link", { name: "Earnings" }).count()) === 0 && (await p.getByRole("link", { name: "Financial reports" }).count()) === 0, "project admin has no Earnings or Financial reports page");
+  ok((await p.request.get(`${BASE}/api/reports?r=pl&p=all&format=pdf`)).status() === 404, "project admin can't export financial reports");
   await p.goto(`${BASE}/admin/earnings`); ok(/404|not be found/i.test(await p.content()), "project admin blocked from earnings URL");
   await c.close();
   const f = await ctx();
@@ -77,6 +78,17 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await f.p.goto(`${BASE}/admin/earnings`);
   ok(await f.p.getByText("Company share").first().isVisible(), "finance sees company earnings");
   await f.p.screenshot({ path: `${shots}/earnings.png`, fullPage: true });
+  ok((await f.p.getByRole("link", { name: "Audit log" }).count()) === 0, "finance admin has no Audit log menu");
+  await f.p.goto(`${BASE}/admin/audit`); ok(/404|not be found/i.test(await f.p.content()), "finance admin blocked from the audit log URL");
+  await f.p.goto(`${BASE}/admin/reports`);
+  ok(await f.p.getByRole("heading", { name: "Profit and loss" }).isVisible() && await f.p.getByText("Net profit").isVisible(), "finance admin sees financial reports");
+  await f.p.selectOption("#rep-k", "all"); await f.p.selectOption("#rep-p", "year"); await click(f.p, "Show report");
+  ok((await f.p.locator("table.rep").count()) === 8, "full pack shows all 8 reports");
+  for (const [name, ext, magic] of [["Export to Excel", "xlsx", "PK"], ["Export to PDF", "pdf", "%PDF"]]) {
+    const [d] = await Promise.all([f.p.waitForEvent("download"), f.p.getByRole("link", { name }).click()]);
+    const file = `${shots}/${d.suggestedFilename()}`; await d.saveAs(file);
+    ok(readFileSync(file).subarray(0, magic.length).toString("latin1") === magic && d.suggestedFilename().endsWith(ext), `exports the reports as ${ext}: ${d.suggestedFilename()}`);
+  }
   await f.c.close();
 }
 // Owners and contractors page
@@ -220,7 +232,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await p.getByRole("link", { name: "Inspector app (download)" }).click(); await p.waitForTimeout(800);
   ok(await p.evaluate(() => { const r = document.querySelector("#getapp h2").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), "Inspector app sign-in option goes to the download section");
   await p.getByRole("button", { name: "Apply to inspect" }).click();
-  await p.fill("#ap-name", "Kunle Bello"); await p.fill("#ap-email", "kunle@example.com"); await p.fill("#ap-phone", "08030000000");
+  await p.fill("#ap-name", "Kunle Bello"); await p.fill("#ap-email", "kunle@example.com"); await p.fill("#ap-phone", "08030000000"); await p.fill("#ap-certName", "HND Building Technology");
   await click(p, "Send application");
   ok(await p.getByText("We've got your application").first().isVisible(), "Apply to inspect sends an application");
   await p.screenshot({ path: `${shots}/landing.png`, fullPage: true });
@@ -268,7 +280,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   // invite an inspector, then accept with and without credentials
   await a.p.goto(`${BASE}/admin/inspectors/onboard`);
   await a.p.fill("#iname", "Seyi Ade"); await a.p.fill("#iemail", "seyi@example.com"); await a.p.fill("#iphone", "+2348050000000");
-  await a.p.selectOption("#itype", "Quantity surveyor"); await a.p.fill("#igname", "G Ade"); await a.p.fill("#igphone", "+2348060000000");
+  await a.p.selectOption("#itype", "Quantity surveyor"); await a.p.fill("#icertName", "NIQS membership"); await a.p.fill("#igname", "G Ade"); await a.p.fill("#igphone", "+2348060000000");
   await click(a.p, "Create profile and email invite");
   const code = (await lastBody("seyi@example.com")).match(/code (\d{6})/)[1];
   const m = await ctx(390);

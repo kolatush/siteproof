@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
     <AdminShell a={a} title="Onboard inspectors" current="/admin/inspectors/onboard">
       {apps.length ? <section className="card"><h2>Applications from the website</h2>
         <p className="sm mute">People who used Apply to inspect. Check them, then use one to fill the invite form.</p>
-        {apps.map((x) => <div className="kv" key={x.id}><span><b>{x.name}</b> <span className="sm mute">{x.background} · {x.zone} · {x.email} · {x.phone}{x.coren ? ` · COREN ${x.coren}` : ""} · {when(x.createdAt)}</span></span>
+        {apps.map((x) => <div className="kv" key={x.id}><span><b>{x.name}</b> <span className="sm mute">{x.background} · {x.zone} · {x.email} · {x.phone}{x.certName ? ` · ${x.certName}` : ""}{x.coren ? ` No. ${x.coren}` : ""} · {when(x.createdAt)}</span></span>
           <ActionForm action={useApplicationAction} hidden={{ id: x.id }}><Submit small cls="alt">Use in invite form</Submit></ActionForm></div>)}
       </section> : null}
       <section className="card"><h2>Waiting to finish onboarding</h2>
@@ -47,13 +47,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
         {fill ? <div className="alert okb" role="status">Filled from {fill.name}&apos;s application. Add a guarantor, then send the invite.</div> : null}
         <ActionForm action={inviteInspectorAction} key={fill?.id ?? "new"}>
           <div className="grid2">
-            <div className="field"><label htmlFor="iname">Full name</label><input id="iname" name="name" required defaultValue={fill?.name} /></div>
-            <div className="field"><label htmlFor="iemail">Email</label><input id="iemail" name="email" type="email" required defaultValue={fill?.email} /></div>
-            <div className="field"><label htmlFor="iphone">Phone</label><input id="iphone" name="phone" type="tel" required defaultValue={fill?.phone} /></div>
-            <div className="field"><label htmlFor="itype">Type</label><select id="itype" name="type" defaultValue={fill?.background ?? TYPES[0]}>{types.map((t) => <option key={t}>{t}</option>)}</select></div>
-            <div className="field"><label htmlFor="icoren">COREN number (engineers)</label><input id="icoren" name="coren" defaultValue={fill?.coren ?? ""} /></div>
-            <div className="field"><label htmlFor="igname">Guarantor&apos;s name</label><input id="igname" name="gname" required /></div>
-            <div className="field"><label htmlFor="igphone">Guarantor&apos;s phone</label><input id="igphone" name="gphone" type="tel" required /></div>
+            <div className="field"><label htmlFor="iname">Full name <span className="reqtag">Required</span></label><input id="iname" name="name" required defaultValue={fill?.name} /></div>
+            <div className="field"><label htmlFor="iemail">Email <span className="reqtag">Required</span></label><input id="iemail" name="email" type="email" required defaultValue={fill?.email} /></div>
+            <div className="field"><label htmlFor="iphone">Phone <span className="reqtag">Required</span></label><input id="iphone" name="phone" type="tel" required defaultValue={fill?.phone} /></div>
+            <div className="field"><label htmlFor="itype">Type <span className="reqtag">Required</span></label><select id="itype" name="type" required defaultValue={fill?.background ?? TYPES[0]}>{types.map((t) => <option key={t}>{t}</option>)}</select></div>
+            <div className="field"><label htmlFor="icertName">Certification name <span className="reqtag">Required</span></label><input id="icertName" name="certName" required placeholder="e.g. COREN registration, NIQS membership" defaultValue={fill?.certName ?? ""} /></div>
+            <div className="field"><label htmlFor="icoren">Certification number <span className="sm mute">Optional</span></label><input id="icoren" name="coren" placeholder="e.g. R.21877" defaultValue={fill?.coren ?? ""} /></div>
+            <div className="field"><label htmlFor="igname">Guarantor&apos;s name <span className="reqtag">Required</span></label><input id="igname" name="gname" required /></div>
+            <div className="field"><label htmlFor="igphone">Guarantor&apos;s phone <span className="reqtag">Required</span></label><input id="igphone" name="gphone" type="tel" required /></div>
           </div>
           <Submit>Create profile and email invite</Submit>
         </ActionForm>

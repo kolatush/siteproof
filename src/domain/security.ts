@@ -83,6 +83,7 @@ export const applicationIn = z.object({
   background: z.string().trim().min(2),
   zone: z.string().trim().min(2),
   coren: z.string().trim().optional(),
+  certName: z.string().trim().min(2, "Add your certification name"),
 });
 
 export async function applyToInspect(input: z.input<typeof applicationIn>) {

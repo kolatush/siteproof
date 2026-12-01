@@ -89,7 +89,8 @@ export const inspectorApplications = pgTable("inspector_applications", {
   phone: text("phone").notNull(),
   background: text("background").notNull(),
   zone: text("zone").notNull(),
-  coren: text("coren"),
+  coren: text("coren"), // certification number (optional)
+  certName: text("cert_name"),
   usedAt: ts("used_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
@@ -98,7 +99,8 @@ export const inspectorApplications = pgTable("inspector_applications", {
 export const inspectorProfiles = pgTable("inspector_profiles", {
   userId: uuid("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   inspectorType: text("inspector_type").notNull(),
-  corenNumber: text("coren_number"),
+  corenNumber: text("coren_number"), // certification number (optional)
+  certName: text("cert_name"), // certification name (required for new invites)
   residentialAddress: text("residential_address"),
   bankName: text("bank_name"),
   bankAccount: text("bank_account"),

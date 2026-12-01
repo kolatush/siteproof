@@ -64,7 +64,7 @@ await pr.submitSchedule(c, p.id, sched);
 await pr.approveSchedule(owner, p.id);
 
 const inv = async (name: string, email: string, username: string, nin: string) => {
-  const r = await acc.inviteInspector(sup, { name, email, phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.3" + nin.slice(-4), guarantorName: "Guarantor", guarantorPhone: "+2348030000000" });
+  const r = await acc.inviteInspector(sup, { name, email, phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.3" + nin.slice(-4), certName: "COREN registration", guarantorName: "Guarantor", guarantorPhone: "+2348030000000" });
   await acc.inspectorAccept({ email, code: r.code, username, password: "Inspect#2026", password2: "Inspect#2026", nin, residentialAddress: "12 Allen Avenue, Ikeja", bankName: "GTBank", bankAccount: "0123456789", agree: true },
     [{ label: acc.CRED_ID, file: { size: 1 } }, { label: acc.CRED_CERT, file: { size: 1 } }, { label: acc.CRED_COREN, file: { size: 1 } }],
     async (c) => (c.label === "Profile photo" ? demoPhoto() : demoFile()), { label: "Profile photo", file: { size: 1 } });

@@ -190,3 +190,5 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
 .powered{text-align:center;font-size:.8rem;color:var(--mute,#4d5f69);margin:18px auto 22px;padding:0 12px}
 .powered a{color:inherit;font-weight:600}
+.rep td.neg{color:var(--brown)}
+.repctl{max-width:680px}

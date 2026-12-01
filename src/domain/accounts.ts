@@ -86,7 +86,8 @@ export async function contractorJoin(input: { projectId: string; code: string; e
 /* ---------- Inspectors ---------- */
 const inviteSchema = z.object({
   name, email, phone: z.string().trim().min(6, "Enter a phone number"),
-  inspectorType: z.string().trim().min(2), corenNumber: z.string().trim().optional(),
+  inspectorType: z.string().trim().min(2, "Choose the inspector type"), corenNumber: z.string().trim().optional(),
+  certName: z.string().trim().min(2, "Enter the certification name"),
   guarantorName: z.string().trim().min(2, "Enter the guarantor's name"), guarantorPhone: z.string().trim().min(6, "Enter the guarantor's phone"),
 });
 
@@ -94,13 +95,12 @@ const inviteSchema = z.object({
 export async function inviteInspector(actor: User | null, input: z.input<typeof inviteSchema>) {
   const a = requireCap(actor, "onboard");
   const d = inviteSchema.parse(input);
-  if (/coren/i.test(d.inspectorType) && !d.corenNumber) fail("Enter the COREN registration number");
   if (await emailTaken("inspector", d.email)) fail("An inspector with this email already exists");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const u = await db.transaction(async (tx) => {
     const [u] = await tx.insert(schema.users).values({ kind: "inspector", name: d.name, email: d.email, phone: d.phone, status: "invited" }).returning();
     await tx.insert(schema.inspectorProfiles).values({
-      userId: u.id, inspectorType: d.inspectorType, corenNumber: d.corenNumber || null, guarantorName: d.guarantorName, guarantorPhone: d.guarantorPhone,
+      userId: u.id, inspectorType: d.inspectorType, corenNumber: d.corenNumber || null, certName: d.certName, guarantorName: d.guarantorName, guarantorPhone: d.guarantorPhone,
       inviteCodeHash: sha(code), inviteExpiresAt: new Date(Date.now() + 7 * 86_400_000),
     });
     await audit(tx, a, "Inspector invited", d.name);
@@ -138,7 +138,7 @@ export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds
   if (!prof || prof.inviteCodeHash !== sha(d.code) || !prof.inviteExpiresAt || prof.inviteExpiresAt.getTime() < Date.now()) fail(bad);
   const taken = await db.select({ id: schema.users.id }).from(schema.users).where(sql`lower(${schema.users.username}) = ${d.username}`);
   if (taken.length) fail("That username is taken. Try another.");
-  if (prof!.corenNumber && !has(CRED_COREN)) fail("Upload your COREN certificate. It's compulsory for COREN-registered engineers.");
+  if (/coren/i.test(prof!.inspectorType) && !has(CRED_COREN)) fail("Upload your COREN certificate. It's compulsory for COREN-registered engineers.");
   const nin = await services.identity.verifyNin(d.nin, u!.name);
   if (!nin.ok) fail("NIN check failed: " + nin.reason);
   const stored: { label: string; fileKey: string }[] = [];

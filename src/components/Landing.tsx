@@ -154,7 +154,8 @@ export function ApplyToInspect() {
         <div className="field"><label htmlFor="ap-phone">Phone</label><input id="ap-phone" name="phone" type="tel" required autoComplete="tel" /></div>
         <div className="field"><label htmlFor="ap-type">Background</label><select id="ap-type" name="background">{BACKGROUNDS.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div className="field"><label htmlFor="ap-zone">Where you can work</label><select id="ap-zone" name="zone">{ZONES.map((o) => <option key={o}>{o}</option>)}</select></div>
-        <div className="field"><label htmlFor="ap-coren">COREN number (if you have one)</label><input id="ap-coren" name="coren" /></div>
+        <div className="field"><label htmlFor="ap-certName">Certification name (e.g. COREN, NIQS, BSc Civil Engineering)</label><input id="ap-certName" name="certName" required /></div>
+        <div className="field"><label htmlFor="ap-coren">Certification number (optional)</label><input id="ap-coren" name="coren" /></div>
         <div className="row"><Submit>Send application</Submit><button type="button" className="btn alt" onClick={() => setOpen(false)}>Cancel</button></div>
       </>
     )} />

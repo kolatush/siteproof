@@ -25,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       </section>
       {shown.length ? <div className="grid2">{shown.map(({ u, p, stats, creds }) => (
         <section className="card" key={u.id}>
-          <div className="row between" style={{ alignItems: "flex-start" }}><div><h2>{u.name}</h2><p className="sm mute" style={{ margin: 0 }}>{p?.inspectorType}{p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}</p></div><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></div>
+          <div className="row between" style={{ alignItems: "flex-start" }}><div><h2>{u.name}</h2><p className="sm mute" style={{ margin: 0 }}>{p?.inspectorType}{p?.certName ? ` · ${p.certName}` : ""}{p?.corenNumber ? ` No. ${p.corenNumber}` : ""}</p></div><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></div>
           <div className="kv"><span className="mute">Contact</span><span>{u.username ? "@" + u.username + " · " : ""}{u.email}{u.phone ? " · " + u.phone : ""}</span></div>
           <div className="kv"><span className="mute">Jobs</span><span className="num">{stats.jobs}{stats.jobs ? ` · ${Math.round(stats.rate * 100)}% on time` : ""}</span></div>
           <div className="kv"><span className="mute">Score</span><span style={{ minWidth: 140 }}><Score s={stats} /></span></div>

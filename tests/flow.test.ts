@@ -82,9 +82,9 @@ describe("SiteProof end-to-end workflow", () => {
   });
 
   it("onboards inspectors: invite, accept with username, Super admin validates, then sign-in works", async () => {
-    await expect(acc.inviteInspector(projA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "Builder", guarantorName: "Mr N", guarantorPhone: "+2348030000001" }))
+    await expect(acc.inviteInspector(projA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "Builder", certName: "OND Building", guarantorName: "Mr N", guarantorPhone: "+2348030000001" }))
       .rejects.toThrow("can't do this");
-    const { code } = await acc.inviteInspector(superA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.30001", guarantorName: "Mr N", guarantorPhone: "+2348030000001" });
+    const { code } = await acc.inviteInspector(superA, { name: "Ada Nwankwo", email: "ada@x.test", phone: "+2348070000000", inspectorType: "COREN-registered engineer", corenNumber: "R.30001", certName: "COREN registration", guarantorName: "Mr N", guarantorPhone: "+2348030000001" });
     const accept = { email: "ada@x.test", code, username: "ada.nwankwo", password: "Ada#2026x", password2: "Ada#2026x", nin: "42345678901", residentialAddress: "5 Allen Avenue, Ikeja", bankName: "GTBank", bankAccount: "0123456789", agree: true as const };
     await expect(acc.inspectorAccept({ ...accept, code: "000000" }, creds, fakeSave, photo)).rejects.toThrow("doesn't match");
     await expect(acc.inspectorAccept(accept, [], fakeSave, photo)).rejects.toThrow("Credentials are compulsory");
@@ -94,7 +94,7 @@ describe("SiteProof end-to-end workflow", () => {
     insp = await acc.validateInspector(superA, (await db.select().from(schema.users).where(eq(schema.users.username, "ada.nwankwo")))[0].id);
     const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     expect((await userForToken(token))?.id).toBe(insp.id);
-    const i2 = await acc.inviteInspector(superA, { name: "Funmi Adeyemi", email: "funmi@x.test", phone: "+2348070000002", inspectorType: "Builder", guarantorName: "Mrs A", guarantorPhone: "+2348030000002" });
+    const i2 = await acc.inviteInspector(superA, { name: "Funmi Adeyemi", email: "funmi@x.test", phone: "+2348070000002", inspectorType: "Builder", certName: "NIQS membership", guarantorName: "Mrs A", guarantorPhone: "+2348030000002" });
     await acc.inspectorAccept({ ...accept, email: "funmi@x.test", code: i2.code, username: "funmi.a", nin: "52345678901" }, creds, fakeSave, photo);
     insp2 = await acc.validateInspector(superA, i2.user.id);
   });

@@ -21,6 +21,7 @@ const MENU: [string, string, Cap | null][] = [
   ["/admin/payments", "Payments", null],
   ["group:Inspectors", "Inspectors", null],
   ["/admin/earnings", "Earnings", "earnings"],
+  ["/admin/reports", "Financial reports", "reports"],
   ["/admin/audit", "Audit log", "audit"],
   ["/admin/accounts", "Accounts and admins", "admins"],
   ["/admin/profile", "My profile", null],
