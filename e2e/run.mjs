@@ -91,6 +91,15 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   }
   await f.c.close();
 }
+// Contractor join page: bank account for stage payments is compulsory
+{
+  const { rows: [pj] } = await db.query("select id from projects where code = 'SP-LAG-2026-0002'");
+  const { c, p } = await ctx(390);
+  await p.goto(`${BASE}/join/${pj.id}`);
+  ok(await p.getByRole("heading", { name: /Bank account for stage payments/ }).isVisible() && await p.locator("#bank[required]").count() === 1 && await p.locator("#account[required]").count() === 1 && await p.locator("#accountName[required]").count() === 1, "contractor join form requires bank, account number and account name");
+  ok((await wide(p)) <= 390, "contractor join form fits a phone");
+  await c.close();
+}
 // Owners and contractors page
 {
   const { c, p } = await ctx();

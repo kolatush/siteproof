@@ -170,7 +170,7 @@ export async function registerOwnerAction(_: State, f: FormData) {
 export async function contractorJoinAction(_: State, f: FormData) {
   return run(async () => {
     if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
-    await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin") });
+    await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin"), bank: s(f, "bank"), account: s(f, "account"), accountName: s(f, "accountName") });
     const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password")) as { token: string };
     await setSessionCookie(token, false);
     return { go: "/contractor/dates?p=" + s(f, "projectId") };

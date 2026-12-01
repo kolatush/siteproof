@@ -3,7 +3,7 @@ html{font-size:clamp(16px,13px + .3vw,19px)}
 :root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#fff,#132834);--ink:light-dark(#13242e,#e6f0f3);--mute:light-dark(#4d5f69,#9fb3bc);--line:light-dark(#d9ddd2,#28465a);--sea:light-dark(#bfe3ee,#173c4e);--seaink:light-dark(#0f4a5e,#bfe3ee);--brown:light-dark(#a8551b,#e39a62);--pin:light-dark(#d6127e,#ff5aac);--pinbg:light-dark(#fce4f1,#3b1530);--soonbg:light-dark(#fdebd3,#3a2614)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:1rem/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:1rem/1.55 var(--font-inter,Inter),system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
 h1,h2,h3{font-weight:800;line-height:1.15;letter-spacing:-.02em;margin:0;text-wrap:balance}
 h1{font-size:clamp(1.6rem,3vw,2.1rem)}h2{font-size:1.3rem}h3{font-size:1.05rem}
 p{margin:0 0 8px}a{color:var(--seaink)}
@@ -214,3 +214,5 @@ html:not(:has(.lp)) .pid,html:not(:has(.lp)) tr.tot td,html:not(:has(.lp)) .step
 html:not(:has(.lp)) .field label{font-size:.8125rem}
 html:not(:has(.lp)) input:not([type=checkbox]):not([type=radio]):not([type=file]),html:not(:has(.lp)) select,html:not(:has(.lp)) textarea{padding:8px 11px;font-size:.9375rem;min-height:40px;border-radius:8px}
 @media(pointer:coarse){html:not(:has(.lp)) .btn{min-height:44px}html:not(:has(.lp)) .side a,html:not(:has(.lp)) .side summary{min-height:42px}}
+/* Public site (.lp pages) uses Overpass, as in the prototype. */
+html:has(.lp) body{font-family:var(--font-overpass,Overpass),system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}

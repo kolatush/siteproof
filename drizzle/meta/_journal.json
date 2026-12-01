@@ -57,6 +57,13 @@
       "when": 1796150494224,
       "tag": "0007_cert_name",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796153561366,
+      "tag": "0008_contractor_payout",
+      "breakpoints": true
     }
   ]
 }

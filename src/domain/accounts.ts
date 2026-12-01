@@ -58,7 +58,7 @@ export async function approveOwner(actor: User | null, ownerId: string) {
 }
 
 /* ---------- Contractors (join by invite) ---------- */
-export async function contractorJoin(input: { projectId: string; code: string; email: string; password: string; password2: string; nin: string }) {
+export async function contractorJoin(input: { projectId: string; code: string; email: string; password: string; password2: string; nin: string; bank?: string; account?: string; accountName?: string }) {
   const e = email.parse(input.email);
   const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, input.projectId));
   if (!p || p.status !== "accepted" || !p.contractorId) fail("This invite isn't valid any more");
@@ -66,15 +66,24 @@ export async function contractorJoin(input: { projectId: string; code: string; e
   if (!c || !p!.contractorInviteHash || p!.contractorInviteHash !== sha(input.code.trim())
     || !p!.contractorInviteExpiresAt || p!.contractorInviteExpiresAt.getTime() < Date.now()) fail("That invite code is wrong or has expired");
   if (c!.status !== "active") pw(input.password, input.password2);
+  const bank = (input.bank ?? "").trim(), account = (input.account ?? "").replace(/\s/g, ""), accountName = (input.accountName ?? "").trim();
+  const hasBank = !!(c!.payoutBank && c!.payoutAccount);
+  if (!hasBank || bank || account) {
+    if (!bank) fail("Choose the bank for your stage payments. It's compulsory.");
+    if (!/^\d{10}$/.test(account)) fail("Enter your 10-digit NUBAN account number. It's compulsory.");
+    if (accountName.length < 2) fail("Enter the account name exactly as your bank shows it.");
+  }
   const nin = await services.identity.verifyNin(input.nin.trim(), c!.name);
   if (!nin.ok) fail("NIN check failed: " + nin.reason);
   if (c!.email.toLowerCase() !== e && (await emailTaken("contractor", e))) fail("That email is already used by another contractor account");
   if (c!.status === "active" && !(c!.passwordHash && (await checkPassword(input.password, c!.passwordHash))))
     fail("You already have a SiteProof contractor account. Enter its password to join this project.");
   return db.transaction(async (tx) => {
-    const [u] = await tx.update(schema.users).set(c!.status === "active" ? { status: "active" } : {
-      email: e, passwordHash: await hashPassword(input.password), status: "active", ninVerified: true,
+    const payout = bank && account ? { payoutBank: bank, payoutAccount: account, payoutAccountName: accountName } : {};
+    const [u] = await tx.update(schema.users).set(c!.status === "active" ? { status: "active", ...payout } : {
+      email: e, passwordHash: await hashPassword(input.password), status: "active", ninVerified: true, ...payout,
     }).where(eq(schema.users.id, c!.id)).returning();
+    if (bank) await audit(tx, u, "Payout account added", `${bank} ····${account.slice(-4)} · ${accountName}`, p!.id);
     await tx.update(schema.projects).set({ status: "active", contractorSignedAt: new Date(), contractorInviteHash: null }).where(eq(schema.projects.id, p!.id));
     await audit(tx, u, "Contractor joined and signed the milestone agreement", p!.code, p!.id);
     await notify(tx, p!.ownerId, `${u.name} joined and signed the milestone agreement for ${p!.name}.`);

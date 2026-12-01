@@ -65,3 +65,6 @@ export const STAGE_TEMPLATES: Record<string, { name: string; means: string; days
     { name: "Second fix and finishes", means: "Fittings installed, painting and tiling complete.", days: 21 },
   ],
 };
+
+/* Nigerian banks offered when a contractor adds the account for stage payments. */
+export const BANKS = ["Access Bank", "First Bank of Nigeria", "GTBank", "Zenith Bank", "UBA", "Fidelity Bank", "Stanbic IBTC", "Sterling Bank", "Wema Bank", "Opay", "Kuda", "Moniepoint"];

@@ -53,8 +53,12 @@ describe("SiteProof end-to-end workflow", () => {
     const { code } = await pr.acceptProject(superA, project.id);
     expect(code).toMatch(/^\d{6}$/);
     expect((await lastEmail("+2348030000000"))?.body).toContain(code);
-    contractor = await acc.contractorJoin({ projectId: project.id, code, email: "emeka@builders.test", password: "Build#2026", password2: "Build#2026", nin: "32345678901" });
+    const join = { projectId: project.id, code, email: "emeka@builders.test", password: "Build#2026", password2: "Build#2026", nin: "32345678901" };
+    await expect(acc.contractorJoin(join)).rejects.toThrow("bank for your stage payments");
+    await expect(acc.contractorJoin({ ...join, bank: "Zenith Bank", account: "12345", accountName: "EMEKA BUILDERS LTD" })).rejects.toThrow("10-digit NUBAN");
+    contractor = await acc.contractorJoin({ projectId: project.id, code, email: "emeka@builders.test", password: "Build#2026", password2: "Build#2026", nin: "32345678901", bank: "Zenith Bank", account: "1014477820", accountName: "EMEKA BUILDERS LTD" });
     expect(contractor.status).toBe("active");
+    expect(contractor.payoutAccount).toBe("1014477820");
     stages = await db.select().from(schema.stages).where(eq(schema.stages.projectId, project.id)).orderBy(asc(schema.stages.idx));
   });
 

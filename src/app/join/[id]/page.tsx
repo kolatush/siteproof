@@ -3,6 +3,7 @@ import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
 import { contractorJoinAction } from "@/app/actions";
 import { project, stagesOf, user } from "@/lib/queries";
+import { BANKS } from "@/lib/config";
 
 export const metadata = { title: "Join your project" };
 
@@ -23,6 +24,13 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" defaultValue={c?.email} required /></div>
           <div className="field"><label htmlFor="password">{existing ? "Your SiteProof password" : "Choose a password"}</label><input id="password" name="password" type="password" autoComplete={existing ? "current-password" : "new-password"} required /></div>
           {existing ? <input type="hidden" name="password2" value="" /> : <div className="field"><label htmlFor="password2">Repeat password</label><input id="password2" name="password2" type="password" autoComplete="new-password" required /></div>}
+          {existing && c?.payoutBank ? <p className="sm">Stage payments go to your account on file: <b>{c.payoutBank} ····{(c.payoutAccount ?? "").slice(-4)}</b>.</p> : <>
+            <h2 style={{ margin: "16px 0 4px" }}>Bank account for stage payments <span className="reqtag">Required</span></h2>
+            <p className="sm mute">The escrow partner pays each approved stage into this account. Use an account in your name or your company&apos;s name.</p>
+            <div className="field"><label htmlFor="bank">Bank</label><select id="bank" name="bank" required defaultValue=""><option value="" disabled>Choose your bank</option>{BANKS.map((b) => <option key={b}>{b}</option>)}</select></div>
+            <div className="field"><label htmlFor="account">Account number (10-digit NUBAN)</label><input id="account" name="account" inputMode="numeric" pattern="\d{10}" maxLength={10} required /></div>
+            <div className="field"><label htmlFor="accountName">Account name</label><input id="accountName" name="accountName" required /><span className="hint">Exactly as your bank shows it. SiteProof checks it before the first payment.</span></div>
+          </>}
           <label className="check"><input type="checkbox" name="agree" /><span>I accept the milestone agreement. After joining, I'll set the start and end dates for the project and each stage, for the owner to approve.</span></label>
           <Submit>Accept agreement and join</Submit>
         </ActionForm>

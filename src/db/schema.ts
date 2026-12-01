@@ -44,6 +44,10 @@ export const users = pgTable("users", {
   failedSignIns: integer("failed_sign_ins").notNull().default(0),
   lockedUntil: ts("locked_until"),
   lockedByAdmin: boolean("locked_by_admin").notNull().default(false),
+  // Contractors: account the escrow partner pays approved stages into (compulsory when joining).
+  payoutBank: text("payout_bank"),
+  payoutAccount: text("payout_account"),
+  payoutAccountName: text("payout_account_name"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [
   uniqueIndex("users_email_kind").on(sql`lower(${t.email})`, t.kind),

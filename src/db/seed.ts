@@ -54,7 +54,7 @@ const p = await pr.createProject(owner, {
   contractorName: "Emeka Nwosu", contractorPhone: "+2348031234567", contractorEmail: "emeka@emekabuilders.ng", cardToken: "tok_visa", agree: true,
 });
 const { code } = await pr.acceptProject(sup, p.id);
-const c = await acc.contractorJoin({ projectId: p.id, code, email: "emeka@emekabuilders.ng", password: "Build#2026", password2: "Build#2026", nin: "32345678901" });
+const c = await acc.contractorJoin({ projectId: p.id, code, email: "emeka@emekabuilders.ng", password: "Build#2026", password2: "Build#2026", nin: "32345678901", bank: "Zenith Bank", account: "1014477820", accountName: "EMEKA BUILDERS LTD" });
 await db.update(schema.users).set({ company: "Emeka Builders Ltd" }).where(eq(schema.users.id, c.id));
 // Dates: started 3 weeks ago so stage 2 falls inside the 10-day due window.
 const ss = await db.select().from(schema.stages).where(eq(schema.stages.projectId, p.id)).orderBy(asc(schema.stages.idx));
