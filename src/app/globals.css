@@ -110,7 +110,7 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .heroside{position:relative}.heroside .herocard{position:relative;margin:-56px 0 0 10%;max-width:84%;box-shadow:0 14px 34px rgba(0,0,0,.14)}
 .bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;min-width:60px}.bar i{display:block;height:100%;background:var(--seaink)}
 .slides{position:relative;overflow:hidden;background:var(--line)}
-.slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1.2s ease}
+.slides img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 2s ease}
 .slides img.on{opacity:1}
 .slides .dots{position:absolute;left:0;right:0;bottom:10px;display:flex;gap:4px;justify-content:center}
 .slides .dots button{width:28px;height:28px;border:0;background:none;padding:0;display:grid;place-items:center;cursor:pointer}
@@ -242,10 +242,10 @@ html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75r
 .hero{position:relative;isolation:isolate;color:#fff;padding:52px 0 48px}
 .hero::before{content:'';position:absolute;z-index:-1;top:0;bottom:0;left:calc(50% - 50vw);width:100vw;background:linear-gradient(90deg,rgba(7,17,36,.88) 0%,rgba(7,17,36,.66) 45%,rgba(7,17,36,.3) 100%)}
 .herobg{position:absolute;z-index:-2;top:0;bottom:0;left:calc(50% - 50vw);width:100vw;overflow:hidden;background:#0b1a33}
-.herobg i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;animation:herofade 24s infinite}
+.herobg i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;animation:herofade 36s infinite}
 .herobg i:nth-child(1){background-image:url(/img/bg/hero-1.webp);animation-delay:0s}
-.herobg i:nth-child(2){background-image:url(/img/bg/hero-2.webp);animation-delay:8s}
-.herobg i:nth-child(3){background-image:url(/img/bg/hero-3.webp);animation-delay:16s}
+.herobg i:nth-child(2){background-image:url(/img/bg/hero-2.webp);animation-delay:12s}
+.herobg i:nth-child(3){background-image:url(/img/bg/hero-3.webp);animation-delay:24s}
 @keyframes herofade{0%{opacity:0;transform:scale(1)}6%{opacity:1}33%{opacity:1}40%{opacity:0;transform:scale(1.08)}100%{opacity:0;transform:scale(1)}}
 .hero h1{color:#fff}.hero .lead{color:rgba(255,255,255,.9)}.hero .mute{color:rgba(255,255,255,.75)}.hero a:not(.btn){color:#ff9fcd}
 .hero .btn.alt{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.06)}.hero .btn.alt:hover{background:rgba(255,255,255,.14)}
@@ -256,13 +256,17 @@ html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75r
 @media(prefers-reduced-motion:reduce){.herobg i{animation:none}.herobg i:nth-child(1){opacity:1}.loginbg,.phone-login{background-image:url(/img/bg/login-still.jpg)}}
 @media(max-width:800px){.hero{padding:32px 0 36px}.hero::before{background:linear-gradient(180deg,rgba(7,17,36,.86),rgba(7,17,36,.72))}}
 
-/* Contractor and inspector sign-in: four photos crossfade with a slow zoom, 8 seconds each */
+/* Sign-in photos: contractor and inspector crossfade four photos, 12 seconds each; owner shows one photo with a slow zoom */
 .loginbg.rot,.phone-login{position:relative;overflow:hidden;isolation:isolate}
 .loginbg.rot>:not(.bgrot),.phone-login>:not(.bgrot){position:relative;z-index:1}
 .bgrot{position:absolute;inset:0;z-index:0;background:#0b1a33}
 .bgrot::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,12,20,.55),rgba(7,12,20,.15) 60%,rgba(7,12,20,0))}
 .phone-login .bgrot::after{background:linear-gradient(180deg,rgba(7,12,20,.1),rgba(7,12,20,.45))}
-.bgrot i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;animation:rot4 32s infinite}
-.bgrot i:nth-child(2){animation-delay:8s}.bgrot i:nth-child(3){animation-delay:16s}.bgrot i:nth-child(4){animation-delay:24s}
-@keyframes rot4{0%{opacity:0;transform:scale(1)}4%{opacity:1}25%{opacity:1}30%{opacity:0;transform:scale(1.08)}100%{opacity:0;transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){.bgrot i{animation:none}.bgrot i:nth-child(1){opacity:1}}
+.bgrot i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;transform:scale(1);transition:opacity 2.5s ease,transform 0s linear 2.5s}
+.bgrot i.on{opacity:1;transform:scale(1.08);transition:opacity 2.5s ease,transform 14s linear}
+.bgrot.one i{opacity:1;animation:kb 40s ease-in-out infinite alternate}
+@keyframes kb{from{transform:scale(1)}to{transform:scale(1.1)}}
+@media(prefers-reduced-motion:reduce){.bgrot i,.bgrot i.on{animation:none;transition:none;transform:none}}
+/* Signed-in admin areas: a faint, slowly changing photo behind the dashboard (Super: buildings, Project: tower going up, Finance: tower + investment) */
+.bgrot.areabg{position:fixed;inset:0;z-index:-1;pointer-events:none}
+.bgrot.areabg::after{background:rgba(251,251,242,.86)}

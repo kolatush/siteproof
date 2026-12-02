@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Shell, type MenuEntry, type MenuItem } from "./ui";
 import { ADMIN_ROLES, can, type Cap } from "@/lib/rbac";
 import type { User } from "@/domain/common";
+import { BgRot } from "./BgRot";
+import { ADMIN_BG } from "@/lib/backgrounds";
 
 const OWNER: [string, string, Cap | null][] = [
   ["/admin/relationships", "Owners and contractors", null],
@@ -39,9 +41,12 @@ export function AdminShell({ a, title, current, children }: { a: User; title: st
   const menu: MenuEntry[] = MENU.flatMap(([h, l, cap]): MenuEntry[] =>
     groups[h] ? (groups[h].length ? [{ group: l, items: groups[h] }] : []) : show([h, l, cap]) ? [[h, l]] : []);
   return (
+    <>
+    {ADMIN_BG[a.adminRole!] ? <BgRot imgs={ADMIN_BG[a.adminRole!]} cls="areabg" /> : null}
     <Shell title={title} label="SiteProof operations" kind="admin" current={current} menu={menu}
       right={<span className="sm"><b>{a.name}</b> <span className="mute">· {ADMIN_ROLES[a.adminRole!].title}</span></span>}>
       {children}
     </Shell>
+    </>
   );
 }

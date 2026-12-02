@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AdminSignIn } from "@/components/AdminSignIn";
+import { BgRot } from "@/components/BgRot";
+import { ROT } from "@/lib/backgrounds";
 import { currentUser } from "@/lib/session";
 import { DEMO } from "@/lib/demo";
 
@@ -12,5 +14,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const u = await currentUser(false);
   if (u?.kind === "admin") redirect("/admin");
   const step = (await searchParams).step === "code" && (await cookies()).get("sp_pending") ? "code" : "password";
-  return <div className="wrap auth"><div className="loginbg"><AdminSignIn step={step} demoCode={DEMO ? "1" : undefined} /></div></div>;
+  return <div className="wrap auth"><div className="loginbg rot"><BgRot imgs={ROT.admin} /><AdminSignIn step={step} demoCode={DEMO ? "1" : undefined} /></div></div>;
 }

@@ -1,5 +1,6 @@
 import { SignIn } from "@/components/SignIn";
-import { BgRot, ROT } from "@/components/BgRot";
+import { BgRot } from "@/components/BgRot";
+import { ROT } from "@/lib/backgrounds";
 
 export const metadata = { title: "Inspector sign-in" };
 

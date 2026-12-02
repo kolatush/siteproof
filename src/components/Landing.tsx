@@ -7,9 +7,9 @@ import { applyToInspectAction } from "@/app/actions";
 
 export const PH: Record<string, [string, string][]> = {
   hero: [["/img/hero-team.jpg", "An engineer and a contractor reviewing a two-storey house under construction"], ["/img/hero-build.jpg", "A house going up behind scaffolding"]],
-  owner: [["/img/owner-1.jpg", "A woman in an Ankara dress smiling at her laptop at home"], ["/img/owner-2.jpg", "A woman on a sofa checking her laptop"], ["/img/owner-3.jpg", "A woman with coffee using a laptop at home"]],
-  contractor: [["/img/contractor-1.jpg", "A bricklayer laying blocks on a building site"]],
-  inspector: [["/img/inspector-1.jpg", "An engineer in a hard hat checking a tablet on site"], ["/img/inspector-2.jpg", "An inspector photographing a building with his phone"]],
+  owner: [["/img/owner-1.jpg", "A woman in an Ankara dress smiling at her laptop at home"], ["/img/owner-2.jpg", "A woman on a sofa checking her laptop"], ["/img/owner-3.jpg", "A woman with coffee using a laptop at home"], ["/img/bg/own-1.webp", "A modern two-storey house lit up at dusk"], ["/img/bg/own-2.webp", "A new apartment block at dusk"], ["/img/bg/own-3.webp", "A glass-fronted building at dusk"], ["/img/bg/own-4.webp", "A modern office building with palm trees"], ["/img/bg/own-5.webp", "Residential towers at dusk"], ["/img/bg/own-6.webp", "A new school building"], ["/img/bg/own-7.webp", "A modern warehouse at night"], ["/img/bg/own-8.webp", "A new shopping mall at dusk"], ["/img/bg/own-9.webp", "A cable-stayed bridge lit up over the water"]],
+  contractor: [["/img/bg/con-2.webp", "Workers checking a reinforced column with a spirit level on site"], ["/img/login/web-contractor.jpg", "Builders at work on a block house"], ["/img/contractor-1.jpg", "A bricklayer laying blocks on a building site"], ["/img/hero-build.jpg", "A house going up behind scaffolding"]],
+  inspector: [["/img/bg/con-1.webp", "An inspector with a tablet checking a building at sunrise"], ["/img/inspector-1.jpg", "An engineer in a hard hat checking a tablet on site"], ["/img/inspector-2.jpg", "An inspector photographing a building with his phone"], ["/img/login/app-login.jpg", "A site engineer in a hard hat on a building site"]],
   app: [["/img/app-phone.jpg", "A site engineer in a hard hat using his phone"]],
 };
 
@@ -19,7 +19,7 @@ export function Slides({ k, cls = "" }: { k: string; cls?: string }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     if (list.length < 2 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const t = setInterval(() => setI((x) => (x + 1) % list.length), 5000);
+    const t = setInterval(() => setI((x) => (x + 1) % list.length), 8000);
     return () => clearInterval(t);
   }, [list.length]);
   return (
