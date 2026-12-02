@@ -360,3 +360,8 @@ html:has(.lp) .top{display:none}
 @media(min-width:821px){html:has(.shell) body>.top{display:none}html:has(.shell) .wrap{padding-top:16px}html:has(.shell) .ahead{min-height:46px}}
 @media(max-width:820px){.side .sidebrand{display:none}}
 .side a.sidebrand,.side a.sidebrand:hover{justify-content:flex-start;background:none;border-radius:0}
+/* Admin: lighter wash so the photo's colour shows; title area keeps a soft glow for contrast. */
+html:has(.wrap.adm) .bgrot.areabg::after{background:linear-gradient(180deg,rgba(244,248,246,.62),rgba(244,248,246,.4) 320px,rgba(244,248,246,.46))}
+html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
+.wrap.adm .ahead .ptitle{background:rgba(255,255,255,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:6px 14px;border-radius:12px}
+.wrap.adm .card,.wrap.adm .tile{box-shadow:0 6px 22px rgba(10,22,30,.12)}
