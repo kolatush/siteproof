@@ -12,5 +12,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   const u = await currentUser(false);
   if (u?.kind === "admin") redirect("/admin");
   const step = (await searchParams).step === "code" && (await cookies()).get("sp_pending") ? "code" : "password";
-  return <div className="wrap auth"><div className="loginbg" style={{ backgroundImage: "url(/img/login/web-admin.jpg)" }}><AdminSignIn step={step} demoCode={DEMO ? "1" : undefined} /></div></div>;
+  return <div className="wrap auth"><div className="loginbg"><AdminSignIn step={step} demoCode={DEMO ? "1" : undefined} /></div></div>;
 }
