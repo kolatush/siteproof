@@ -1,0 +1,54 @@
+import "server-only";
+import { desc } from "drizzle-orm";
+import { db, schema } from "@/db";
+import { can } from "@/lib/rbac";
+import { allProjects } from "@/lib/queries";
+import { ngn } from "@/lib/format";
+import type { User } from "@/domain/common";
+
+export type QItem = { k: string; title: string; sub: string; href: string; need: [string, string] };
+
+/** Everything the admin dashboard, menu badges and work queue need, computed once per request. */
+export async function adminData(a: User) {
+  const role = a.adminRole!;
+  const [ps, ss, pays, ins, users, feeRows, disputes, audit] = await Promise.all([
+    allProjects(), db.select().from(schema.stages), db.select().from(schema.payments), db.select().from(schema.inspections),
+    db.select().from(schema.users), db.select().from(schema.fees), db.select().from(schema.disputes),
+    db.select().from(schema.auditLog).orderBy(desc(schema.auditLog.at)).limit(200),
+  ]);
+  const owners = users.filter((u) => u.kind === "owner"), inspectors = users.filter((u) => u.kind === "inspector"), admins = users.filter((u) => u.kind === "admin");
+  const P = (id: string) => ps.find((p) => p.id === id);
+  const S = (id?: string | null) => ss.find((s) => s.id === id);
+  const U = (id?: string | null) => users.find((u) => u.id === id);
+  const KIND: Record<string, string> = { fund: "escrow funding", release: "stage release", payout: "inspector payout" };
+  const q: QItem[] = [];
+  if (can(role, "accept")) ps.filter((p) => p.status === "submitted").forEach((p) => q.push({ k: "a" + p.id, title: "Accept new project: " + p.name, sub: `${p.code} · ${U(p.ownerId)?.name ?? ""}`, href: `/admin/projects/${p.id}`, need: ["Accept new project", `${p.code} · ${p.name}`] }));
+  if (can(role, "kyc")) owners.filter((o) => o.status === "pending").forEach((o) => q.push({ k: "o" + o.id, title: "Approve owner: " + o.name, sub: "NIN and BVN verified", href: "/admin/owners", need: ["Approve owner", o.name] }));
+  if (can(role, "onboard")) inspectors.filter((i) => i.status === "pending").forEach((i) => q.push({ k: "i" + i.id, title: "Verify and activate inspector: " + i.name, sub: "Profile submitted", href: "/admin/inspectors/onboard", need: ["Verify inspector", i.name] }));
+  if (can(role, "project")) {
+    const st = (s: (typeof ss)[number], t: string, n: string) => q.push({ k: t + s.id, title: n, sub: `${P(s.projectId)?.code} ${P(s.projectId)?.name} · stage ${s.idx + 1}: ${s.name} · ${ngn(s.amount)}`, href: `/admin/projects/${s.projectId}#s${s.idx + 1}`, need: [n, `${P(s.projectId)?.code} · stage ${s.idx + 1}`] });
+    ss.filter((s) => s.status === "requested").forEach((s) => st(s, "r", "Assign an inspector"));
+    ss.filter((s) => s.status === "review").forEach((s) => st(s, "p", "Review and publish the report"));
+    ss.filter((s) => s.status === "disputed").forEach((s) => st(s, "d", "Assign a different inspector to re-check"));
+    ss.filter((s) => s.status === "decision").forEach((s) => st(s, "x", "Decide the dispute"));
+  }
+  const open = pays.filter((p) => p.status === "pending" || p.status === "verified");
+  const toVerify = pays.filter((p) => p.status === "pending"), toConfirm = pays.filter((p) => p.status === "verified");
+  const payFor = (p: (typeof pays)[number]) => p.kind === "payout" ? `${U(p.payeeId)?.name ?? ""} · ${ngn(p.amount)}` : `${P(p.projectId)?.code} · stage ${(S(p.stageId)?.idx ?? 0) + 1}`;
+  if (can(role, "verify")) toVerify.forEach((p) => q.push({ k: "v" + p.id, title: `Verify ${KIND[p.kind]} before Finance confirms`, sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=pending", need: [`Verify ${KIND[p.kind]}`, payFor(p)] }));
+  if (can(role, "confirm")) toConfirm.filter((p) => p.verifiedBy !== a.id).forEach((p) => q.push({ k: "c" + p.id, title: p.kind === "fund" ? "Confirm the escrow partner holds the funds" : p.kind === "release" ? "Send the release instruction to the escrow partner" : "Confirm the inspector payout", sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=verified", need: [`Confirm ${KIND[p.kind]}`, payFor(p)] }));
+  const payPending = open.filter((p) => (p.status === "verified" ? can(role, "confirm") && p.verifiedBy !== a.id : can(role, "verify"))).length;
+  return { role, ps, ss, pays, ins, users, owners, inspectors, admins, feeRows, disputes, audit, queue: q, toVerify, toConfirm, payPending, P, S, U };
+}
+export type AdminData = Awaited<ReturnType<typeof adminData>>;
+
+/** Menu counts for the admin sidebar, as in the prototype. */
+export async function adminCounts(a: User) {
+  const d = await adminData(a);
+  return {
+    queue: d.queue.length, projects: d.ps.length, inspections: d.ins.filter((x) => x.status === "assigned").length,
+    owners: can(d.role, "kyc") ? d.owners.filter((o) => o.status === "pending").length : 0,
+    payments: d.payPending, inspectors: can(d.role, "onboard") ? d.inspectors.filter((i) => i.status === "pending").length : 0,
+    allInspectors: d.inspectors.length, onboarding: d.inspectors.filter((i) => i.status !== "active").length,
+  };
+}

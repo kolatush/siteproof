@@ -1,76 +1,103 @@
 import Link from "next/link";
-import { desc, eq } from "drizzle-orm";
-import { db, schema } from "@/db";
+import type { ReactNode } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { Bars, Notes, Tile } from "@/components/ui";
+import { Bars, Notes, Pid, STAGE, Tile } from "@/components/ui";
 import { requireAdmin } from "@/lib/adminGuard";
-import { can } from "@/lib/rbac";
-import { allProjects, notesFor } from "@/lib/queries";
+import { ADMIN_ROLES, can } from "@/lib/rbac";
+import { notesFor } from "@/lib/queries";
 import { allEarnings } from "@/domain/reports";
+import { loadInspectors } from "@/lib/inspectors";
+import { adminData } from "@/lib/adminData";
 import { feeKobo, ngn, when } from "@/lib/format";
 import { REPORTING } from "@/lib/config";
 
 export const metadata = { title: "Admin dashboard" };
 
+/* Same tiles, wording and panels per role as the prototype's admin dashboard. */
+const BUCKETS: [string, string[], string][] = [
+  ["Awaiting funding", ["unfunded", "funding"], "funding"], ["Building", ["funded"], "building"], ["Inspection under way", ["requested", "inspecting"], "inspection"],
+  ["SiteProof review", ["review"], "review"], ["With owner", ["report"], "owner"], ["Disputed or on hold", ["disputed", "reinspect", "decision", "hold"], "disputed"],
+  ["Approved, releasing", ["approved"], "approved"], ["Paid", ["paid"], "paid"],
+];
+const FIN_RE = /fund|release|paid|payment|fee|payout|report export/i;
+
 export default async function Page() {
   const a = await requireAdmin();
-  const role = a.adminRole!;
-  const [ps, ss, pays, ins, owners, inspectors, feeRows, disputes, activity] = await Promise.all([
-    allProjects(), db.select().from(schema.stages), db.select().from(schema.payments), db.select().from(schema.inspections),
-    db.select().from(schema.users).where(eq(schema.users.kind, "owner")), db.select().from(schema.users).where(eq(schema.users.kind, "inspector")),
-    db.select().from(schema.fees), db.select().from(schema.disputes), (can(role, "audit") ? db.select().from(schema.auditLog) : db.select().from(schema.auditLog).where(eq(schema.auditLog.actorId, a.id))).orderBy(desc(schema.auditLog.at)).limit(6),
-  ]);
-  const queue: { k: string; title: string; sub: string; href: string }[] = [];
-  const P = (id: string) => ps.find((p) => p.id === id)!;
-  if (can(role, "accept")) ps.filter((p) => p.status === "submitted").forEach((p) => queue.push({ k: "a" + p.id, title: "Review the build plan and accept the project", sub: `${p.code} ${p.name}`, href: `/admin/projects/${p.id}` }));
-  if (can(role, "kyc")) owners.filter((o) => o.status === "pending").forEach((o) => queue.push({ k: "o" + o.id, title: "Approve the new owner", sub: `${o.name} · NIN and BVN verified`, href: "/admin/owners" }));
-  if (can(role, "onboard")) inspectors.filter((i) => i.status === "pending").forEach((i) => queue.push({ k: "i" + i.id, title: "Validate the inspector", sub: i.name, href: "/admin/inspectors" }));
-  if (can(role, "project")) {
-    ss.filter((s) => s.status === "requested").forEach((s) => queue.push({ k: "r" + s.id, title: "Assign an inspector", sub: `${P(s.projectId).code} stage ${s.idx + 1}: ${s.name}`, href: `/admin/projects/${s.projectId}#s${s.idx + 1}` }));
-    ins.filter((x) => x.status === "submitted").forEach((x) => queue.push({ k: "p" + x.id, title: "Review and publish the report", sub: `${P(x.projectId).code} · ${x.kind}`, href: `/admin/projects/${x.projectId}` }));
-    ss.filter((s) => s.status === "disputed").forEach((s) => queue.push({ k: "d" + s.id, title: "Assign a different inspector to re-check", sub: `${P(s.projectId).code} stage ${s.idx + 1}`, href: `/admin/projects/${s.projectId}#s${s.idx + 1}` }));
-    ss.filter((s) => s.status === "decision").forEach((s) => queue.push({ k: "x" + s.id, title: "Decide the dispute", sub: `${P(s.projectId).code} stage ${s.idx + 1}`, href: `/admin/projects/${s.projectId}#s${s.idx + 1}` }));
-  }
-  const toVerify = pays.filter((p) => p.status === "pending"), toConfirm = pays.filter((p) => p.status === "verified");
-  if (can(role, "verify")) toVerify.forEach((p) => queue.push({ k: "v" + p.id, title: `Verify ${p.kind} payment`, sub: `${P(p.projectId).code} · ${ngn(p.amount)}`, href: "/admin/payments" }));
-  if (can(role, "confirm")) toConfirm.filter((p) => p.verifiedBy !== a.id).forEach((p) => queue.push({ k: "c" + p.id, title: `Confirm ${p.kind} payment`, sub: `${P(p.projectId).code} · ${ngn(p.amount)}`, href: "/admin/payments" }));
-  const fin = can(role, "earnings") ? await allEarnings() : null;
-  const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
+  const d = await adminData(a), R = d.role;
+  const { ps, ss, ins, pays, inspectors, admins, feeRows, queue, toVerify, toConfirm } = d;
+  const prj = can(R, "project") || can(R, "accept"), pay = can(R, "verify") || can(R, "confirm");
+  const L = (ok: boolean, href: string) => (ok ? href : undefined);
+  const s$ = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+  const sum = (x: { amount: number }[]) => x.reduce((t, v) => t + v.amount, 0);
+  const paid = ss.filter((s) => s.status === "paid"), held = ss.filter((s) => !["unfunded", "paid"].includes(s.status));
+  const cur = (pid: string) => ss.filter((s) => s.projectId === pid).sort((x, y) => x.idx - y.idx).find((s) => s.status !== "paid");
+  const activeP = ps.filter((p) => p.status !== "rejected" && cur(p.id));
   const fk = (f: (typeof feeRows)[number]) => feeKobo(f, REPORTING.ngnPerGbp);
   const fees = feeRows.filter((f) => f.kind !== "escrow").reduce((t, f) => t + fk(f), 0);
-  const done = ins.filter((x) => x.submittedAt), onTime = done.filter((x) => x.submittedAt! <= x.deadline).length;
-  const openDisputes = disputes.filter((d) => !d.decision).length;
-  const feeBy = (k: string) => feeRows.filter((f) => f.kind === k).reduce((t, f) => t + (k === "escrow" ? f.marginAmount ?? 0 : fk(f)), 0);
-  const live = ps.filter((p) => p.status === "active" || p.status === "complete");
+  const actIns = inspectors.filter((i) => i.status === "active");
+  const done = ins.filter((x) => x.submittedAt), ontime = done.filter((x) => x.submittedAt! <= x.deadline).length;
+  const disputes = ss.filter((s) => ["disputed", "reinspect", "decision", "hold"].includes(s.status)).length;
+  const due = pays.filter((p) => p.kind === "payout" && (p.status === "pending" || p.status === "verified"));
+  const visits = ins.filter((x) => x.status === "assigned"), requested = ss.filter((s) => s.status === "requested").length;
+  const fin = can(R, "earnings") ? await allEarnings() : null;
+  const hour = Number(new Date().toLocaleString("en-GB", { hour: "numeric", hour12: false, timeZone: "Africa/Lagos" }));
+  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const count = queue.length;
+
+  const T: Record<string, ReactNode> = {
+    projects: <Tile key="projects" k="Active projects" v={activeP.length} s={`${ps.length - activeP.length} complete · ${ps.length} total`} href={L(prj, "/admin/projects")} />,
+    released: <Tile key="released" k="Released to contractors" v={ngn(sum(paid))} s={`${s$(paid.length, "stage")}, confirmed by the partner`} href={L(pay, "/admin/payments?f=done")} />,
+    held: <Tile key="held" k="Funded with escrow partner" v={ngn(sum(held))} s={`${s$(held.length, "stage")} · held by the partner, not SiteProof`} href={L(can(R, "reports"), "/admin/reports?r=escrow")} />,
+    fees: <Tile key="fees" k="SiteProof fees charged" v={ngn(fees)} s="Setup and inspection fees" href={L(can(R, "reports"), "/admin/reports?r=revenue")} />,
+    ontime: <Tile key="ontime" k="Inspections on time" v={done.length ? `${Math.round((ontime / done.length) * 100)}%` : "–"} s={`${ontime} of ${done.length} within 72 hours · target 90%`} href={L(can(R, "inspectors"), "/admin/inspectors/quality")} />,
+    disputes: <Tile key="disputes" k="Open disputes" v={disputes} s={disputes ? "Frozen until a decision" : "No stage is frozen"} href={L(prj, "/admin/projects?sg=disputed")} />,
+    inspectors: <Tile key="inspectors" k="Inspectors" v={`${actIns.length} active`} s={`${inspectors.length - actIns.length} onboarding`} href={L(can(R, "inspectors"), "/admin/inspectors")} />,
+    payouts: <Tile key="payouts" k="Inspector payouts due" v={ngn(sum(due))} s={`${s$(due.length, "payout")} · pay within 48 hours`} href={L(pay, "/admin/payments?f=open")} />,
+    visits: <Tile key="visits" k="Visits in progress" v={visits.length} s={`${s$(requested, "request")} waiting for an inspector`} href={L(can(R, "project"), "/admin/inspections?f=open")} />,
+    reports: <Tile key="reports" k="Reports to review" v={ss.filter((s) => s.status === "review").length} s="Check, spot-check if flagged, publish" href="/admin/queue" />,
+    toverify: <Tile key="toverify" k="Payments to verify" v={toVerify.length} s={toVerify.length ? `${ngn(sum(toVerify))} waiting for a Project admin` : "Nothing waiting"} href={L(pay, "/admin/payments?f=pending")} />,
+    toconfirm: <Tile key="toconfirm" k="Payments to confirm" v={toConfirm.length} s={toConfirm.length ? `${ngn(sum(toConfirm))} verified, waiting for Finance` : "Nothing waiting"} href={L(pay, "/admin/payments?f=verified")} />,
+    share: fin ? <Tile key="share" k="Company share" v={`${fin.share.toFixed(1)}%`} s={`${ngn(fin.total.kept)} kept of ${ngn(fin.total.revenue)} revenue`} href="/admin/earnings" /> : null,
+    team: <Tile key="team" k="Admins" v={`${admins.filter((x) => x.status !== "disabled").length} active`} s={`${admins.filter((x) => x.status === "disabled").length} disabled`} href={L(can(R, "admins"), "/admin/accounts")} />,
+  };
+  const TILES = { super: ["projects", "released", "held", "fees", "share", "ontime", "disputes", "inspectors", "payouts", "toconfirm", "team"], project: ["projects", "visits", "reports", "ontime", "disputes", "inspectors", "toverify"], finance: ["share", "released", "held", "fees", "payouts", "toverify", "toconfirm"] }[R];
+
+  const quality = can(R, "inspectors") || R === "project" ? (await loadInspectors()).list.filter((x) => x.u.status === "active") : [];
+  const act = d.audit.filter((x) => (R === "finance" ? FIN_RE.test(x.action) : R === "project" ? !FIN_RE.test(x.action) : true)).slice(0, 7);
+  const toV = toVerify.length, toC = toConfirm.length, completed = pays.filter((p) => p.status === "confirmed").length;
+  const C: Record<string, ReactNode> = {
+    notes: <section className="card" key="notes"><h2>Your notifications</h2><p className="sm mute">Emails also go to your inbox. WhatsApp alerts are shown here until WhatsApp is connected.</p><Notes notes={await notesFor(a.id, 4)} /></section>,
+    need: <section className="card" key="need"><div className="row between"><h2>Needs attention</h2><Link className="btn alt" href="/admin/queue">Work queue</Link></div>
+      {queue.slice(0, 6).map((x) => <div className="kv" key={x.k}><span>{x.need[0]}</span><span className="mute" style={{ textAlign: "right" }}>{x.need[1]}</span></div>)}
+      {count ? null : <p className="mute sm">All clear.</p>}{count > 6 ? <p className="sm mute" style={{ marginTop: 6 }}>and {count - 6} more in the work queue</p> : null}</section>,
+    stages: <section className="card" key="stages"><h2>Stages by status</h2><p className="sm mute">All {ss.length} stages across {s$(ps.length, "project")}. Pink marks stages waiting on SiteProof.</p>
+      <Bars rows={BUCKETS.map(([l, k]) => [l, ss.filter((s) => k.includes(s.status)).length] as [string, number])} hi={(l) => ["SiteProof review", "Disputed or on hold", "Approved, releasing"].includes(l)} links={(l) => (prj ? `/admin/projects?sg=${BUCKETS.find((b) => b[0] === l)![2]}` : null)} /></section>,
+    progress: <section className="card" key="progress"><h2>Project progress</h2><p className="sm mute">Stages paid out of each project&apos;s total.</p>
+      <Bars rows={ps.filter((p) => p.status !== "rejected").map((p) => { const m = ss.filter((s) => s.projectId === p.id); return [p.code, m.length ? Math.round((m.filter((s) => s.status === "paid").length / m.length) * 100) : 0] as [string, number]; })} max={100} fmt={(v) => `${v}%`} links={(l) => { const p = ps.find((x) => x.code === l); return p && prj ? `/admin/projects/${p.id}` : null; }} />
+      <div style={{ marginTop: 8 }}>{ps.filter((p) => p.status !== "rejected").map((p) => { const c = cur(p.id); return <div className="kv" key={p.id}><span><Pid code={p.code} /> {p.name}</span><span>{p.status === "submitted" ? "Awaiting acceptance" : c ? STAGE[c.status][0] : "Complete"}</span></div>; })}</div></section>,
+    activity: <section className="card" key="activity"><h2>{R === "finance" ? "Recent financial activity" : R === "project" ? "Recent project activity" : "Recent activity"}</h2>
+      {act.length ? act.map((x) => <div className="kv" key={x.id}><span><b>{x.action}</b><span className="mute" style={{ display: "block" }}>{x.actorLabel}{x.detail ? " · " + x.detail : ""}</span></span><span className="mute num">{when(x.at)}</span></div>) : <p className="sm mute">No activity yet.</p>}
+      {can(R, "audit") ? <Link className="btn alt" href="/admin/audit" style={{ marginTop: 10 }}>Full audit log</Link> : null}</section>,
+    quality: <section className="card" key="quality"><h2>Inspector quality scores</h2><p className="sm mute">On-time rate minus penalties for disputes and spot-check mismatches.</p>
+      <Bars rows={quality.map((x) => [x.u.name, x.stats.score] as [string, number])} max={100} links={() => (can(R, "inspectors") ? "/admin/inspectors/quality" : null)} /></section>,
+    feesby: <section className="card" key="feesby"><h2>Fees by type</h2><p className="sm mute">SiteProof&apos;s own charges to owners, in naira.</p>
+      <Bars rows={([["Setup fees", "setup"], ["Inspections", "inspection"], ["Spot-checks", "spot"], ["Re-inspections", "reinspect"]] as const).map(([l, k]) => [l, feeRows.filter((f) => f.kind === k).reduce((t, f) => t + fk(f), 0)] as [string, number])} fmt={ngn} links={() => (can(R, "reports") ? "/admin/reports?r=revenue" : null)} /></section>,
+    paystate: <section className="card" key="paystate"><h2>Payment approvals</h2><p className="sm mute">Every payment needs a Project admin to verify it and a different admin to confirm it.</p>
+      <Bars rows={[["Waiting for verification", toV], ["Waiting for confirmation", toC], ["Completed", completed]]} hi={(l) => l === "Waiting for confirmation"} links={(l) => (pay ? `/admin/payments?f=${l === "Completed" ? "done" : l === "Waiting for verification" ? "pending" : "verified"}` : null)} />
+      {pay ? <Link className="btn alt" href="/admin/payments" style={{ marginTop: 10 }}>Open payments</Link> : null}</section>,
+    insp: <section className="card" key="insp"><h2>Inspections by type</h2><p className="sm mute">Every visit SiteProof has assigned, including spot-checks and re-inspections.</p>
+      <Bars rows={([["Standard", "standard"], ["Spot-checks", "spot"], ["Re-inspections", "reinspect"]] as const).map(([l, k]) => [l, ins.filter((x) => x.kind === k).length] as [string, number])} links={() => (can(R, "project") ? "/admin/inspections" : null)} />
+      {can(R, "project") ? <Link className="btn alt" href="/admin/inspections" style={{ marginTop: 10 }}>All inspections</Link> : null}</section>,
+    money: <section className="card" key="money"><h2>Released per project</h2><p className="sm mute">Confirmed releases against each project&apos;s total, in naira.</p>
+      <Bars rows={ps.filter((p) => p.status !== "rejected").map((p) => { const m = ss.filter((s) => s.projectId === p.id), tot = sum(m), rel = sum(m.filter((s) => s.status === "paid")); return [p.code, tot ? Math.round((rel / tot) * 100) : 0] as [string, number]; })} max={100} fmt={(v) => `${v}%`} links={() => (can(R, "reports") ? "/admin/reports?r=escrow" : null)} /></section>,
+  };
+  const CARDS = { super: ["notes", "need", "stages", "progress", "activity", "quality", "feesby", "paystate", "insp"], project: ["need", "stages", "progress", "insp", "quality", "activity"], finance: ["need", "paystate", "money", "feesby", "activity"] }[R];
   return (
     <AdminShell a={a} title="Overview" current="/admin">
-      <section className="card">Hello, {a.name.split(" ")[0]}. {queue.length ? <b>{queue.length} item{queue.length === 1 ? "" : "s"} need{queue.length === 1 ? "s" : ""} you.</b> : "Nothing needs you right now."}</section>
-      <div className="tiles">
-        {fin ? <Tile k="Company share" v={`${fin.share.toFixed(1)}%`} s={`${ngn(fin.total.kept)} kept of ${ngn(fin.total.revenue)}`} href="/admin/earnings" /> : null}
-        {role !== "finance" ? <Tile k="Active projects" v={ps.filter((p) => p.status === "active").length} s={`${ps.length} total`} /> : null}
-        {role !== "project" ? <Tile k="Released to contractors" v={ngn(sum(ss.filter((s) => s.status === "paid")))} s="Confirmed by the escrow partner" /> : null}
-        {role !== "project" ? <Tile k="SiteProof fees charged" v={ngn(fees)} s="Setup and inspections" /> : null}
-        {role !== "finance" ? <Tile k="Reports to review" v={ins.filter((x) => x.status === "submitted").length} s="Check, spot-check if needed, publish" /> : null}
-        <Tile k="Payments to verify" v={toVerify.length} s={toVerify.length ? ngn(toVerify.reduce((t, p) => t + p.amount, 0)) : "Nothing waiting"} />
-        {role !== "finance" ? <Tile k="Inspections on time" v={done.length ? `${Math.round((onTime / done.length) * 100)}%` : "–"} s={`${onTime} of ${done.length} submitted before the deadline`} /> : null}
-        {role !== "finance" ? <Tile k="Open disputes" v={openDisputes} s={openDisputes ? "Re-inspection or decision pending" : "None open"} /> : null}
-        {role !== "finance" ? <Tile k="Inspectors" v={inspectors.filter((i) => i.status === "active").length} s={`${inspectors.filter((i) => i.status === "pending").length} waiting for validation`} /> : null}
-        {role !== "project" ? <Tile k="Held by escrow partner" v={ngn(sum(ss.filter((s) => !["unfunded", "funding", "paid"].includes(s.status))))} s="Client money, not SiteProof's" /> : null}
-        <Tile k="Owners" v={owners.filter((o) => o.status === "active").length} s={`${owners.filter((o) => o.status === "pending").length} waiting for approval`} />
-        <Tile k="Payments to confirm" v={toConfirm.length} s={toConfirm.length ? ngn(toConfirm.reduce((t, p) => t + p.amount, 0)) : "Nothing waiting"} />
-      </div>
-      <div className="dash">
-        <section className="card"><h2>Work queue</h2>
-          {queue.length ? queue.map((q) => <div className="q" key={q.k}><div><b>{q.title}</b><div className="sm mute">{q.sub}</div></div><Link className="btn act small" href={q.href}>Open</Link></div>) : <p className="sm mute">All clear.</p>}
-        </section>
-        {role !== "finance" ? <section className="card"><h2>Stages by status</h2><Bars rows={[["Awaiting funding", ss.filter((s) => ["unfunded", "funding"].includes(s.status)).length], ["Building", ss.filter((s) => s.status === "funded").length], ["Inspection", ss.filter((s) => ["requested", "inspecting", "review"].includes(s.status)).length], ["With owner", ss.filter((s) => s.status === "report").length], ["Disputed", ss.filter((s) => ["disputed", "reinspect", "decision"].includes(s.status)).length], ["Paid", ss.filter((s) => s.status === "paid").length]]} /></section> : null}
-        {role !== "project" ? <section className="card"><h2>Payment approvals</h2><Bars rows={[["Waiting for verification", toVerify.length], ["Waiting for confirmation", toConfirm.length], ["Completed", pays.filter((p) => p.status === "confirmed").length]]} /></section> : null}
-        {role !== "finance" ? <section className="card"><h2>Project progress</h2>{live.length ? <Bars rows={live.map((p) => { const m = ss.filter((s) => s.projectId === p.id); return [`${p.code}`, m.length ? Math.round((m.filter((s) => s.status === "paid").length / m.length) * 100) : 0] as [string, number]; })} fmt={(v) => `${v}%`} /> : <p className="sm mute">No active projects yet.</p>}<p className="sm mute" style={{ marginTop: 8 }}>Share of stages paid on each project.</p></section> : null}
-        {role !== "finance" ? <section className="card"><h2>Inspections by type</h2><Bars rows={[["Standard", ins.filter((x) => x.kind === "standard").length], ["Spot-check", ins.filter((x) => x.kind === "spot").length], ["Re-inspection", ins.filter((x) => x.kind === "reinspect").length], ["Published", ins.filter((x) => x.status === "published").length], ["In progress", ins.filter((x) => x.status === "assigned" || x.status === "submitted").length]]} /></section> : null}
-        {role !== "project" ? <section className="card"><h2>Fees by type</h2><Bars rows={[["Setup", feeBy("setup")], ["Inspection", feeBy("inspection")], ["Spot-check", feeBy("spot")], ["Re-inspection", feeBy("reinspect")], ["Escrow margin", feeBy("escrow")]]} fmt={ngn} /></section> : null}
-        <section className="card"><h2>{can(role, "audit") ? "Recent activity" : "Your recent actions"}</h2>{activity.length ? activity.map((x) => <div className="kv" key={x.id}><span><b>{x.action}</b><span className="sm mute" style={{ display: "block" }}>{x.actorLabel}{x.detail ? " · " + x.detail : ""}</span></span><span className="sm mute">{when(x.at)}</span></div>) : <p className="sm mute">No activity yet.</p>}{can(role, "audit") ? <Link className="btn alt small" href="/admin/audit" style={{ marginTop: 10 }}>Full audit log</Link> : null}</section>
-        <section className="card"><h2>Your notifications</h2><Notes notes={await notesFor(a.id, 6)} /></section>
-      </div>
+      <section className="card row between hello"><span>{greet}, {a.name.split(" ")[0]} ({ADMIN_ROLES[R].title}). {count ? <b>{count} item{count === 1 ? "" : "s"} need{count === 1 ? "s" : ""} you</b> : "Nothing needs you right now."}{visits.length && R !== "finance" ? ` · ${s$(visits.length, "visit")} in progress` : ""}</span>
+        {count ? <Link className="btn act" href="/admin/queue">Open work queue</Link> : null}</section>
+      <div className="tiles">{TILES.map((k) => T[k])}</div>
+      <div className="dash">{CARDS.map((k) => C[k])}</div>
     </AdminShell>
   );
 }

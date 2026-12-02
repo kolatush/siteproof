@@ -20,34 +20,37 @@ export default async function Page() {
     if (p.scheduleStatus === "draft" || p.scheduleStatus === "changes")
       todo.push({ key: "d" + p.id, title: p.scheduleStatus === "changes" ? "Update the project dates" : "Set the project dates", sub: `${p.code} ${p.name}${p.scheduleNote ? " · Owner: " + p.scheduleNote : ""}`, href: `/contractor/dates?p=${p.id}`, cta: p.scheduleStatus === "changes" ? "Update dates" : "Set dates" });
     for (const s of ss.filter((x) => x.projectId === p.id && x.status === "funded"))
-      todo.push({ key: "s" + s.id, title: s.decisionNote ? "Redo the work, then request a re-check" : "Stage funded. Request an inspection when work is done", sub: `${p.code} ${p.name} · stage ${s.idx + 1}: ${s.name}`, href: `/contractor/projects/${p.id}#s${s.idx + 1}`, cta: "Open stage" });
+      todo.push({ key: "s" + s.id, title: s.decisionNote ? "Redo the work, then request a re-check" : "Stage funded. Request an inspection when work is done", sub: `${p.code} ${p.name} · stage ${s.idx + 1}: ${s.name} · ${ngn(s.amount)}`, href: `/contractor/projects/${p.id}#s${s.idx + 1}`, cta: "Request inspection" });
+    const mine = ss.filter((x) => x.projectId === p.id).sort((a, b) => a.idx - b.idx), w = mine.find((x) => x.status !== "paid");
+    if (w?.status === "unfunded") todo.push({ key: "w" + w.id, title: "Waiting for the owner to fund the next stage", sub: `${p.code} ${p.name} · stage ${w.idx + 1}: ${w.name} · ${ngn(w.amount)} · Don't start this stage until it's funded. You'll get a WhatsApp alert.`, href: "", cta: "" });
   }
   const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
+  const owners = ps.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, ps.map((p) => p.ownerId))) : [];
   const pipe = ss.filter((s) => ["requested", "inspecting", "review", "report", "approved", "disputed", "reinspect", "decision"].includes(s.status));
   const recent = ps.length ? (await db.select().from(schema.payments).where(and(inArray(schema.payments.projectId, ps.map((p) => p.id)), eq(schema.payments.kind, "release"), eq(schema.payments.status, "confirmed"))))
     .sort((a, b) => (b.confirmedAt?.getTime() ?? 0) - (a.confirmedAt?.getTime() ?? 0)).slice(0, 4) : [];
   return (
-    <ContractorShell title="Dashboard" current="/contractor" need={todo.length + due.length}>
-      <section className="card">Welcome back, {c.name.split(" ")[0]}. {due.length ? <b>{due.length} due date{due.length === 1 ? " is" : "s are"} close. Open the alert bell for details.</b> : todo.length ? <b>{todo.length} thing{todo.length === 1 ? "" : "s"} need{todo.length === 1 ? "s" : ""} you.</b> : "Nothing needs you right now."}</section>
+    <ContractorShell title="Dashboard" current="/contractor" need={todo.filter((t) => t.href).length}>
+      <section className="card">Welcome back, {c.name.split(" ")[0]}. {todo.some((t) => t.key[0] === "s") ? <b>You have work ready to be inspected or started.</b> : due.length ? <b>{due.length} due date{due.length === 1 ? " is" : "s are"} close. Open the alert bell for details.</b> : "Nothing needs you right now."}</section>
       <div className="tiles">
-        <Tile k="Contract value" v={ngn(sum(ss))} s={`${ps.length} project${ps.length === 1 ? "" : "s"} · ${ss.length} stages`} />
-        <Tile k="Paid to you" v={ngn(sum(ss.filter((s) => s.status === "paid")))} s="Released by the escrow partner" />
-        <Tile k="Funded and secured" v={ngn(sum(ss.filter((s) => ["funded", "requested", "inspecting", "review", "report", "approved"].includes(s.status))))} s="Held by the escrow partner" />
-        <Tile k="In inspection or approval" v={ngn(sum(pipe))} s={pipe.length ? pipe.map((x) => `stage ${x.idx + 1}: ${STAGE[x.status][0].toLowerCase()}`).join(" · ") : "Nothing in progress"} />
+        <Tile k="Contract value" v={ngn(sum(ss))} s={`${ps.length} project${ps.length === 1 ? "" : "s"} · ${ss.length} stages`} href="/contractor/projects" />
+        <Tile k="Paid to you" v={ngn(sum(ss.filter((s) => s.status === "paid")))} s={`${ss.filter((s) => s.status === "paid").length} stage${ss.filter((s) => s.status === "paid").length === 1 ? "" : "s"} released by the escrow partner`} href="/contractor/payments" />
+        <Tile k="Funded and secured" v={ngn(sum(ss.filter((s) => !["unfunded", "funding", "paid"].includes(s.status))))} s="Held by the escrow partner for your current stages" href="/contractor/payments" />
+        <Tile k="In inspection or approval" v={ngn(sum(pipe))} s={pipe.length ? pipe.map((x) => `stage ${x.idx + 1}: ${STAGE[x.status][0].toLowerCase()}`).join(" · ") : "Nothing in progress"} href="/contractor/inspections" />
       </div>
       <div className="dash">
         <section className="card"><h2>Needs you</h2>
-          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm mute">{t.sub}</div></div><Link className="btn act small" href={t.href}>{t.cta}</Link></div>) : <p className="sm mute">All clear.</p>}
+          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm mute">{t.sub}</div></div>{t.href ? <Link className="btn act small" href={t.href}>{t.cta}</Link> : null}</div>) : <p className="sm mute">All clear.</p>}
         </section>
         <section className="card"><h2>My projects</h2>
           {ps.length ? ps.map((p) => {
-            const mine = ss.filter((s) => s.projectId === p.id), cur = mine.find((s) => s.status !== "paid"), n = mine.filter((s) => s.status === "paid").length, pc = mine.length ? Math.round((n / mine.length) * 100) : 0;
+            const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid"), n = mine.filter((s) => s.status === "paid").length, pc = mine.length ? Math.round((n / mine.length) * 100) : 0;
             return (
-              <div className="q" key={p.id}>
-                <div><Pid code={p.code} /> <b>{p.name}</b><div className="row sm" style={{ marginTop: 4 }}><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip>{cur ? <Chip c={STAGE[cur.status][1]}>{`Stage ${cur.idx + 1}: ${STAGE[cur.status][0]}`}</Chip> : null}</div>
-                  <div className="pbar" role="img" aria-label={`${n} of ${mine.length} stages paid`}><i style={{ width: `${pc}%` }} /></div><div className="sm mute">{n} of {mine.length} stages paid · {pc}%</div>
-                  {p.scheduleStatus === "approved" ? <Due end={p.endDate} done={p.status === "complete"} label="Project due" /> : null}</div>
-                <Link className="btn alt small" href={`/contractor/projects/${p.id}`}>Open</Link>
+              <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
+                <div className="row between"><span><Pid code={p.code} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/contractor/projects/${p.id}`}>Open</Link></div>
+                <div className="sm mute">{p.address} · Owner: {owners.find((u) => u.id === p.ownerId)?.name}</div>
+                <div className="hb" style={{ marginTop: 6 }}><span>{n} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
+                <div className="sm">{cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
               </div>
             );
           }) : <p className="sm mute">No projects yet. You'll see a project here once you accept an invite.</p>}
@@ -56,9 +59,10 @@ export default async function Page() {
           {recent.length ? recent.map((x) => {
             const st = ss.find((s) => s.id === x.stageId), pr = ps.find((p) => p.id === x.projectId);
             return <div className="kv" key={x.id}><span><b>Stage {(st?.idx ?? 0) + 1}: {st?.name}</b><span className="sm mute" style={{ display: "block" }}>{pr?.code}{x.externalRef ? " · " + x.externalRef : ""}</span></span><span style={{ textAlign: "right" }}><span className="num">{ngn(x.amount)}</span><span className="sm mute" style={{ display: "block" }}>{when(x.confirmedAt)}</span></span></div>;
-          }) : <p className="sm mute">No payments yet. Money is released to you when the owner approves a stage report.</p>}
+          }) : <p className="sm mute">No payments yet.</p>}
+          <Link className="btn alt" href="/contractor/payments" style={{ marginTop: 10 }}>All payments</Link>
         </section>
-        <section className="card"><h2>Recent alerts</h2><Notes notes={await notesFor(c.id, 6)} /></section>
+        <section className="card"><h2>Recent alerts</h2><p className="sm mute">Emails also go to your inbox. WhatsApp alerts are shown here until WhatsApp is connected.</p><Notes notes={await notesFor(c.id, 3)} /></section>
       </div>
     </ContractorShell>
   );

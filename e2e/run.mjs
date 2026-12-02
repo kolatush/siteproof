@@ -45,9 +45,9 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok(await p.locator(".bellpop").getByText("Due within 10 days").isVisible() && (await p.locator(".bellpop .kv").count()) > 0, "alert bell opens due dates and alerts");
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   ok((await p.locator(".bellpop").count()) === 0, "alert bell closes on Escape");
-  ok(await p.getByRole("heading", { name: "Latest inspections" }).isVisible() && (await p.locator(".pbar").count()) > 0, "owner dashboard shows inspections and progress");
+  ok(await p.getByRole("heading", { name: "Latest inspections" }).isVisible() && (await p.locator(".hb").count()) > 0, "owner dashboard shows inspections and progress");
   await p.screenshot({ path: `${shots}/owner-dash.png`, fullPage: true });
-  await p.getByRole("link", { name: "Open" }).first().click(); await p.waitForLoadState();
+  await p.getByRole("link", { name: "Open", exact: true }).first().click(); await p.waitForURL(/owner\/projects\//);
   ok(await p.getByText("Project due").first().isVisible(), "owner project shows project due date");
   await p.screenshot({ path: `${shots}/owner-project.png`, fullPage: true });
   await c.close();
@@ -73,6 +73,13 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx();
   await signIn(p, "admin", "tayo@siteproof.ng", "Admin#2026");
+  ok((await p.locator(".top").evaluate((e) => getComputedStyle(e).backgroundColor)) === "rgba(0, 0, 0, 0)" && await p.locator(".top .brand").isVisible(), "top bar has no colour band, logo stays");
+  ok(await p.locator(".wrap.adm .hello").isVisible(), "admin dashboard uses the admin theme");
+  await p.locator(".tile.drill", { hasText: "Payments to verify" }).click(); await p.waitForURL(/payments\?f=pending/);
+  ok(true, "Payments to verify figure drills down to the payments waiting for verification");
+  await p.goto(`${BASE}/admin`);
+  await p.locator(".hb.drill", { hasText: "Awaiting funding" }).click(); await p.waitForURL(/projects\?sg=funding/);
+  ok(await p.locator("p.sm b", { hasText: "Awaiting funding" }).isVisible(), "stage bar drills down to the matching projects");
   await p.goto(`${BASE}/admin/payments?f=pending`);
   await click(p, "Verify payment");
   ok(await p.getByText("Tick the box").isVisible(), "verify needs the confirm tick");
@@ -142,13 +149,13 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx();
   await signIn(p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
-  await p.getByRole("link", { name: "Open stage" }).first().click(); await p.waitForLoadState();
+  await p.getByRole("link", { name: "Request inspection" }).first().click(); await p.waitForURL(/contractor\/projects\//);
   await click(p, "Request inspection");
   ok(await p.getByText("Inspection requested").first().isVisible(), "contractor requested inspection");
   await c.close();
   const a = await ctx();
   await signIn(a.p, "admin", "tayo@siteproof.ng", "Admin#2026");
-  await a.p.goto(`${BASE}/admin`); await a.p.getByRole("link", { name: "Open" }).first().click(); await a.p.waitForLoadState();
+  await a.p.goto(`${BASE}/admin/queue`); await a.p.getByRole("link", { name: "Open", exact: true }).first().click(); await a.p.waitForURL(/admin\/projects\//);
   await a.p.locator("select[name=inspectorId]").first().selectOption({ label: "Funmi Adeyemi" });
   await click(a.p, "Assign inspector");
   ok(await a.p.getByText("Inspector assigned").isVisible(), "project admin assigned an inspector");

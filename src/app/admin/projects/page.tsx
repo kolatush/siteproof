@@ -7,14 +7,16 @@ import { fd, ngn } from "@/lib/format";
 
 export const metadata = { title: "Projects" };
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; st?: string; dt?: string }> }) {
+export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string; st?: string; dt?: string; sg?: string }> }) {
   const a = await requireAdmin(["project", "accept"]);
-  const { q = "", st = "", dt = "" } = await searchParams;
+  const { q = "", st = "", dt = "", sg = "" } = await searchParams;
   const [ps, owners] = await Promise.all([allProjects(), usersOfKind("owner")]);
   const ss = await stagesFor(ps.map((p) => p.id));
   const O = (id: string) => owners.find((o) => o.id === id);
   const needle = q.trim().toLowerCase();
-  const list = ps.filter((p) => (!st || p.status === st) && (!dt || p.scheduleStatus === dt) &&
+  const SG: Record<string, [string, string[]]> = { funding: ["Awaiting funding", ["unfunded", "funding"]], building: ["Building", ["funded"]], inspection: ["Inspection under way", ["requested", "inspecting"]], review: ["SiteProof review", ["review"]], owner: ["With owner", ["report"]], disputed: ["Disputed or on hold", ["disputed", "reinspect", "decision", "hold"]], approved: ["Approved, releasing", ["approved"]], paid: ["Paid", ["paid"]] };
+  const sgOk = (pid: string) => !SG[sg] || (sg === "paid" ? ss.some((s) => s.projectId === pid && s.status === "paid") : ss.some((s) => s.projectId === pid && SG[sg][1].includes(s.status)));
+  const list = ps.filter((p) => sgOk(p.id) && (!st || p.status === st) && (!dt || p.scheduleStatus === dt) &&
     (!needle || [p.code, p.name, p.address, O(p.ownerId)?.name ?? "", p.contractorInviteName ?? ""].some((x) => x.toLowerCase().includes(needle))));
   return (
     <AdminShell a={a} title="Projects" current="/admin/projects">
@@ -23,11 +25,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
           <div className="field" style={{ flex: "2 1 240px", margin: 0 }}><label htmlFor="q">Search</label><input id="q" name="q" type="search" defaultValue={q} placeholder="Project ID, name, owner, contractor or address" /></div>
           <div className="field" style={{ flex: "1 1 160px", margin: 0 }}><label htmlFor="st">Status</label><select id="st" name="st" defaultValue={st}><option value="">All statuses</option>{Object.entries(PROJ).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
           <div className="field" style={{ flex: "1 1 160px", margin: 0 }}><label htmlFor="dt">Dates</label><select id="dt" name="dt" defaultValue={dt}><option value="">Any</option>{Object.entries(SCHED).map(([k, [l]]) => <option key={k} value={k}>{l}</option>)}</select></div>
-          <button className="btn alt">Filter</button>{q || st || dt ? <Link className="btn alt" href="/admin/projects">Clear</Link> : null}
+          <button className="btn alt">Filter</button>{SG[sg] ? <input type="hidden" name="sg" value={sg} /> : null}{q || st || dt || sg ? <Link className="btn alt" href="/admin/projects">Clear</Link> : null}
         </form>
       </section>
       <section className="card">
-        <p className="sm mute">{list.length} of {ps.length} projects</p>
+        <p className="sm mute">{list.length} of {ps.length} projects{SG[sg] ? <> · stages: <b>{SG[sg][0]}</b></> : null}</p>
         <div className="scroll"><table className="stack"><thead><tr><th>Project ID</th><th>Project</th><th>Owner</th><th>Status</th><th>Current stage</th><th className="r">Released</th><th /></tr></thead><tbody>
           {list.map((p) => {
             const mine = ss.filter((s) => s.projectId === p.id), cur = mine.find((s) => s.status !== "paid");
