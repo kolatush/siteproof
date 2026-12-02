@@ -332,6 +332,17 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok((await wide(i.p)) <= 390, "inspector profile fits a phone");
   await i.c.close();
 }
+{ // Wide screens: signed-in pages use the full width (no big empty side margins), for every account type
+  for (const [kind, id, pw, path] of [["owner", "adaeze@example.com", "Owner#2027", "/owner"], ["contractor", "emeka@emekabuilders.ng", "Build#2027", "/contractor"], ["admin", "amaka@siteproof.ng", "Admin#2026", "/admin"]]) {
+    const w = await ctx(1920); await signIn(w.p, kind, id, pw);
+    for (const vw of [1920, 2560]) {
+      await w.p.setViewportSize({ width: vw, height: 1080 }); await w.p.goto(BASE + path);
+      const r = await w.p.evaluate(() => [document.querySelector(".wrap").getBoundingClientRect().width, innerWidth, document.documentElement.scrollWidth]);
+      ok(r[0] >= r[1] * 0.98 && r[2] <= r[1], `${kind} pages fill a ${vw}px screen`);
+    }
+    await w.c.close();
+  }
+}
 await browser.close(); await db.end();
 console.log(`\n${n} checks passed. Console errors: ${errors.length ? JSON.stringify(errors) : "none"}`);
 if (errors.length) process.exit(1);
