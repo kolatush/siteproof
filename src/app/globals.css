@@ -216,8 +216,15 @@ html:not(:has(.lp)) input:not([type=checkbox]):not([type=radio]):not([type=file]
 @media(pointer:coarse){html:not(:has(.lp)) .btn{min-height:44px}html:not(:has(.lp)) .side a,html:not(:has(.lp)) .side summary{min-height:42px}}
 /* Public site (.lp pages) uses Overpass, as in the prototype. */
 html:has(.lp) body{font-family:var(--font-overpass,Overpass),system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-/* Inspector sign-in on a phone: full screen, edge to edge, like a native app. */
+/* Inspector sign-in on a phone: one screen, no scrolling, like a native app. The photo is shown at its natural 9:16 shape (no zoom),
+   with the sign-in card sitting above the SiteProof band at the bottom of the photo. */
 @media(max-width:600px){
 .wrap:has(.phone-login){padding:0;max-width:none}
-.phone-login{border-radius:0;min-height:calc(100dvh - 52px);padding:max(120px,22dvh) var(--gut) 24px}
+html:has(.phone-login) .powered{margin:6px auto 8px;font-size:.75rem}
+.phone-login{border-radius:0;min-height:calc(100dvh - 52px - 30px);background-position:center bottom;background-size:cover;display:flex;flex-direction:column;justify-content:flex-end;padding:16px var(--gut) calc(14dvh + 8px)}
+.phone-login .card{padding:16px;margin:0}
+.phone-login h1,.phone-login h2{font-size:1.25rem}
+.phone-login p{font-size:.875rem;margin-bottom:6px}
+.phone-login .field{margin-bottom:8px}
+.phone-login .field label{font-size:.8125rem}
 }
