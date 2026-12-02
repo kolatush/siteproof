@@ -255,3 +255,14 @@ html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75r
 .phone-login{background-position:center}
 @media(prefers-reduced-motion:reduce){.herobg i{animation:none}.herobg i:nth-child(1){opacity:1}.loginbg,.phone-login{background-image:url(/img/bg/login-still.jpg)}}
 @media(max-width:800px){.hero{padding:32px 0 36px}.hero::before{background:linear-gradient(180deg,rgba(7,17,36,.86),rgba(7,17,36,.72))}}
+
+/* Contractor and inspector sign-in: four photos crossfade with a slow zoom, 8 seconds each */
+.loginbg.rot,.phone-login{position:relative;overflow:hidden;isolation:isolate}
+.loginbg.rot>:not(.bgrot),.phone-login>:not(.bgrot){position:relative;z-index:1}
+.bgrot{position:absolute;inset:0;z-index:0;background:#0b1a33}
+.bgrot::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(7,12,20,.55),rgba(7,12,20,.15) 60%,rgba(7,12,20,0))}
+.phone-login .bgrot::after{background:linear-gradient(180deg,rgba(7,12,20,.1),rgba(7,12,20,.45))}
+.bgrot i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;animation:rot4 32s infinite}
+.bgrot i:nth-child(2){animation-delay:8s}.bgrot i:nth-child(3){animation-delay:16s}.bgrot i:nth-child(4){animation-delay:24s}
+@keyframes rot4{0%{opacity:0;transform:scale(1)}4%{opacity:1}25%{opacity:1}30%{opacity:0;transform:scale(1.08)}100%{opacity:0;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){.bgrot i{animation:none}.bgrot i:nth-child(1){opacity:1}}
