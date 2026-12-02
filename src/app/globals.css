@@ -190,6 +190,11 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .avatar{width:88px;height:88px;border-radius:50%;object-fit:cover;border:2px solid var(--line)}
 .powered{text-align:center;font-size:.8rem;color:var(--mute,#4d5f69);margin:18px auto 22px;padding:0 12px}
 .powered a{color:inherit;font-weight:600}
+/* Footer: "Powered by stratvanta.com" always sits at the bottom of the screen, even on short pages; on long pages it follows the content */
+body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+body>*{flex-shrink:0}
+body>.wrap{width:100%}
+body>.powered{margin-top:auto;padding-top:18px}
 .rep td.neg{color:var(--brown)}
 .repctl{max-width:680px}
 
@@ -224,7 +229,7 @@ html:has(.lp) body{font-family:var(--font-overpass,Overpass),system-ui,-apple-sy
    with the sign-in card sitting above the SiteProof band at the bottom of the photo. */
 @media(max-width:600px){
 .wrap:has(.phone-login){padding:0;max-width:none}
-html:has(.phone-login) .powered{margin:6px auto 8px;font-size:.75rem}
+html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75rem}
 .phone-login{border-radius:0;min-height:calc(100dvh - 52px - 30px);background-position:center bottom;background-size:cover;display:flex;flex-direction:column;justify-content:flex-end;padding:16px var(--gut) calc(14dvh + 8px)}
 .phone-login .card{padding:16px;margin:0}
 .phone-login h1,.phone-login h2{font-size:1.25rem}

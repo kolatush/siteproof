@@ -339,6 +339,8 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
       await w.p.setViewportSize({ width: vw, height: 1080 }); await w.p.goto(BASE + path);
       const r = await w.p.evaluate(() => [document.querySelector(".wrap").getBoundingClientRect().width, innerWidth, document.documentElement.scrollWidth]);
       ok(r[0] >= r[1] * 0.98 && r[2] <= r[1], `${kind} pages fill a ${vw}px screen`);
+      const g = await w.p.evaluate(() => { const f = document.querySelector(".powered").getBoundingClientRect(); return [Math.round(f.bottom), innerHeight, document.documentElement.scrollHeight]; });
+      ok(g[2] > g[1] || g[1] - g[0] <= 30, `${kind}: "Powered by" sits at the bottom of a ${vw}px screen`);
     }
     await w.c.close();
   }
