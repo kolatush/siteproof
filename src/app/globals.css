@@ -195,6 +195,10 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 
 /* Signed-in areas and sign-in pages (everything except the public site, which uses .lp): compact, professional type. */
 html:not(:has(.lp)){font-size:clamp(14px,13.2px + .1vw,15px)}
+/* Wide screens: signed-in areas use the full width and a slightly larger type, so 1920px+ laptops and monitors are not mostly empty margin */
+html:not(:has(.lp)){--maxw:100%}
+@media(min-width:1700px){html:not(:has(.lp)){font-size:16px}}
+@media(min-width:2200px){html:not(:has(.lp)){font-size:17px}}
 html:not(:has(.lp)) body{-webkit-font-smoothing:antialiased}
 html:not(:has(.lp)) h1,html:not(:has(.lp)) h2,html:not(:has(.lp)) h3{font-weight:700;letter-spacing:-.015em;line-height:1.2}
 html:not(:has(.lp)) h1{font-size:clamp(1.375rem,1.1rem + .8vw,1.75rem)}
