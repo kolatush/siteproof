@@ -20,6 +20,7 @@ export default function Home() {
   return (
     <div className="wrap lp">
       <nav className="lpnav" aria-label="Site">
+        <Link href="/" className="brand"><img src="/siteproof-app-icon.svg" alt="" />SiteProof</Link>
         <SiteNavLinks />
         <SignInMenu />
       </nav>

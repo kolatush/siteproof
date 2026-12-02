@@ -74,6 +74,7 @@ export function Shell({ title, label, menu, current, kind, children, right, bell
     <div className={theme ? `wrap ${theme}` : "wrap"}>
       <div className="shell">
         <nav className="side" aria-label="Menu">
+          <Link href="/" className="brand sidebrand"><img src="/siteproof-app-icon.svg" alt="" />SiteProof</Link>
           <div className="lbl">{label}</div>
           {menu.map((e) => Array.isArray(e) ? (e[0] === "---" ? <hr key={"hr" + e[1]} /> : link(e)) : (
             <details key={e.group} className="grp" open={e.items.some(([h]) => h === current) || undefined}>

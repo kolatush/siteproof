@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import { Shell } from "./ui";
 import { Bell } from "./Bell";
+import { BgRot } from "./BgRot";
+import { AREA_BG } from "@/lib/backgrounds";
 import { requireUser } from "@/lib/session";
 import { notesFor, projectsForOwner, stagesFor } from "@/lib/queries";
 
@@ -16,10 +18,13 @@ export async function OwnerShell({ title, current, children, need }: { title: st
   }
   const mine = ps[0] ? `/owner/projects/${ps[0].id}` : "/owner/projects/new";
   return (
+    <>
+    <BgRot imgs={AREA_BG.owner} cls="areabg" />
     <Shell title={title} label="My SiteProof" kind="owner" current={current}
       bell={<Bell userId={u.id} projectIds={ids} who="owner" allHref="/owner/alerts" />}
       menu={[["/owner", "Dashboard", n || undefined], [mine, "My project"], ["/owner/payments", "Payments and fees"], ["/owner/alerts", "Alerts", alerts || undefined, true], ["/owner/documents", "Documents"], ["/owner/profile", "My profile"], ["---", "1"], ["/owner/projects/new", "Start a new project", "+", true]]}>
       {children}
     </Shell>
+    </>
   );
 }

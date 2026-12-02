@@ -73,7 +73,8 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx();
   await signIn(p, "admin", "tayo@siteproof.ng", "Admin#2026");
-  ok((await p.locator(".top").evaluate((e) => getComputedStyle(e).backgroundColor)) === "rgba(0, 0, 0, 0)" && await p.locator(".top .brand").isVisible(), "top bar has no colour band, logo stays");
+  ok(!(await p.locator("body>.top").isVisible()) && await p.locator(".side .sidebrand").isVisible(), "empty top band is gone, logo sits at the top of the sidebar");
+  { const y = await p.locator(".ahead h1").evaluate((e) => e.getBoundingClientRect().top); ok(y < 60, "page title sits at the top of the page (" + Math.round(y) + "px)"); }
   ok(await p.locator(".wrap.adm .hello").isVisible(), "admin dashboard uses the admin theme");
   await p.locator(".tile.drill", { hasText: "Payments to verify" }).click(); await p.waitForURL(/payments\?f=pending/);
   ok(true, "Payments to verify figure drills down to the payments waiting for verification");

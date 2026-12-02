@@ -5,7 +5,9 @@ export const metadata = { title: "Create an account" };
 
 export default function Page() {
   return (
-    <div className="wrap auth">
+    <div className="wrap">
+      <div className="signup">
+      <div className="signup-photo" role="img" aria-label="An owner checking her build on a laptop at home"><p>Watch your build in Nigeria from your sofa.<small>Verified stage reports, photos and video, wherever you live.</small></p></div>
       <section className="card">
         <h1 style={{ marginBottom: 6 }}>Create an owner account</h1>
         <p className="sm mute">We check your NIN and BVN with the national registers. SiteProof approves new accounts before any money moves.</p>
@@ -20,6 +22,7 @@ export default function Page() {
           <Submit>Create account</Submit>
         </ActionForm>
       </section>
+      </div>
     </div>
   );
 }

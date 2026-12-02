@@ -68,7 +68,7 @@ export default async function Page() {
   const C: Record<string, ReactNode> = {
     notes: <section className="card" key="notes"><h2>Your notifications</h2><p className="sm mute">Emails also go to your inbox. WhatsApp alerts are shown here until WhatsApp is connected.</p><Notes notes={await notesFor(a.id, 4)} /></section>,
     need: <section className="card" key="need"><div className="row between"><h2>Needs attention</h2><Link className="btn alt" href="/admin/queue">Work queue</Link></div>
-      {queue.slice(0, 6).map((x) => <div className="kv" key={x.k}><span>{x.need[0]}</span><span className="mute" style={{ textAlign: "right" }}>{x.need[1]}</span></div>)}
+      {queue.slice(0, 6).map((x) => <div className="kv" key={x.k} style={{ gridTemplateColumns: "minmax(7.5em,1fr) minmax(0,1.6fr)" }}><span>{x.need[0]}</span><span className="mute" style={{ textAlign: "right" }}>{x.need[1]}</span></div>)}
       {count ? null : <p className="mute sm">All clear.</p>}{count > 6 ? <p className="sm mute" style={{ marginTop: 6 }}>and {count - 6} more in the work queue</p> : null}</section>,
     stages: <section className="card" key="stages"><h2>Stages by status</h2><p className="sm mute">All {ss.length} stages across {s$(ps.length, "project")}. Pink marks stages waiting on SiteProof.</p>
       <Bars rows={BUCKETS.map(([l, k]) => [l, ss.filter((s) => k.includes(s.status)).length] as [string, number])} hi={(l) => ["SiteProof review", "Disputed or on hold", "Approved, releasing"].includes(l)} links={(l) => (prj ? `/admin/projects?sg=${BUCKETS.find((b) => b[0] === l)![2]}` : null)} /></section>,

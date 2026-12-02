@@ -14,3 +14,8 @@ export const ADMIN_BG: Record<string, string[]> = {
   project: ["/img/bg/adm-proj.webp"],
   finance: ["/img/bg/adm-proj.webp", "/img/bg/adm-fin.webp"],
 };
+/** Faint animated background behind the owner and contractor pages. */
+export const AREA_BG: Record<string, string[]> = {
+  owner: ["/img/bg/owner-area.webp"],
+  contractor: ["/img/bg/contractor-area.webp"],
+};

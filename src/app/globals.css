@@ -336,3 +336,27 @@ html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75r
 .tr i.hi{background:var(--pin)}
 .dash .kv{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
 @media(max-width:600px){.pop.bellpop{position:fixed;left:4vw;right:4vw;top:64px;width:auto}}
+/* Public site: logo and menu on one row, and on the home page the animated hero runs up behind them */
+html:has(.lp) .top{display:none}
+.lpnav>.brand{margin-right:14px}
+.lp:has(.hero) .lpnav{position:relative;z-index:2;margin-bottom:0;border-bottom-color:rgba(255,255,255,.18)}
+.lp:has(.hero) .lpnav>a,.lp:has(.hero) .lpnav>.brand{color:#fff}
+.lp:has(.hero) .lpnav>a[aria-current=page]{color:#ff9fcd}
+.lp:has(.hero) .lpnav .sp>.btn.alt{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.08)}
+.lp:has(.hero) .hero .herobg,.lp:has(.hero) .hero::before{top:-400px}
+.lp:has(.hero) .hero::before{background:linear-gradient(180deg,rgba(7,17,36,.55),rgba(7,17,36,0) 520px),linear-gradient(90deg,rgba(7,17,36,.88) 0%,rgba(7,17,36,.66) 45%,rgba(7,17,36,.3) 100%)}
+/* Owner sign-up: photo beside the form */
+.signup{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:stretch;max-width:1180px;margin:20px auto}
+.signup-photo{position:relative;min-height:520px;border-radius:18px;overflow:hidden;background:#2b2118 url(/img/bg/owner-signup.webp) center/cover no-repeat;box-shadow:0 16px 40px rgba(19,36,46,.18)}
+.signup-photo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,17,36,0) 45%,rgba(7,17,36,.78))}
+.signup-photo p{position:absolute;z-index:1;left:24px;right:24px;bottom:22px;margin:0;color:#fff;font-size:1.15rem;font-weight:700;line-height:1.35}
+.signup-photo p small{display:block;font-size:.875rem;font-weight:400;opacity:.85;margin-top:6px}
+.signup>.card{margin:0;max-width:none}
+@media(max-width:860px){.signup{grid-template-columns:minmax(0,1fr)}.signup-photo{min-height:220px}}
+/* Signed-in pages: logo moves into the sidebar card so the empty band above the page title closes up. */
+.side .sidebrand{padding:6px 12px 10px;margin-bottom:4px;border-bottom:1px solid var(--line);font-size:1.0625rem}
+.side .sidebrand img{width:26px;height:26px}
+.wrap.adm .side .sidebrand{color:#fff;border-bottom-color:rgba(255,255,255,.14)}
+@media(min-width:821px){html:has(.shell) body>.top{display:none}html:has(.shell) .wrap{padding-top:16px}html:has(.shell) .ahead{min-height:46px}}
+@media(max-width:820px){.side .sidebrand{display:none}}
+.side a.sidebrand,.side a.sidebrand:hover{justify-content:flex-start;background:none;border-radius:0}
