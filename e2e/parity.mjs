@@ -38,7 +38,43 @@ const CASES = [
   ["Project admin", () => proto("admin", "Project admin"), () => live("admin", "tayo@siteproof.ng", "Admin#2026")],
   ["Finance admin", () => proto("admin", "Finance admin"), () => live("admin", "amaka@siteproof.ng", "Admin#2026")],
 ];
+// Pre-login pages: same headings, field labels and buttons/links on the sign-in, forgot-password and sign-up cards.
+const formGrab = (p, sel) => p.evaluate((sel) => {
+  const box = document.querySelector(sel); if (!box) return { heads: ["(missing " + sel + ")"], labels: [], actions: [] };
+  const t = (q) => [...box.querySelectorAll(q)].filter((e) => e.offsetParent !== null).map((e) => e.textContent);
+  return { heads: t("h1, h2"), labels: t("label"), actions: t("button, a").filter((x) => !/^Use$|demo/i.test(x)) };
+}, sel);
+async function protoPre(role, step) {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p = await c.newPage();
+  if (VENDOR) await c.route(/cdnjs|jsdelivr|fonts\./, (r) => { const u = r.request().url(); const f = u.includes("react-dom") ? VENDOR + "react-dom-18.3.1/package/umd/react-dom.development.js" : u.includes("/react/") ? VENDOR + "react-18.3.1/package/umd/react.development.js" : u.includes("htm") ? VENDOR + "htm-3.1.1/package/dist/htm.umd.js" : null; return f ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.fulfill({ body: "", contentType: "text/css" }); });
+  await p.goto(PROTO); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(900);
+  await p.click(`.tabs [data-role=${role}]`); await p.waitForTimeout(400);
+  if (step === "forgot") { await p.getByRole("button", { name: "Forgot password?" }).first().click(); await p.waitForTimeout(300); }
+  if (step === "signup") { await p.getByRole("button", { name: "Create an owner account" }).first().click(); await p.waitForTimeout(400); }
+  const r = await formGrab(p, step === "signup" ? ".signup > .card" : role === "inspector" ? ".phone .card, .phone section" : ".login > section.card"); await c.close(); return r;
+}
+async function livePre(path, sel) {
+  const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p = await c.newPage();
+  await p.goto(LIVE + path); await p.waitForTimeout(500);
+  const r = await formGrab(p, sel); await c.close(); return r;
+}
+const PRE = [
+  ["Owner sign-in", () => protoPre("owner"), () => livePre("/signin/owner", ".signcard")],
+  ["Contractor sign-in", () => protoPre("contractor"), () => livePre("/signin/contractor", ".signcard")],
+  ["Admin sign-in", () => protoPre("admin"), () => livePre("/admin", ".signcard")],
+  ["Owner forgot password", () => protoPre("owner", "forgot"), () => livePre("/reset/owner", ".signcard")],
+  ["Contractor forgot password", () => protoPre("contractor", "forgot"), () => livePre("/reset/contractor", ".signcard")],
+  ["Owner sign-up", () => protoPre("owner", "signup"), () => livePre("/register", ".signup > .card")],
+];
 let bad = 0;
+for (const [name, a, b] of PRE) {
+  const P = await a(), L = await b();
+  for (const k of ["heads", "labels", "actions"]) {
+    const x = norm(P[k]), y = norm(L[k]);
+    if (JSON.stringify(x) === JSON.stringify(y)) console.log(`✓ ${name} ${k} match (${x.length})`);
+    else { bad++; console.log(`✗ ${name} ${k} differ\n   prototype: ${x.join(" | ")}\n   live:      ${y.join(" | ")}`); }
+  }
+}
 for (const [name, a, b] of CASES) {
   const P = await a(), L = await b();
   for (const k of ["menu", "tiles", "cards"]) {

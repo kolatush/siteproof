@@ -85,10 +85,18 @@ export async function acceptProject(actor: User | null, projectId: string) {
     return { p, c };
   });
   const link = `${process.env.APP_URL ?? "http://localhost:3000"}/join/${res.p.id}`;
-  const msg = `${res.c.name}, you're invited to build ${res.p.name} on SiteProof. Open ${link} and enter code ${code} to join and sign the milestone agreement.`;
+  const msg = `${res.c.name}, you're invited to build ${res.p.name} on SiteProof. Open ${link} and enter code ${code} to join and sign the milestone agreement. You can also sign in at SiteProof and enter Project ID ${res.p.code} with the same code.`;
   await services.messages.send("WhatsApp", res.c.phone ?? res.c.email, msg);
   await services.messages.send("Email", res.c.email, msg, "Your SiteProof project invite");
   return { project: res.p, code };
+}
+
+/** Contractor sign-in page: open an invite with the Project ID and the 6-digit code from the WhatsApp message. */
+export async function findInvite(projectCode: string, code: string) {
+  const [p] = await db.select().from(schema.projects).where(sql`upper(${schema.projects.code}) = ${projectCode.trim().toUpperCase()}`);
+  if (!p || p.status !== "accepted" || !p.contractorInviteHash || p.contractorInviteHash !== sha(code.trim())
+    || !p.contractorInviteExpiresAt || p.contractorInviteExpiresAt.getTime() < Date.now()) fail("That Project ID and code don't match an open invite");
+  return p.id;
 }
 
 export async function rejectProject(actor: User | null, projectId: string, reason: string) {

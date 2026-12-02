@@ -365,3 +365,13 @@ html:has(.wrap.adm) .bgrot.areabg::after{background:linear-gradient(180deg,rgba(
 html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
 .wrap.adm .ahead .ptitle{background:rgba(255,255,255,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);padding:6px 14px;border-radius:12px}
 .wrap.adm .card,.wrap.adm .tile{box-shadow:0 6px 22px rgba(10,22,30,.12)}
+/* Sign-up step pills and two-column fields (same as the prototype). */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 14px}
+.steps.wsteps{margin:10px 0 18px;gap:6px 16px}
+.steps>span{font-size:.8125rem;padding:4px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.steps>span.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.steps>span.done{color:var(--ink)}
+/* Sign-in and forgot-password cards: same layout as the prototype. */
+.signcard{max-width:420px;width:100%}
+.signcard .signh{font-size:1.25rem;margin:0}
+.signcard .full>.btn{width:100%}

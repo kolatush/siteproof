@@ -1,29 +1,31 @@
 "use client";
 import Link from "next/link";
 import { ActionForm, Submit } from "./ActionForm";
+import { AppIcon } from "./SignIn";
 import { resetWithLinkAction, sendResetAction } from "@/app/actions";
 
 const signInFor = (kind: string) => (kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin/signin" : `/signin/${kind}`);
 
-/** Step 1: ask for a one-time link by email. */
+/** Step 1: ask for a one-time link by email (same card as the prototype's Forgot password). */
 export function Reset({ kind }: { kind: string }) {
   const back = signInFor(kind);
   return (
-    <section className="card">
-      <h1 style={{ marginBottom: 6 }}>Reset your password</h1>
-      <p className="sm mute">We'll email a link to the address registered on your account. Open it to choose a new password yourself. The link works once and expires in 30 minutes.</p>
+    <section className="card signcard">
+      <AppIcon />
+      <h1 className="signh">Forgot password</h1>
+      <p className="sm mute">Enter the {kind === "inspector" ? "username or email" : "email"} registered to your account. We&apos;ll email you a link to choose a new password.</p>
       <ActionForm action={sendResetAction} hidden={{ kind }} render={(st) => st?.data?.sent ? (
         <>
-          <div className="alert okb">Check your inbox for the reset link.</div>
+          <div className="alert okb">Check your inbox for the reset link. It works once and expires in 30 minutes.</div>
           <p className="sm mute">No email after a few minutes? Check your spam folder, or <a href={`/reset/${kind}`}>send another link</a>.</p>
-          <Link className="btn alt" href={back}>Back to sign-in</Link>
         </>
       ) : (
         <>
-          <div className="field"><label htmlFor="rid">{kind === "inspector" ? "Username or email" : "Email"}</label><input id="rid" name="id" autoComplete="username" required /></div>
-          <div className="row between"><Submit>Email me a reset link</Submit><Link href={back}>Back to sign-in</Link></div>
+          <div className="field"><label htmlFor="rid">{kind === "inspector" ? "Username or registered email" : "Registered email"}</label><input id="rid" name="id" autoComplete="username" required /></div>
+          <div className="full"><Submit>Email me a reset link</Submit></div>
         </>
       )} />
+      <p className="sm" style={{ marginTop: 12, textAlign: "center" }}><Link href={back}>Back to sign in</Link></p>
     </section>
   );
 }

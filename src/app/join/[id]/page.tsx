@@ -7,8 +7,9 @@ import { BANKS } from "@/lib/config";
 
 export const metadata = { title: "Join your project" };
 
-export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ code?: string }> }) {
   const p = await project((await params).id);
+  const code0 = ((await searchParams).code ?? "").replace(/\D/g, "").slice(0, 6);
   if (!p || p.status !== "accepted") notFound();
   const [ss, o, c] = await Promise.all([stagesOf(p.id), user(p.ownerId), user(p.contractorId)]);
   const existing = c?.status === "active";
@@ -19,7 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <section className="card"><h2>Milestone agreement</h2><StageTable stages={ss} approved={false} /></section>
       <section className="card">
         <ActionForm action={contractorJoinAction} hidden={{ projectId: p.id }}>
-          <div className="field"><label htmlFor="code">Invite code</label><input id="code" name="code" inputMode="numeric" maxLength={6} required /><span className="hint">The 6-digit code in your WhatsApp or email invite.</span></div>
+          <div className="field"><label htmlFor="code">Invite code</label><input id="code" name="code" inputMode="numeric" maxLength={6} defaultValue={code0} required /><span className="hint">The 6-digit code in your WhatsApp or email invite.</span></div>
           <div className="field"><label htmlFor="nin">Your NIN</label><input id="nin" name="nin" inputMode="numeric" maxLength={11} required /></div>
           <div className="field"><label htmlFor="email">Email</label><input id="email" name="email" type="email" defaultValue={c?.email} required /></div>
           <div className="field"><label htmlFor="password">{existing ? "Your SiteProof password" : "Choose a password"}</label><input id="password" name="password" type="password" autoComplete={existing ? "current-password" : "new-password"} required /></div>

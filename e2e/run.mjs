@@ -35,6 +35,27 @@ const signIn = async (p, kind, id, pw) => {
 const click = async (p, name) => { await p.getByRole("button", { name, exact: true }).first().click(); await p.waitForTimeout(600); };
 const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth);
 
+// Owner sign-up: same two steps as the prototype
+{
+  const { c, p } = await ctx();
+  await p.goto(`${BASE}/register`);
+  ok(await p.getByRole("heading", { name: "Create your owner account" }).isVisible() && await p.locator(".signup-photo").isVisible(), "sign-up page matches the prototype heading and photo");
+  ok((await p.locator(".wsteps span").allTextContents()).join("|") === "1. Your details|2. Verify identity", "sign-up shows the two steps");
+  await p.fill("#s-name", "Chioma Test"); await p.fill("#s-email", "chioma.signup@x.test"); await p.fill("#s-phone", "+447700900123");
+  await p.selectOption("#s-country", "Canada"); await p.fill("#s-password", "Owner#2026");
+  await click(p, "Continue");
+  ok(await p.getByText("Please accept the privacy notice").isVisible(), "privacy consent is required");
+  await p.locator("input[name=consent]").check(); await click(p, "Continue");
+  ok(await p.locator("#s-nin").isVisible() && await p.getByRole("button", { name: "Create account" }).isDisabled(), "step 2 asks for NIN and BVN; Create account waits for verification");
+  await p.fill("#s-nin", "12345678000"); await p.fill("#s-bvn", "22123456789"); await click(p, "Verify identity"); await p.waitForTimeout(800);
+  ok(await p.getByText(/NIN: Failed/).isVisible(), "a failing NIN is shown");
+  await p.fill("#s-nin", "12345678901"); await click(p, "Verify identity"); await p.waitForTimeout(800);
+  ok(await p.getByText("NIN: Verified").isVisible() && await p.getByText("BVN: Verified").isVisible(), "NIN and BVN verify");
+  await click(p, "Create account"); await p.waitForURL(/\/owner/);
+  const u = (await db.query("select country, privacy_consent_at from users where email = 'chioma.signup@x.test'")).rows[0];
+  ok(u?.country === "Canada" && !!u?.privacy_consent_at, "account created with country and privacy consent recorded");
+  await c.close();
+}
 // Owner
 {
   const { c, p } = await ctx();
@@ -125,6 +146,20 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await p.goto(`${BASE}/join/${pj.id}`);
   ok(await p.getByRole("heading", { name: /Bank account for stage payments/ }).isVisible() && await p.locator("#bank[required]").count() === 1 && await p.locator("#account[required]").count() === 1 && await p.locator("#accountName[required]").count() === 1, "contractor join form requires bank, account number and account name");
   ok((await wide(p)) <= 390, "contractor join form fits a phone");
+  await c.close();
+}
+// Contractor sign-in: open an invite with the Project ID and code (as in the prototype)
+{
+  const { c, p } = await ctx();
+  await p.goto(`${BASE}/signin/contractor`);
+  ok(await p.getByRole("heading", { name: "Sign in" }).isVisible() && await p.getByText("Contractor account").isVisible() && await p.locator(".appicon").isVisible(), "contractor sign-in card matches the prototype");
+  await p.fill("input[name=pid]", "SP-LAG-2026-0002"); await p.fill("input[name=code]", "000000"); await click(p, "Open invite");
+  ok(await p.getByText("don't match an open invite").isVisible(), "a wrong invite code is refused");
+  const code = (await lastBody("sola@solabuild.ng")).match(/code (\d{6})/)[1];
+  await p.fill("input[name=code]", code); await click(p, "Open invite"); await p.waitForURL(/\/join\//);
+  ok((await p.inputValue("#code")) === code, "Open invite goes to the join page with the code filled in");
+  await p.goto(`${BASE}/reset/owner`);
+  ok(await p.getByRole("heading", { name: "Forgot password" }).isVisible() && await p.getByRole("link", { name: "Back to sign in" }).isVisible(), "forgot password card matches the prototype");
   await c.close();
 }
 // Owners and contractors page

@@ -160,11 +160,21 @@ export async function useApplicationAction(_: State, f: FormData) {
 /* ---------- Joining ---------- */
 export async function registerOwnerAction(_: State, f: FormData) {
   return run(async () => {
-    if (raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
-    await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn") });
+    if (f.has("password2") && raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
+    if (f.get("consent") !== "on") throw new UserError("Please accept the privacy notice to continue.");
+    await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn"), country: s(f, "country"), consent: true });
     const { token } = await auth.signIn("owner", s(f, "email"), raw(f, "password")) as { token: string };
     await setSessionCookie(token, false);
     return { go: "/owner" };
+  });
+}
+export async function checkOwnerIdentityAction(_: State, f: FormData) {
+  return run(async () => ({ data: await acc.checkOwnerIdentity({ name: s(f, "name"), nin: s(f, "nin"), bvn: s(f, "bvn") }) }));
+}
+export async function openInviteAction(_: State, f: FormData) {
+  return run(async () => {
+    const id = await pr.findInvite(s(f, "pid"), s(f, "code"));
+    return { go: `/join/${id}?code=${encodeURIComponent(s(f, "code"))}` };
   });
 }
 export async function contractorJoinAction(_: State, f: FormData) {

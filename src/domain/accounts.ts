@@ -24,7 +24,15 @@ function pw(p: string, p2?: string) {
 }
 
 /* ---------- Owners ---------- */
-export async function registerOwner(input: { name: string; email: string; phone: string; password: string; nin: string; bvn: string }) {
+/** Sign-up step 2: check NIN and BVN against the national registers before the account is created. */
+export async function checkOwnerIdentity(input: { name: string; nin: string; bvn: string }) {
+  const n = name.parse(input.name);
+  const [nin, bvn] = await Promise.all([services.identity.verifyNin(input.nin.trim(), n), services.identity.verifyBvn(input.bvn.trim(), n)]);
+  return { nin: nin.ok ? "Verified" : "Failed: " + nin.reason, bvn: bvn.ok ? "Verified" : "Failed: " + bvn.reason };
+}
+
+export async function registerOwner(input: { name: string; email: string; phone: string; password: string; nin: string; bvn: string; country?: string; consent?: boolean }) {
+  if (input.consent === false) fail("Please accept the privacy notice to continue.");
   const n = name.parse(input.name), e = email.parse(input.email);
   pw(input.password);
   if (await emailTaken("owner", e)) fail("An account with this email already exists. Sign in or reset your password.");
@@ -36,8 +44,9 @@ export async function registerOwner(input: { name: string; email: string; phone:
     const [u] = await tx.insert(schema.users).values({
       kind: "owner", name: n, email: e, phone: input.phone.trim(), passwordHash: await hashPassword(input.password),
       status: "pending", ninVerified: true, bvnVerified: true,
+      country: input.country?.trim() || null, privacyConsentAt: input.consent ? new Date() : null,
     }).returning();
-    await audit(tx, u, "Owner registered", "NIN and BVN verified");
+    await audit(tx, u, "Owner registered", "NIN and BVN verified" + (input.country ? " · lives in " + input.country.trim() : "") + (input.consent ? " · privacy consent recorded" : ""));
     await notify(tx, u.id, `Welcome to SiteProof, ${n.split(" ")[0]}. Your NIN and BVN are verified. SiteProof will approve your account shortly.`);
     await notifyAdmins(tx, "super", `New owner ${n} is waiting for approval.`);
     return u;
