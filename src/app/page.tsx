@@ -25,6 +25,7 @@ export default function Home() {
       </nav>
 
       <section className="hero">
+        <div className="herobg" aria-hidden="true"><i /><i /><i /></div>
         <div>
           <p className="sm kicker">For Nigerians building at home while living abroad</p>
           <h1>Build at home, from anywhere</h1>

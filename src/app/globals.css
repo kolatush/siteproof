@@ -238,14 +238,20 @@ html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75r
 .phone-login .field label{font-size:.8125rem}
 }
 
-/* Animated backgrounds (from SiteProof): blueprint house behind the public hero, blue site animation behind sign-in pages. Still frames for people who prefer reduced motion. */
+/* Backgrounds (from SiteProof): three pictures crossfading behind the public hero, blue site animation behind sign-in pages. Still frames for people who prefer reduced motion. */
 .hero{position:relative;isolation:isolate;color:#fff;padding:52px 0 48px}
-.hero::before{content:'';position:absolute;z-index:-1;top:0;bottom:0;left:calc(50% - 50vw);width:100vw;background:linear-gradient(90deg,rgba(7,17,36,.9) 0%,rgba(7,17,36,.7) 45%,rgba(7,17,36,.35) 100%),url(/img/bg/blueprint.webp) center/cover #0b1a33}
+.hero::before{content:'';position:absolute;z-index:-1;top:0;bottom:0;left:calc(50% - 50vw);width:100vw;background:linear-gradient(90deg,rgba(7,17,36,.88) 0%,rgba(7,17,36,.66) 45%,rgba(7,17,36,.3) 100%)}
+.herobg{position:absolute;z-index:-2;top:0;bottom:0;left:calc(50% - 50vw);width:100vw;overflow:hidden;background:#0b1a33}
+.herobg i{position:absolute;inset:0;background-size:cover;background-position:center;opacity:0;animation:herofade 24s infinite}
+.herobg i:nth-child(1){background-image:url(/img/bg/hero-1.webp);animation-delay:0s}
+.herobg i:nth-child(2){background-image:url(/img/bg/hero-2.webp);animation-delay:8s}
+.herobg i:nth-child(3){background-image:url(/img/bg/hero-3.webp);animation-delay:16s}
+@keyframes herofade{0%{opacity:0;transform:scale(1)}6%{opacity:1}33%{opacity:1}40%{opacity:0;transform:scale(1.08)}100%{opacity:0;transform:scale(1)}}
 .hero h1{color:#fff}.hero .lead{color:rgba(255,255,255,.9)}.hero .mute{color:rgba(255,255,255,.75)}.hero a:not(.btn){color:#ff9fcd}
 .hero .btn.alt{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.06)}.hero .btn.alt:hover{background:rgba(255,255,255,.14)}
 .hero .herocard{color:var(--ink)}.hero .herocard .mute{color:var(--mute)}
 .hero .kicker{color:#ff9fcd!important}
 .loginbg{background-image:url(/img/bg/login.webp)}
 .phone-login{background-position:center}
-@media(prefers-reduced-motion:reduce){.hero::before{background-image:linear-gradient(90deg,rgba(7,17,36,.9) 0%,rgba(7,17,36,.7) 45%,rgba(7,17,36,.35) 100%),url(/img/bg/blueprint-still.jpg)}.loginbg,.phone-login{background-image:url(/img/bg/login-still.jpg)}}
-@media(max-width:800px){.hero{padding:32px 0 36px}.hero::before{background:linear-gradient(180deg,rgba(7,17,36,.88),rgba(7,17,36,.75)),url(/img/bg/blueprint.webp) center/cover #0b1a33}}
+@media(prefers-reduced-motion:reduce){.herobg i{animation:none}.herobg i:nth-child(1){opacity:1}.loginbg,.phone-login{background-image:url(/img/bg/login-still.jpg)}}
+@media(max-width:800px){.hero{padding:32px 0 36px}.hero::before{background:linear-gradient(180deg,rgba(7,17,36,.86),rgba(7,17,36,.72))}}
