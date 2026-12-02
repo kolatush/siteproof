@@ -38,7 +38,8 @@ All outside services sit behind small interfaces in `src/lib/services/index.ts`,
 | Escrow partner | Returns made-up references | The licensed partner's API |
 | NIN and BVN | Any 11 digits pass, ending in `000` fails | e.g. Smile ID, Dojah, Prembly |
 | Card payments (owner fees in naira) | Token `decline` is declined | e.g. Stripe |
-| Email, WhatsApp, SMS, Push | Written to the `outbox` table | e.g. Postmark, WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
+| Email | Sent through Resend when `RESEND_API_KEY` is set (branded HTML plus plain text, from `EMAIL_FROM`, replies to `EMAIL_REPLY_TO`), and always recorded in the `outbox` table | Resend (`src/lib/services/email.ts`) |
+| WhatsApp, SMS, Push | Written to the `outbox` table | e.g. WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
 | File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
 
 Rates and fees (plans, escrow percentages, inspector pay, reporting costs, exchange rate) are in `src/lib/config.ts`.

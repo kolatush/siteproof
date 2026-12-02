@@ -2,6 +2,7 @@
    To go live, add an adapter (e.g. escrow/partner.ts) and select it with the matching *_PROVIDER env var. */
 import { randomBytes } from "node:crypto";
 import { db, schema } from "@/db";
+import { sendEmail } from "./email";
 
 const ref = (p: string) => `${p}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
@@ -50,9 +51,15 @@ const mockCard: CardProvider = {
   },
 };
 
-const mockMessages: MessageProvider = {
+/* Every message is kept in the outbox (the record of what was sent). Email goes out through Resend when RESEND_API_KEY is set.
+   WhatsApp and SMS stay in the outbox until a provider is connected. */
+const messages: MessageProvider = {
   async send(channel, to, body, subject) {
     await db.insert(schema.outbox).values({ channel, to, body, subject });
+    if (channel === "Email" && process.env.RESEND_API_KEY) {
+      const r = await sendEmail(to, subject ?? "SiteProof update", body);
+      if (!r.ok) console.error("email failed", r.error);
+    }
   },
 };
 
@@ -60,5 +67,5 @@ export const services = {
   escrow: mockEscrow,
   identity: mockIdentity,
   card: mockCard,
-  messages: mockMessages,
+  messages,
 };
