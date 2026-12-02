@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 const FAQ: [string, string][] = [
   ["Does SiteProof hold my money?", "No. Your stage payments go to a licensed escrow partner, which holds them and pays the contractor only when you approve the stage. SiteProof never holds or moves your money."],
-  ["Who are the inspectors?", "Independent engineers, surveyors and site supervisors in Lagos. We check their identity, credentials and a guarantor before they can take a job, and we spot-check their reports."],
+  ["Who are the inspectors?", "Independent engineers, surveyors and site supervisors. We check their identity, credentials and a guarantor before they can take a job, and we spot-check their reports."],
   ["How do I know a report is real?", "Every photo and video is taken in the SiteProof app on site. Each one carries the GPS location, the time and a tamper-proof fingerprint, and we check it against your site pin."],
   ["What if I disagree with a report?", "Raise a dispute. Payment for that stage stays frozen with the escrow partner while a different inspector re-checks the work and SiteProof decides."],
   ["Can my contractor sign up on their own?", "Contractors join by invitation. You add them to your project, and once SiteProof accepts it they get an invite code on WhatsApp."],
@@ -67,7 +67,7 @@ export default function Home() {
         <div className="who3">
           <div className="card"><Slides k="owner" cls="who-ph" /><div className="wbody"><h3>Owners</h3><p className="sm">You&apos;re abroad and building a home, a rental or a family house in Nigeria. See real progress and pay only for finished work.</p><Link className="btn act" href="/register">Get started</Link></div></div>
           <div className="card"><Slides k="contractor" cls="who-ph" /><div className="wbody"><h3>Contractors</h3><p className="sm">Get paid on time for every verified stage, with clear dates and no arguments about progress. Contractors join through an owner&apos;s invite, then log in here.</p><Link className="btn alt" href="/signin/contractor">Login</Link></div></div>
-          <div className="card" id="apply"><Slides k="inspector" cls="who-ph" /><div className="wbody"><h3>Inspectors</h3><p className="sm">Civil engineers, surveyors and site supervisors in Lagos. Paid per visit, within 48 hours.</p><ApplyToInspect /></div></div>
+          <div className="card" id="apply"><Slides k="inspector" cls="who-ph" /><div className="wbody"><h3>Inspectors</h3><p className="sm">Civil engineers, surveyors and site supervisors. Paid per visit, within 48 hours.</p><ApplyToInspect /></div></div>
         </div>
       </section>
 
