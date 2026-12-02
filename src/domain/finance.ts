@@ -37,11 +37,19 @@ export async function financeData() {
     db.select().from(schema.fees), db.select().from(schema.payments), db.select().from(schema.projects).orderBy(asc(schema.projects.code)),
     db.select().from(schema.stages), db.select({ id: schema.users.id, name: schema.users.name, company: schema.users.company }).from(schema.users),
     db.select({ id: schema.inspections.id, stageId: schema.inspections.stageId }).from(schema.inspections),
-    db.select({ channels: schema.notifications.channels, createdAt: schema.notifications.createdAt }).from(schema.notifications),
+    db.select({ userId: schema.notifications.userId, channels: schema.notifications.channels, createdAt: schema.notifications.createdAt }).from(schema.notifications),
   ]);
   return { fees, pays, projects: projects.filter((p) => p.status !== "rejected"), stages, users, inspections, notes };
 }
 type Data = Awaited<ReturnType<typeof financeData>>;
+
+/** Narrow the data to one project: its fees, payments, stages, and the alerts sent to its owner and contractor. */
+export function forProject(D: Data, pid: string): Data {
+  const p = D.projects.find((x) => x.id === pid);
+  if (!p) return D;
+  return { ...D, projects: [p], fees: D.fees.filter((f) => f.projectId === pid), pays: D.pays.filter((x) => x.projectId === pid), stages: D.stages.filter((s) => s.projectId === pid),
+    notes: D.notes.filter((n) => n.userId === p.ownerId || n.userId === p.contractorId) };
+}
 
 export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, now = new Date()): Promise<Report> {
   const D = data ?? (await financeData());
@@ -84,7 +92,8 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
     return { key, title: "Revenue register", note: "Every fee SiteProof charged in the period, with its card payment reference.", cols: [["Date", "t"], ["Reference", "t"], ["Project ID", "t"], ["Owner", "t"], ["Description", "t"], ["Amount", "n"]], rows, total: ["Total", "", "", "", "", sum(rows, (r) => r.c[5] as number)] };
   }
   if (key === "byproject") {
-    const { rows: rs, total: t } = await allEarnings();
+    const all = await allEarnings(), rs = all.rows.filter((r) => D.projects.some((p) => p.id === r.project.id));
+    const t = rs.length === all.rows.length ? all.total : rs.reduce((acc, r) => { for (const [kk, v] of Object.entries(r.e)) (acc as Record<string, number>)[kk] = ((acc as Record<string, number>)[kk] ?? 0) + (v as number); return acc; }, {} as typeof all.total);
     const rows = rs.map(({ project: p, e }) => ({ c: [p.code, p.name, PLANS[p.plan as keyof typeof PLANS]?.name ?? p.plan, e.revenue, -e.inspectorPay, -e.otherCosts, e.kept, e.revenue ? e.kept / e.revenue : 0] }));
     return { key, title: "Profit by project", note: "All time, per project: revenue, what was paid to inspectors, other costs and what SiteProof kept.", cols: [["Project ID", "t"], ["Project", "t"], ["Plan", "t"], ["Revenue", "n"], ["Inspector pay", "n"], ["Other costs", "n"], ["Net", "n"], ["Share", "p"]], rows,
       total: ["Total", "", "", t.revenue ?? 0, -(t.inspectorPay ?? 0), -(t.otherCosts ?? 0), t.kept ?? 0, t.revenue ? (t.kept ?? 0) / t.revenue : 0] };
@@ -114,7 +123,11 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
     total: ["Total", "", "", sum(rows, (r) => r.c[3] as number), "", "", ""] };
 }
 
-export async function buildReports(keys: ReportKey[], pk: PeriodKey) {
-  const d = await financeData();
-  return Promise.all(keys.map((k) => buildReport(k, pk, d)));
+export async function buildReports(keys: ReportKey[], pk: PeriodKey, pid?: string | null) {
+  const all = await financeData();
+  const p = pid ? all.projects.find((x) => x.id === pid) : undefined;
+  const d = p ? forProject(all, p.id) : all;
+  const reps = await Promise.all(keys.map((k) => buildReport(k, pk, d)));
+  return p ? reps.map((r) => ({ ...r, title: `${r.title} · ${p.code}`, note: `${r.note} Filtered to ${p.code} (${p.name}).` })) : reps;
 }
+export const reportProjects = async () => (await financeData()).projects.map((p) => ({ id: p.id, code: p.code, name: p.name }));

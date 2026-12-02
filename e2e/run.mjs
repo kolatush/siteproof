@@ -39,7 +39,13 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx();
   await signIn(p, "owner", "adaeze@example.com", "Owner#2026");
-  ok(await p.getByText("Due within 10 days").isVisible(), "owner sees due-soon card");
+  ok((await p.locator(".duecard").count()) === 0, "owner dashboard has no due-date banner");
+  ok(await p.locator(".ptitle .sm").isVisible(), "page title shows today's date");
+  await p.locator(".bell").click(); await p.waitForTimeout(300);
+  ok(await p.locator(".bellpop").getByText("Due within 10 days").isVisible() && (await p.locator(".bellpop .kv").count()) > 0, "alert bell opens due dates and alerts");
+  await p.keyboard.press("Escape"); await p.waitForTimeout(200);
+  ok((await p.locator(".bellpop").count()) === 0, "alert bell closes on Escape");
+  ok(await p.getByRole("heading", { name: "Latest inspections" }).isVisible() && (await p.locator(".pbar").count()) > 0, "owner dashboard shows inspections and progress");
   await p.screenshot({ path: `${shots}/owner-dash.png`, fullPage: true });
   await p.getByRole("link", { name: "Open" }).first().click(); await p.waitForLoadState();
   ok(await p.getByText("Project due").first().isVisible(), "owner project shows project due date");
@@ -50,7 +56,13 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx(390);
   await signIn(p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
-  ok(await p.getByText(/Due in \d+ days/).first().isVisible(), "contractor is flagged about a stage due within 10 days");
+  await p.locator(".bell").click(); await p.waitForTimeout(300);
+  ok(await p.locator(".bellpop").getByText(/Due in \d+ days/).first().isVisible(), "contractor is flagged in the alert bell about a stage due within 10 days");
+  const bx = await p.locator(".bellpop").boundingBox();
+  ok(bx.x >= 0 && bx.x + bx.width <= 390, "alert panel fits a 390px phone");
+  await p.screenshot({ path: `${shots}/contractor-bell-phone.png` });
+  await p.locator("main h1").click(); await p.waitForTimeout(200);
+  ok((await p.locator(".bellpop").count()) === 0, "alert panel closes on an outside tap");
   ok((await wide(p)) <= 390, "contractor dashboard fits a 390px phone");
   await p.screenshot({ path: `${shots}/contractor-phone.png`, fullPage: true });
   await p.goto(`${BASE}/contractor/dates`);
@@ -88,6 +100,13 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
     const [d] = await Promise.all([f.p.waitForEvent("download"), f.p.getByRole("link", { name }).click()]);
     const file = `${shots}/${d.suggestedFilename()}`; await d.saveAs(file);
     ok(readFileSync(file).subarray(0, magic.length).toString("latin1") === magic && d.suggestedFilename().endsWith(ext), `exports the reports as ${ext}: ${d.suggestedFilename()}`);
+  }
+  await f.p.selectOption("#rep-j", { index: 1 }); await click(f.p, "Show report");
+  const code = (await f.p.locator("#rep-j option:checked").innerText()).split(" · ")[0];
+  ok((await f.p.locator("table.rep").count()) === 8 && (await f.p.locator("section.card h2", { hasText: code }).count()) === 8, `reports filter by project (${code})`);
+  {
+    const [d] = await Promise.all([f.p.waitForEvent("download"), f.p.getByRole("link", { name: "Export to PDF" }).click()]);
+    ok(d.suggestedFilename().includes(code), `project export is named for the project: ${d.suggestedFilename()}`);
   }
   await f.c.close();
 }

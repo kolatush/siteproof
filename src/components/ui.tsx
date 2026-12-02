@@ -59,8 +59,10 @@ export function Notes({ notes }: { notes: { id: string; text: string; channels: 
 export type MenuItem = [string, string, (number | string)?];
 export type MenuEntry = MenuItem | { group: string; items: MenuItem[] };
 
-export function Shell({ title, label, menu, current, kind, children, right }: {
-  title: string; label: string; menu: MenuEntry[]; current: string; kind: string; children: ReactNode; right?: ReactNode;
+const today = () => new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+
+export function Shell({ title, label, menu, current, kind, children, right, bell }: {
+  title: string; label: string; menu: MenuEntry[]; current: string; kind: string; children: ReactNode; right?: ReactNode; bell?: ReactNode;
 }) {
   const link = ([href, l, n]: MenuItem) => (
     <Link key={href} href={href} aria-current={href === current ? "page" : undefined}><span>{l}</span>{n ? <span className="chip act">{n}</span> : null}</Link>
@@ -80,7 +82,7 @@ export function Shell({ title, label, menu, current, kind, children, right }: {
           <form action={signOutAction}><input type="hidden" name="kind" value={kind} /><button className="btn alt small" style={{ width: "100%" }}>Sign out</button></form>
         </nav>
         <main>
-          <div className="ahead"><h1>{title}</h1>{right}</div>
+          <div className="ahead"><div className="ptitle"><h1>{title}</h1><span className="sm mute">{today()}</span></div><div className="row">{right}{bell}</div></div>
           {children}
         </main>
       </div>
