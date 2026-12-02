@@ -24,9 +24,10 @@ const signIn = async (p, kind, id, pw) => {
   await p.goto(`${BASE}${kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin" : "/signin/" + kind}`);
   await p.fill("#id", id); await p.fill("#password", pw);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  if (kind === "admin") {
+  {
     await p.waitForURL(/step=code/);
-    const code = (await lastBody(id)).match(/code is (\d{6})/)[1];
+    const email = (await db.query("select email from users where kind = $1 and (lower(email) = lower($2) or lower(username) = lower($2))", [kind, id])).rows[0].email;
+    const code = (await lastBody(email)).match(/code is (\d{6})/)[1];
     await p.fill("#code", code);
     await p.getByRole("button", { name: "Verify and sign in" }).click();
   }
