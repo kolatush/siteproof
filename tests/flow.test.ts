@@ -12,11 +12,6 @@ import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
 const site = { lat: 6.4698, lng: 3.5852 };
 const creds = [{ label: acc.CRED_ID, file: { size: 10 } }, { label: acc.CRED_CERT, file: { size: 10 } }, { label: acc.CRED_COREN, file: { size: 10 } }];
 const photo = { label: "Profile photo", file: { size: 10 } };
-async function signInWithCode(kind: "owner" | "contractor" | "inspector" | "admin", id: string, pw: string, email: string) {
-  const r = await signIn(kind, id, pw);
-  const code = (await lastEmail(email))!.body.match(/code is (\d{6})/)![1];
-  return (await verifyLoginCode(r.pending, code)).token;
-}
 const fakeSave = async () => `${Date.now()}-${Math.random().toString(16).slice(2)}.pdf`;
 const photos = (n = 4) => Array.from({ length: n }, (_, i) => ({ kind: "photo" as const, fileKey: `p${i}.jpg`, lat: site.lat, lng: site.lng, takenAt: new Date() }));
 
@@ -101,7 +96,7 @@ describe("SiteProof end-to-end workflow", () => {
     await acc.inspectorAccept(accept, creds, fakeSave, photo);
     await expect(signIn("inspector", "ada.nwankwo", "Ada#2026x")).rejects.toThrow("waiting for SiteProof");
     insp = await acc.validateInspector(superA, (await db.select().from(schema.users).where(eq(schema.users.username, "ada.nwankwo")))[0].id);
-    const token = await signInWithCode("inspector", "ada.nwankwo", "Ada#2026x", "ada@x.test");
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     expect((await userForToken(token))?.id).toBe(insp.id);
     const i2 = await acc.inviteInspector(superA, { name: "Funmi Adeyemi", email: "funmi@x.test", phone: "+2348070000002", inspectorType: "Builder", certName: "NIQS membership", guarantorName: "Mrs A", guarantorPhone: "+2348030000002" });
     await acc.inspectorAccept({ ...accept, email: "funmi@x.test", code: i2.code, username: "funmi.a", nin: "52345678901" }, creds, fakeSave, photo);
@@ -109,7 +104,7 @@ describe("SiteProof end-to-end workflow", () => {
   });
 
   it("ends an inspector session after a minute of inactivity", async () => {
-    const token = await signInWithCode("inspector", "ada.nwankwo", "Ada#2026x", "ada@x.test");
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 61_000) });
     expect(await userForToken(token)).toBeNull();
   });
@@ -155,7 +150,7 @@ describe("SiteProof end-to-end workflow", () => {
     await resetWithLink(t, "Newpass#1", "Newpass#1");
     await expect(resetWithLink(t, "Newpass#3", "Newpass#3")).rejects.toThrow("already been used");
     await expect(signIn("owner", "adaeze@x.test", "Owner#2026")).rejects.toThrow("don't match");
-    await signInWithCode("owner", "adaeze@x.test", "Newpass#1", "adaeze@x.test");
+    await signIn("owner", "adaeze@x.test", "Newpass#1");
   });
 
   it("locks an account after 3 wrong passwords, then unlocks after 10 minutes", async () => {
@@ -164,13 +159,7 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(signIn("owner", "adaeze@x.test", "wrong3")).rejects.toThrow("locked after 3 failed");
     await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked"); // even the right password
     await db.update(schema.users).set({ lockedUntil: new Date(Date.now() - 1000) }).where(eq(schema.users.email, "adaeze@x.test"));
-    await signInWithCode("owner", "adaeze@x.test", "Newpass#1", "adaeze@x.test");
-  });
-
-  it("asks owners, contractors and inspectors for an emailed code too", async () => {
-    const r = await signIn("inspector", "ada.nwankwo", "Ada#2026x");
-    expect(r.token).toBeUndefined();
-    expect(r.pending).toBeTruthy();
+    await signIn("owner", "adaeze@x.test", "Newpass#1");
   });
 
   it("asks admins for an emailed code at sign-in", async () => {
@@ -179,7 +168,7 @@ describe("SiteProof end-to-end workflow", () => {
     expect(r.token).toBeUndefined();
     const code = (await lastEmail(superA.email))!.body.match(/code is (\d{6})/)![1];
     await expect(verifyLoginCode(r.pending, code === "000000" ? "111111" : "000000")).rejects.toThrow("not right");
-    const { token } = await verifyLoginCode(r.pending, code);
+    const token = await verifyLoginCode(r.pending, code);
     expect((await userForToken(token))?.id).toBe(superA.id);
     await expect(verifyLoginCode(r.pending, code)).rejects.toThrow("Start again");
   });
@@ -192,7 +181,7 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked by SiteProof");
     await expect(sec.adminSendResetLink(superA, owner.id, "https://x")).resolves.toBe("adaeze@x.test");
     await sec.unlockAll(superA);
-    await signInWithCode("owner", "adaeze@x.test", "Newpass#1", "adaeze@x.test");
+    await signIn("owner", "adaeze@x.test", "Newpass#1");
   });
 
   it("lets any account change its own password from its profile", async () => {
@@ -201,7 +190,7 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(changePassword(owner2, "nope", "Better#2027", "Better#2027")).rejects.toThrow("current password is not right");
     await expect(changePassword(owner2, "Newpass#1", "short", "short")).rejects.toThrow("at least 8");
     await changePassword(owner2, "Newpass#1", "Better#2027", "Better#2027");
-    await signInWithCode("owner", "adaeze@x.test", "Better#2027", "adaeze@x.test");
+    await signIn("owner", "adaeze@x.test", "Better#2027");
     await db.update(schema.users).set({ passwordHash: await (await import("@/lib/auth")).hashPassword("Newpass#1") }).where(eq(schema.users.id, owner2.id));
   });
 
