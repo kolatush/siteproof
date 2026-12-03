@@ -1,0 +1,75 @@
+name: Android inspector app
+on:
+  push:
+    paths:
+      - "android-inspector/**"
+      - ".github/workflows/android-inspector.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-inspector
+    env:
+      SP_KEYSTORE_B64: ${{ secrets.SP_KEYSTORE_B64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: android-inspector/package-lock.json }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - run: npx cap sync android
+
+      - name: Build debug APK
+        run: cd android && ./gradlew assembleDebug --stacktrace 2>&1 | tee ../build.log; exit ${PIPESTATUS[0]}
+
+      # Signed release APK and Play bundle, only when the upload key is stored as repository secrets.
+      - name: Build signed release
+        if: env.SP_KEYSTORE_B64 != ''
+        env:
+          SP_KEYSTORE_PASSWORD: ${{ secrets.SP_KEYSTORE_PASSWORD }}
+          SP_KEY_ALIAS: ${{ secrets.SP_KEY_ALIAS }}
+          SP_KEY_PASSWORD: ${{ secrets.SP_KEY_PASSWORD }}
+        run: |
+          echo "$SP_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export SP_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          cd android && ./gradlew assembleRelease bundleRelease
+
+      - name: Collect outputs
+        run: |
+          mkdir -p ../out
+          cp android/app/build/outputs/apk/debug/app-debug.apk ../out/SiteProof-Inspector-debug.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk ../out/SiteProof-Inspector.apk
+            cp android/app/build/outputs/bundle/release/app-release.aab ../out/SiteProof-Inspector.aab
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: siteproof-inspector-android
+          path: out/
+
+      # A pre-release on GitHub holds the latest test build so it can be downloaded to a phone.
+      - name: Publish test build
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="inspector-android-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" ../out/* --prerelease --target "$GITHUB_SHA" \
+            --title "SiteProof Inspector for Android (test build, ${GITHUB_REF_NAME})" \
+            --notes "Test build from ${GITHUB_SHA::7}. Not for the Play Store. Install the APK on an Android phone (allow installs from this source)."
+
+      - name: Publish build log on failure
+        if: failure()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          TAG="inspector-android-log-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" build.log --prerelease --target "$GITHUB_SHA" --title "Android build log (failed)" --notes "Failed build ${GITHUB_SHA::7}"

@@ -1,0 +1,5 @@
+node_modules/
+# Signing secrets never go in the repo
+*.jks
+*.keystore
+keystore.properties

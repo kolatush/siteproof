@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SiteProof Inspector</string>
+    <string name="title_activity_main">SiteProof Inspector</string>
+    <string name="package_name">ng.siteproof.inspector</string>
+    <string name="custom_url_scheme">ng.siteproof.inspector</string>
+    <string name="channel_name">Inspection alerts</string>
+    <string name="channel_description">New inspection jobs, report decisions and reminders from SiteProof.</string>
+    <string name="location_title">Turn on location</string>
+    <string name="location_message">SiteProof needs your phone\'s location to confirm you\'re on site and to check your photos against the site\'s GPS. Turn on location to continue.</string>
+    <string name="location_open">Open location settings</string>
+    <string name="location_close">Close app</string>
+    <string name="offline_title">No connection</string>
+    <string name="offline_message">SiteProof Inspector needs the internet to load your jobs and send reports. Check your data or Wi-Fi, then try again.</string>
+    <string name="offline_retry">Try again</string>
+</resources>

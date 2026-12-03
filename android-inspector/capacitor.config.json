@@ -1,0 +1,14 @@
+{
+  "appId": "ng.siteproof.inspector",
+  "appName": "SiteProof Inspector",
+  "webDir": "www",
+  "server": {
+    "url": "https://siteproof-pi.vercel.app/inspector/signin",
+    "cleartext": false
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}
