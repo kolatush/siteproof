@@ -1,4 +1,10 @@
 {
   "buildCommand": "npm run vercel-build",
-  "crons": [{ "path": "/api/cron/due", "schedule": "0 7 * * *" }]
+  "crons": [
+    {
+      "path": "/api/cron/due",
+      "schedule": "0 7 * * *"
+    }
+  ],
+  "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ':(exclude)android-inspector' ':(exclude).github/workflows/android-inspector.yml'"
 }
