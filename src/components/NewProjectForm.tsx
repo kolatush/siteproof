@@ -1,10 +1,15 @@
 "use client";
 import { useState } from "react";
 import { ActionForm, Submit } from "./ActionForm";
+import { MapView } from "./MapView";
 import { createProjectAction } from "@/app/actions";
 
 type Row = { name: string; means: string; amount: string };
 export function NewProjectForm({ templates, plans }: { templates: Record<string, { name: string; means: string }[]>; plans: { key: string; label: string }[] }) {
+  const [ll, setLl] = useState({ lat: "", lng: "" });
+  const [locMsg, setLocMsg] = useState("");
+  const pin = ll.lat && ll.lng && isFinite(+ll.lat) && isFinite(+ll.lng) ? { lat: +ll.lat, lng: +ll.lng } : null;
+  const here = () => { setLocMsg("Finding your location…"); navigator.geolocation?.getCurrentPosition((p) => { setLl({ lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) }); setLocMsg(""); }, () => setLocMsg("Couldn't get your location. Tap the map instead."), { enableHighAccuracy: true, timeout: 10_000 }); };
   const [rows, setRows] = useState<Row[]>(templates.bungalow.map((t) => ({ name: t.name, means: t.means, amount: "" })));
   const set = (i: number, k: keyof Row, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const total = rows.reduce((t, r) => t + (Number(r.amount.replace(/[^\d]/g, "")) || 0), 0);
@@ -13,11 +18,15 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
       <section className="card"><h2>The project</h2>
         <div className="field"><label htmlFor="name">Project name</label><input id="name" name="name" placeholder="4-bed bungalow, Ajah" required /></div>
         <div className="field"><label htmlFor="address">Site address</label><input id="address" name="address" required /></div>
-        <div className="row" style={{ gap: 12 }}>
-          <div className="field" style={{ flex: 1 }}><label htmlFor="lat">Site latitude</label><input id="lat" name="lat" inputMode="decimal" placeholder="6.4698" /></div>
-          <div className="field" style={{ flex: 1 }}><label htmlFor="lng">Site longitude</label><input id="lng" name="lng" inputMode="decimal" placeholder="3.5852" /></div>
+        <div className="field"><label>Site pin: click or tap the map, then drag the pin to the exact spot</label>
+          <MapView className="pick" pin={pin} onPick={(p) => setLl({ lat: String(p.lat), lng: String(p.lng) })} />
+          <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn alt small" onClick={here}>Use my current location</button>{locMsg ? <span className="sm mute">{locMsg}</span> : null}</div>
         </div>
-        <p className="sm mute">The site location lets SiteProof check that inspection photos were taken on site.</p>
+        <div className="row" style={{ gap: 12 }}>
+          <div className="field" style={{ flex: 1 }}><label htmlFor="lat">Site latitude</label><input id="lat" name="lat" inputMode="decimal" placeholder="6.4698" value={ll.lat} onChange={(e) => setLl({ ...ll, lat: e.target.value })} /></div>
+          <div className="field" style={{ flex: 1 }}><label htmlFor="lng">Site longitude</label><input id="lng" name="lng" inputMode="decimal" placeholder="3.5852" value={ll.lng} onChange={(e) => setLl({ ...ll, lng: e.target.value })} /></div>
+        </div>
+        <p className="sm mute">The site pin lets SiteProof check that inspection photos were taken on site.</p>
       </section>
       <section className="card"><div className="row between"><h2>Build plan</h2>
         <div className="row"><span className="sm mute">Start from</span>{Object.keys(templates).map((k) => <button type="button" key={k} className="btn alt small" onClick={() => setRows(templates[k].map((t) => ({ name: t.name, means: t.means, amount: "" })))}>{k[0].toUpperCase() + k.slice(1)}</button>)}</div></div>

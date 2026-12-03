@@ -2,6 +2,7 @@ import Link from "next/link";
 import { FX, PLANS } from "@/lib/config";
 import { ApplyToInspect, FromPrice, SignInMenu, SiteFooter, SiteNavLinks, Slides } from "@/components/Landing";
 import { QrPlaceholder, StepIcon } from "@/components/LandingArt";
+import { HeroStrip } from "@/components/HeroStrip";
 
 export const dynamic = "force-dynamic";
 
@@ -34,16 +35,7 @@ export default function Home() {
           <div className="row"><Link className="btn act big" href="/register">Get started</Link><a className="btn alt big" href="#how">See how it works</a></div>
           <p className="sm mute" style={{ marginTop: 12 }}>Setup from <FromPrice naira={from} fx={FX} />. No subscription. Free for contractors and inspectors. <Link href="/pricing">See pricing</Link></p>
         </div>
-        <div className="heroside">
-          <Slides k="hero" cls="hero-ph" />
-          <div className="herocard" aria-label="Example stage update">
-            <div className="row between"><span className="pid">SP-LAG-2026-0001</span><span className="chip done">Verified</span></div>
-            <b>Stage 3: Blockwork to DPC and oversite</b>
-            <div className="sm">Inspected by a COREN-registered engineer · 14 geotagged photos · 2 videos · 12 m from the site pin</div>
-            <div className="bar"><i style={{ width: "50%" }} /></div>
-            <div className="sm mute">3 of 6 stages done · ₦11,000,000 released by the escrow partner after your approval</div>
-          </div>
-        </div>
+        <HeroStrip />
       </section>
 
 

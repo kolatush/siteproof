@@ -1,6 +1,6 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { ESCROW, INSPECTION_DEADLINE_HOURS, PAYOUT, PLANS, REPORTING, type PlanKey } from "@/lib/config";
+import { ESCROW, INSPECTION_DEADLINE_HOURS, SITE_RADIUS_M, PAYOUT, PLANS, REPORTING, type PlanKey } from "@/lib/config";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { ngn } from "@/lib/format";
@@ -150,7 +150,7 @@ export async function orderSpotCheck(actor: User | null, stageId: string, inspec
 
 export type MediaIn = { kind: "photo" | "video"; fileKey: string; lat: number; lng: number; takenAt: Date };
 
-/** The inspector submits from site. Photos must carry GPS within 300 m of the site. */
+/** The inspector submits from site. Photos must carry GPS within SITE_RADIUS_M of the site. */
 export async function submitReport(actor: User | null, inspectionId: string, input: { verdict: "pass" | "fail"; notes: string; lat: number; lng: number; media: MediaIn[] }) {
   const i = requireKind(actor, "inspector");
   if (input.media.filter((m) => m.kind === "photo").length < 4) fail("Add at least 4 photos");
@@ -161,7 +161,7 @@ export async function submitReport(actor: User | null, inspectionId: string, inp
     if (ins!.status !== "assigned") fail("This inspection has already been submitted");
     const p = await getProject(tx, ins!.projectId);
     if (p.lat != null && p.lng != null && !DEMO) {
-      const far = input.media.find((m) => distanceM(m.lat, m.lng, p.lat!, p.lng!) > 300);
+      const far = input.media.find((m) => distanceM(m.lat, m.lng, p.lat!, p.lng!) > SITE_RADIUS_M);
       if (far) fail("Some photos weren't taken at the site. Take them on site with location on.");
     }
     const s = await lockStage(tx, ins!.stageId);

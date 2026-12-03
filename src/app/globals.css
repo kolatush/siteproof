@@ -375,3 +375,18 @@ html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
 .signcard{max-width:420px;width:100%}
 .signcard .signh{font-size:1.25rem;margin:0}
 .signcard .full>.btn{width:100%}
+/* Interactive street maps (Leaflet + OpenStreetMap). */
+.lmap{height:320px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:#eef0e4;z-index:0}
+.lmap.pick{height:360px}.lmap.pick.leaflet-container{cursor:crosshair}.lmap.small{height:240px}
+.lmap .leaflet-control-attribution{font-size:11px}
+.lmap .pinic{background:none;border:0}.lmap .pinic svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.maplinks{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:.875rem}
+/* Hero: one text column, then a strip of sample stage cards scrolling across the screen (same as the prototype). */
+.hero:has(.herostrip){grid-template-columns:minmax(0,1fr)}
+.hero:has(.herostrip)>div:nth-of-type(2){max-width:860px}
+.herostrip{grid-column:1/-1;overflow:hidden;margin:18px calc(-1 * var(--gut,16px)) 0;padding:6px 0 10px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent);mask-image:linear-gradient(90deg,transparent,#000 5%,#000 95%,transparent)}
+.herotrack{display:flex;width:max-content;animation:heroscroll 70s linear infinite}
+.herostrip:hover .herotrack,.herostrip:focus-within .herotrack{animation-play-state:paused}
+.herotrack .herocard{flex:none;width:min(340px,80vw);margin-right:16px;box-shadow:0 14px 34px rgba(0,0,0,.22);align-content:start}
+@keyframes heroscroll{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.herotrack{animation:none}.herostrip{overflow-x:auto;-webkit-mask-image:none;mask-image:none}}

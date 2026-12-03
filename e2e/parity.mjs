@@ -16,7 +16,7 @@ const grab = (p, side) => p.evaluate((side) => {
 
 async function proto(role, admin) {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p = await c.newPage();
-  if (VENDOR) await c.route(/cdnjs|jsdelivr|fonts\./, (r) => { const u = r.request().url(); const f = u.includes("react-dom") ? VENDOR + "react-dom-18.3.1/package/umd/react-dom.development.js" : u.includes("/react/") ? VENDOR + "react-18.3.1/package/umd/react.development.js" : u.includes("htm") ? VENDOR + "htm-3.1.1/package/dist/htm.umd.js" : null; return f ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.fulfill({ body: "", contentType: "text/css" }); });
+  if (VENDOR) await c.route(/cdnjs|jsdelivr|fonts\./, (r) => { const u = r.request().url(); const f = u.includes("leaflet") ? VENDOR + "leaflet-1.9.4/dist/leaflet.js" : u.includes("react-dom") ? VENDOR + "react-dom-18.3.1/package/umd/react-dom.development.js" : u.includes("/react/") ? VENDOR + "react-18.3.1/package/umd/react.development.js" : u.includes("htm") ? VENDOR + "htm-3.1.1/package/dist/htm.umd.js" : null; return f ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.fulfill({ body: "", contentType: "text/css" }); });
   await p.goto(PROTO); await p.waitForTimeout(900);
   await p.click(`.tabs [data-role=${role}]`); await p.waitForTimeout(300);
   if (await p.locator(".demo-acct").count()) { await p.locator(".demo-acct button").first().click(); await p.getByRole("button", { name: "Sign in", exact: true }).click(); await p.waitForTimeout(400); if (await p.locator(".demo-otp").count()) { await p.click(".demo-otp button"); await p.getByRole("button", { name: "Verify and sign in" }).click(); await p.waitForTimeout(500); } }
@@ -46,7 +46,7 @@ const formGrab = (p, sel) => p.evaluate((sel) => {
 }, sel);
 async function protoPre(role, step) {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p = await c.newPage();
-  if (VENDOR) await c.route(/cdnjs|jsdelivr|fonts\./, (r) => { const u = r.request().url(); const f = u.includes("react-dom") ? VENDOR + "react-dom-18.3.1/package/umd/react-dom.development.js" : u.includes("/react/") ? VENDOR + "react-18.3.1/package/umd/react.development.js" : u.includes("htm") ? VENDOR + "htm-3.1.1/package/dist/htm.umd.js" : null; return f ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.fulfill({ body: "", contentType: "text/css" }); });
+  if (VENDOR) await c.route(/cdnjs|jsdelivr|fonts\./, (r) => { const u = r.request().url(); const f = u.includes("leaflet") ? VENDOR + "leaflet-1.9.4/dist/leaflet.js" : u.includes("react-dom") ? VENDOR + "react-dom-18.3.1/package/umd/react-dom.development.js" : u.includes("/react/") ? VENDOR + "react-18.3.1/package/umd/react.development.js" : u.includes("htm") ? VENDOR + "htm-3.1.1/package/dist/htm.umd.js" : null; return f ? r.fulfill({ path: f, contentType: "text/javascript" }) : r.fulfill({ body: "", contentType: "text/css" }); });
   await p.goto(PROTO); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(900);
   await p.click(`.tabs [data-role=${role}]`); await p.waitForTimeout(400);
   if (step === "forgot") { await p.getByRole("button", { name: "Forgot password?" }).first().click(); await p.waitForTimeout(300); }

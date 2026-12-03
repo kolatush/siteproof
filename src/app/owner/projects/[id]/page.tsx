@@ -5,6 +5,9 @@ import { StageTable } from "@/components/StageTable";
 import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
 import { approveScheduleAction, approveStageAction, disputeStageAction, scheduleChangesAction, startFundingAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
+import { MapView } from "@/components/MapView";
+import { SITE_RADIUS_M } from "@/lib/config";
+import { distanceM } from "@/domain/stages";
 import { feesOf, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
 import { fd, money, ngn, when } from "@/lib/format";
 
@@ -57,7 +60,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               : o.status !== "active" ? <p className="sm mute">Waiting for SiteProof to approve your account.</p>
               : <ActionForm action={startFundingAction} hidden={{ stageId: s.id }}><Submit>Fund stage {s.idx + 1} with the escrow partner</Submit></ActionForm>
             ) : null}
-            {pub.map((x) => <Report key={x.id} inspectionId={x.id} verdict={x.verdict} notes={x.notes} at={x.submittedAt} kind={x.kind} />)}
+            {pub.map((x) => <Report key={x.id} inspectionId={x.id} verdict={x.verdict} notes={x.notes} at={x.submittedAt} kind={x.kind} pin={p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null} />)}
             {s.status === "report" ? (
               <div className="grid2" style={{ marginTop: 12 }}>
                 <ActionForm action={approveStageAction} hidden={{ stageId: s.id }}><p className="sm">Approving tells SiteProof to instruct the escrow partner to pay {ngn(s.amount)}.</p><Submit>Approve and release payment</Submit></ActionForm>
@@ -78,7 +81,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   );
 }
 
-async function Report({ inspectionId, verdict, notes, at, kind }: { inspectionId: string; verdict: string | null; notes: string | null; at: Date | null; kind: string }) {
+async function Report({ inspectionId, verdict, notes, at, kind, pin }: { inspectionId: string; verdict: string | null; notes: string | null; at: Date | null; kind: string; pin?: { lat: number; lng: number } | null }) {
   const media = await mediaOf(inspectionId);
   return (
     <div className="card" style={{ background: "var(--bg)", marginTop: 10 }}>
@@ -86,6 +89,7 @@ async function Report({ inspectionId, verdict, notes, at, kind }: { inspectionId
       <p className="sm mute">Submitted {when(at)} with GPS-stamped photos</p>
       <p className="sm">{notes}</p>
       <div className="photos">{media.filter((m) => m.kind === "photo").map((m) => <img key={m.id} src={`/api/files/${m.fileKey}`} alt={`Site photo taken ${when(m.takenAt)}`} />)}</div>
+      {pin && media.some((m) => m.lat != null) ? <div style={{ marginTop: 10 }}><MapView className="small" pin={pin} radius={SITE_RADIUS_M} points={media.filter((m) => m.lat != null && m.lng != null).map((m, j) => ({ lat: m.lat!, lng: m.lng!, label: `${m.kind === "video" ? "Video" : "Photo"} ${j + 1} · ${Math.round(distanceM(m.lat!, m.lng!, pin.lat, pin.lng))} m from the pin` }))} label="Map of the site pin and where each photo was taken" /><p className="sm mute" style={{ marginTop: 4 }}>Every photo was taken within {SITE_RADIUS_M} m of your site pin.</p></div> : null}
     </div>
   );
 }

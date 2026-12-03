@@ -2,13 +2,15 @@ import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
+import { MapView } from "@/components/MapView";
 import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
 import { acceptProjectAction, assignInspectorAction, decideDisputeAction, publishReportAction, rejectProjectAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { activeInspectors, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
-import { PLANS, type PlanKey } from "@/lib/config";
+import { PLANS, SITE_RADIUS_M, type PlanKey } from "@/lib/config";
 import { fd, ngn, when } from "@/lib/format";
+import { distanceM } from "@/domain/stages";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const a = await requireAdmin(["project", "accept"]);
@@ -37,6 +39,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
       </section>
+      <section className="card"><h2>Site</h2><p className="sm mute">{p.address}{p.lat == null ? " · no site pin yet" : ` · photos must be taken within ${SITE_RADIUS_M} m of the pin`}</p>{p.lat != null && p.lng != null ? <MapView pin={{ lat: p.lat, lng: p.lng }} radius={SITE_RADIUS_M} /> : null}</section>
       <section className="card"><h2>Build plan</h2><p className="sm mute">Submitted by the owner {when(p.createdAt)}.</p><StageTable stages={ss} approved={approved} /></section>
       {p.status === "submitted" && can(a.adminRole, "accept") ? (
         <section className="card"><h2>Accept this project?</h2><p className="sm">Accepting invites {p.contractorInviteName} by WhatsApp and email.</p>
@@ -56,7 +59,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             {s.status === "requested" ? pick(s.id, "standard", "Assign inspector") : null}
             {s.status === "review" ? <details><summary className="sm">Order a spot-check by a second inspector</summary>{pick(s.id, "spot", "Order spot-check", mine.map((x) => x.inspectorId))}</details> : null}
             {s.status === "disputed" ? pick(s.id, "reinspect", "Assign re-inspection", mine.map((x) => x.inspectorId)) : null}
-            {mine.map((x) => <AdminReport key={x.id} x={x} inspector={inspectors.find((i) => i.id === x.inspectorId)?.name ?? ""} />)}
+            {mine.map((x) => <AdminReport key={x.id} x={x} inspector={inspectors.find((i) => i.id === x.inspectorId)?.name ?? ""} pin={p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null} />)}
             {s.status === "decision" ? (
               <ActionForm action={decideDisputeAction} hidden={{ stageId: s.id }}>
                 <div className="field"><label htmlFor={`n${s.id}`}>Decision, shared with the owner and contractor</label><textarea id={`n${s.id}`} name="note" /></div>
@@ -71,7 +74,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   );
 }
 
-async function AdminReport({ x, inspector }: { x: Awaited<ReturnType<typeof inspectionsOf>>[number]; inspector: string }) {
+async function AdminReport({ x, inspector, pin }: { x: Awaited<ReturnType<typeof inspectionsOf>>[number]; inspector: string; pin?: { lat: number; lng: number } | null }) {
   const media = x.status === "assigned" ? [] : await mediaOf(x.id);
   return (
     <div className="card" style={{ background: "var(--bg)", marginTop: 10 }}>
@@ -80,6 +83,7 @@ async function AdminReport({ x, inspector }: { x: Awaited<ReturnType<typeof insp
         <p className="sm">{x.verdict === "pass" ? <span className="ok">Complete as agreed</span> : <span className="bad">Not complete</span>} · submitted {when(x.submittedAt)}{x.submittedAt && x.submittedAt > x.deadline ? <span className="bad"> · late</span> : null}</p>
         <p className="sm">{x.notes}</p>
         <div className="photos">{media.filter((m) => m.kind === "photo").map((m) => <img key={m.id} src={`/api/files/${m.fileKey}`} alt={`Photo at ${m.lat?.toFixed(5)}, ${m.lng?.toFixed(5)}`} />)}</div>
+        {pin && media.some((m) => m.lat != null) ? <div style={{ marginTop: 10 }}><MapView className="small" pin={pin} radius={SITE_RADIUS_M} points={media.filter((m) => m.lat != null && m.lng != null).map((m, j) => ({ lat: m.lat!, lng: m.lng!, label: `${m.kind === "video" ? "Video" : "Photo"} ${j + 1} · ${Math.round(distanceM(m.lat!, m.lng!, pin.lat, pin.lng))} m from the pin` }))} label="Map of the site pin and where each photo was taken" /></div> : null}
       </> : null}
       {x.status === "submitted" ? <ActionForm action={publishReportAction} hidden={{ inspectionId: x.id }}><Submit small>Publish report{x.kind === "standard" ? " to owner" : ""}</Submit></ActionForm> : null}
     </div>

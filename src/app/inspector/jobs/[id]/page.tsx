@@ -4,6 +4,8 @@ import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { InspectorFrame } from "@/components/InspectorFrame";
 import { ReportForm } from "@/components/ReportForm";
+import { MapView } from "@/components/MapView";
+import { SITE_RADIUS_M } from "@/lib/config";
 import { Due } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { fd, when } from "@/lib/format";
@@ -20,6 +22,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <section className="card">
         <h2>{p.name}</h2>
         <p className="sm mute">{p.address}{p.lat != null ? ` · site ${p.lat.toFixed(5)}, ${p.lng?.toFixed(5)}` : ""}</p>
+        {p.lat != null && p.lng != null ? <>
+          <MapView className="small" pin={{ lat: p.lat, lng: p.lng }} radius={SITE_RADIUS_M} live label="Map of the site pin, the capture limit and your position" />
+          <p className="sm"><a href={`https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`} target="_blank" rel="noopener">Directions to the site pin</a> · take every photo within {SITE_RADIUS_M} m of the pin. The blue dot is you.</p>
+        </> : null}
         <p className="sm"><b>Stage {s.idx + 1}: {s.name}</b></p>
         <p className="sm"><b>Complete means:</b> {s.completeMeans}</p>
         {s.plannedStart ? <p className="sm"><b>Planned for this stage:</b> {fd(s.plannedStart)} – {fd(s.plannedEnd)}</p> : null}
