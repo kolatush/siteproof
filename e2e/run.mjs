@@ -224,11 +224,25 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const img = (k) => ({ name: `site${k}.jpg`, mimeType: "image/jpeg", buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, k, 0xff, 0xd9]) });
   await p.setInputFiles("#photos", [0, 1, 2, 3].map(img));
   await p.fill("#notes", "Strip foundation checked for depth, rebar spacing and cover.");
+  ok(await p.locator(".geomatch.pass", { hasText: "Location match: Passed" }).isVisible(), "inspector sees the location match before submitting");
+  { const far = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4708, longitude: 3.5852 } });
+    await signIn(far.p, "inspector", "funmi.adeyemi", "Inspect#2026"); await far.p.goto(p.url()); await far.p.locator(".geomatch").waitFor({ timeout: 15000 }).catch(() => {});
+    ok(await far.p.locator(".geomatch.fail", { hasText: "Too far from the site" }).isVisible(), "inspector form warns when more than 50 m from the pin");
+    await far.p.screenshot({ path: `${shots}/inspector-too-far.png`, fullPage: true });
+    await far.c.close(); }
   await p.screenshot({ path: `${shots}/inspector-report.png`, fullPage: true });
   await click(p, "Submit report"); await p.waitForURL(/submitted=1/);
   ok(await p.getByText("Report submitted").isVisible(), "inspector submitted report with GPS photos");
   ok((await wide(p)) <= 390, "inspector app fits a 390px phone");
   await c.close();
+  const pid = (await db.query("select project_id from inspections where status = 'submitted' order by submitted_at desc limit 1")).rows[0].project_id;
+  const a = await ctx();
+  await signIn(a.p, "admin", "tayo@siteproof.ng", "Admin#2026");
+  await a.p.goto(`${BASE}/admin/projects/${pid}`);
+  ok(await a.p.locator(".geomatch.pass", { hasText: /Location match: Passed.*within \d+ m of the site pin the owner set \(limit 50 m\)/s }).first().isVisible(), "submitted report shows the location match");
+  ok(await a.p.getByText("✓ On site").first().isVisible(), "report lists each capture's distance from the pin");
+  ok(/location match passed \(furthest \d+ m, limit 50 m\)/.test((await db.query("select detail from audit_log where action = 'Report submitted' order by at desc limit 1")).rows[0].detail), "audit log records the location match");
+  await a.c.close();
 }
 // Inspector idle timeout (server side): an idle session is refused
 {

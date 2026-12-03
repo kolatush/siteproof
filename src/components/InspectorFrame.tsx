@@ -14,7 +14,7 @@ export function InspectorFrame({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!("geolocation" in navigator)) { setLoc("off"); return; }
     const id = navigator.geolocation.watchPosition(
-      (p) => { setLoc("on"); window.dispatchEvent(new CustomEvent("sp-pos", { detail: { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy } })); },
+      (p) => { setLoc("on"); const detail = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; (window as unknown as { spPos?: typeof detail }).spPos = detail; window.dispatchEvent(new CustomEvent("sp-pos", { detail })); },
       () => setLoc("off"), { enableHighAccuracy: true, maximumAge: 10_000 });
     return () => navigator.geolocation.clearWatch(id);
   }, []);

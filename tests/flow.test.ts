@@ -120,8 +120,14 @@ describe("SiteProof end-to-end workflow", () => {
     const ins = await st.assignInspector(projA, stages[0].id, insp.id);
     await expect(st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos(3) })).rejects.toThrow("at least 4 photos");
     await expect(st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos().map((m) => ({ ...m, lat: 6.6 })) }))
-      .rejects.toThrow("weren't taken at the site");
-    await st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos() });
+      .rejects.toThrow("from the site pin the owner set");
+    // About 78 m away: outside the 50 m limit.
+    await expect(st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos().map((m) => ({ ...m, lat: site.lat + 0.0007 })) }))
+      .rejects.toThrow(/You're 78 m from the site pin.*within 50 m/);
+    // About 33 m away: inside the limit, and the audit log records the match.
+    await st.submitReport(insp, ins.id, { verdict: "pass", notes: "Checked depth and rebar.", ...site, media: photos().map((m, j) => (j ? m : { ...m, lat: site.lat + 0.0003 })) });
+    const [log] = await db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "Report submitted")).orderBy(desc(schema.auditLog.at)).limit(1);
+    expect(log.detail).toMatch(/location match passed \(furthest 33 m, limit 50 m\)/);
     await st.publishReport(projA, ins.id);
     await st.approveStage(owner, stages[0].id);
     const [rel] = await db.select().from(schema.payments).where(eq(schema.payments.kind, "release"));

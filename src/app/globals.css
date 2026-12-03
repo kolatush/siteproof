@@ -391,3 +391,4 @@ html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
 @keyframes heroscroll{to{transform:translateX(-50%)}}
 @media(prefers-reduced-motion:reduce){.herotrack{animation:none}.herostrip{overflow-x:auto;-webkit-mask-image:none;mask-image:none}}
 .fundban{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap;border-left:5px solid var(--seaink);background:color-mix(in srgb,var(--sea) 45%,var(--panel))}
+.geomatch{border:1px solid var(--line);border-left:5px solid var(--seaink);border-radius:10px;padding:10px 14px;background:color-mix(in srgb,var(--sea) 35%,var(--panel))}.geomatch.fail{border-left-color:var(--brown);background:var(--soonbg)}

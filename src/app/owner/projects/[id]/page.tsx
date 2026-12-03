@@ -7,7 +7,8 @@ import { approveScheduleAction, approveStageAction, disputeStageAction, schedule
 import { requireUser } from "@/lib/session";
 import { MapView } from "@/components/MapView";
 import { SITE_RADIUS_M } from "@/lib/config";
-import { distanceM } from "@/domain/stages";
+import { distanceM } from "@/lib/geo";
+import { LocationMatch, LocationTable } from "@/components/LocationMatch";
 import { feesOf, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
 import { fd, money, ngn, when } from "@/lib/format";
 
@@ -87,9 +88,11 @@ async function Report({ inspectionId, verdict, notes, at, kind, pin }: { inspect
     <div className="card" style={{ background: "var(--bg)", marginTop: 10 }}>
       <div className="row between"><b>{kind === "standard" ? "Inspection report" : kind === "spot" ? "Spot-check report" : "Re-inspection report"}</b><span className={verdict === "pass" ? "ok" : "bad"}>{verdict === "pass" ? "Complete as agreed" : "Not complete"}</span></div>
       <p className="sm mute">Submitted {when(at)} with GPS-stamped photos</p>
+      <div style={{ margin: "8px 0" }}><LocationMatch media={media} pin={pin ?? null} table={false} /></div>
       <p className="sm">{notes}</p>
       <div className="photos">{media.filter((m) => m.kind === "photo").map((m) => <img key={m.id} src={`/api/files/${m.fileKey}`} alt={`Site photo taken ${when(m.takenAt)}`} />)}</div>
-      {pin && media.some((m) => m.lat != null) ? <div style={{ marginTop: 10 }}><MapView className="small" pin={pin} radius={SITE_RADIUS_M} points={media.filter((m) => m.lat != null && m.lng != null).map((m, j) => ({ lat: m.lat!, lng: m.lng!, label: `${m.kind === "video" ? "Video" : "Photo"} ${j + 1} · ${Math.round(distanceM(m.lat!, m.lng!, pin.lat, pin.lng))} m from the pin` }))} label="Map of the site pin and where each photo was taken" /><p className="sm mute" style={{ marginTop: 4 }}>Every photo was taken within {SITE_RADIUS_M} m of your site pin.</p></div> : null}
+      {pin && media.some((m) => m.lat != null) ? <div style={{ marginTop: 10 }}><MapView className="small" pin={pin} radius={SITE_RADIUS_M} points={media.filter((m) => m.lat != null && m.lng != null).map((m, j) => ({ lat: m.lat!, lng: m.lng!, label: `${m.kind === "video" ? "Video" : "Photo"} ${j + 1} · ${Math.round(distanceM(m.lat!, m.lng!, pin.lat, pin.lng))} m from the pin` }))} label="Map of the site pin and where each photo was taken" /></div> : null}
+      {pin ? <LocationTable media={media} pin={pin} /> : null}
     </div>
   );
 }

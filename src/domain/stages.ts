@@ -4,6 +4,7 @@ import { ESCROW, INSPECTION_DEADLINE_HOURS, SITE_RADIUS_M, PAYOUT, PLANS, REPORT
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { ngn } from "@/lib/format";
+import { distanceM } from "@/lib/geo";
 import { DEMO } from "@/lib/demo";
 import { audit, notify, notifyAdmins, type Stage, type User } from "./common";
 import { getProject, lockStage, requireCap, requireKind } from "./guards";
@@ -160,10 +161,9 @@ export async function submitReport(actor: User | null, inspectionId: string, inp
     if (!ins || ins.inspectorId !== i.id) fail("Inspection not found");
     if (ins!.status !== "assigned") fail("This inspection has already been submitted");
     const p = await getProject(tx, ins!.projectId);
-    if (p.lat != null && p.lng != null && !DEMO) {
-      const far = input.media.find((m) => distanceM(m.lat, m.lng, p.lat!, p.lng!) > SITE_RADIUS_M);
-      if (far) fail("Some photos weren't taken at the site. Take them on site with location on.");
-    }
+    const far = p.lat != null && p.lng != null ? Math.round(Math.max(0, ...input.media.map((m) => distanceM(m.lat, m.lng, p.lat!, p.lng!)))) : null;
+    if (far != null && far > SITE_RADIUS_M && !DEMO) fail(`You're ${far} m from the site pin the owner set. Go within ${SITE_RADIUS_M} m of the pin, then take the photos and submit.`);
+    const geo = far == null ? "no site pin, location not matched" : `location match ${far <= SITE_RADIUS_M ? "passed" : "failed"} (furthest ${far} m, limit ${SITE_RADIUS_M} m)`;
     const s = await lockStage(tx, ins!.stageId);
     await tx.update(schema.inspections).set({ status: "submitted", submittedAt: new Date(), verdict: input.verdict, notes: input.notes.trim(), lat: input.lat, lng: input.lng })
       .where(eq(schema.inspections.id, ins!.id));
@@ -173,7 +173,7 @@ export async function submitReport(actor: User | null, inspectionId: string, inp
     await tx.insert(schema.payments).values({
       kind: "payout", projectId: p.id, stageId: s.id, inspectionId: ins!.id, payeeId: i.id, amount: PAYOUT.baseKobo + PAYOUT.transportKobo,
     });
-    await audit(tx, i, "Report submitted", `${p.code} stage ${n(s)} · ${input.media.length} items`, p.id);
+    await audit(tx, i, "Report submitted", `${p.code} stage ${n(s)} · ${input.media.length} items · ${geo}`, p.id);
     await notifyAdmins(tx, "project", `${i.name} submitted the ${ins!.kind} report for ${p.code} stage ${n(s)}.`);
   });
 }
@@ -267,8 +267,4 @@ export async function decideDispute(actor: User | null, stageId: string, outcome
   });
 }
 
-export function distanceM(lat1: number, lng1: number, lat2: number, lng2: number) {
-  const R = 6_371_000, r = (d: number) => (d * Math.PI) / 180;
-  const a = Math.sin(r(lat2 - lat1) / 2) ** 2 + Math.cos(r(lat1)) * Math.cos(r(lat2)) * Math.sin(r(lng2 - lng1) / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(a));
-}
+export { distanceM };

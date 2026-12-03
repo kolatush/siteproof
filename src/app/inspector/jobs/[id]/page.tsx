@@ -32,7 +32,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         {p.scheduleStatus === "approved" ? <p><Due end={s.plannedEnd} done={s.status === "paid"} /></p> : null}
         <p className="sm">Visit by <b>{when(x.deadline)}</b>. Don't discuss your findings with the contractor on site.</p>
       </section>
-      <section className="card"><h2>Your report</h2>{x.status === "assigned" ? <ReportForm inspectionId={x.id} /> : <p className="ok">Submitted {when(x.submittedAt)}.</p>}</section>
+      <section className="card"><h2>Your report</h2>{x.status === "assigned" ? <ReportForm inspectionId={x.id} pin={p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null} /> : <p className="ok">Submitted {when(x.submittedAt)}.</p>}</section>
     </InspectorFrame>
   );
 }

@@ -12,7 +12,8 @@ import { can } from "@/lib/rbac";
 import { activeInspectors, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
 import { PLANS, SITE_RADIUS_M, type PlanKey } from "@/lib/config";
 import { fd, ngn, when } from "@/lib/format";
-import { distanceM } from "@/domain/stages";
+import { distanceM } from "@/lib/geo";
+import { LocationMatch, LocationTable } from "@/components/LocationMatch";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const a = await requireAdmin(["project", "accept"]);
@@ -87,8 +88,10 @@ async function AdminReport({ x, inspector, pin }: { x: Awaited<ReturnType<typeof
       {x.status !== "assigned" ? <>
         <p className="sm">{x.verdict === "pass" ? <span className="ok">Complete as agreed</span> : <span className="bad">Not complete</span>} · submitted {when(x.submittedAt)}{x.submittedAt && x.submittedAt > x.deadline ? <span className="bad"> · late</span> : null}</p>
         <p className="sm">{x.notes}</p>
+        <div style={{ margin: "8px 0" }}><LocationMatch media={media} pin={pin ?? null} table={false} /></div>
         <div className="photos">{media.filter((m) => m.kind === "photo").map((m) => <img key={m.id} src={`/api/files/${m.fileKey}`} alt={`Photo at ${m.lat?.toFixed(5)}, ${m.lng?.toFixed(5)}`} />)}</div>
         {pin && media.some((m) => m.lat != null) ? <div style={{ marginTop: 10 }}><MapView className="small" pin={pin} radius={SITE_RADIUS_M} points={media.filter((m) => m.lat != null && m.lng != null).map((m, j) => ({ lat: m.lat!, lng: m.lng!, label: `${m.kind === "video" ? "Video" : "Photo"} ${j + 1} · ${Math.round(distanceM(m.lat!, m.lng!, pin.lat, pin.lng))} m from the pin` }))} label="Map of the site pin and where each photo was taken" /></div> : null}
+        {pin ? <LocationTable media={media} pin={pin} /> : null}
       </> : null}
       {x.status === "submitted" ? <ActionForm action={publishReportAction} hidden={{ inspectionId: x.id }}><Submit small>Publish report{x.kind === "standard" ? " to owner" : ""}</Submit></ActionForm> : null}
     </div>
