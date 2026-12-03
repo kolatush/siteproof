@@ -238,6 +238,7 @@ export async function requestInspectionAction(_: State, f: FormData) { return ru
 
 /* ---------- Admin ---------- */
 export async function approveOwnerAction(_: State, f: FormData) { return run(async () => { await acc.approveOwner(await me(), s(f, "id")); return "Owner approved."; }); }
+export async function confirmSetupFeeAction(_: State, f: FormData) { return run(async () => { await pr.confirmSetupFee(await me(), s(f, "projectId")); return "Setup fee confirmed. A Super admin can now accept the project."; }); }
 export async function acceptProjectAction(_: State, f: FormData) { return run(async () => { await pr.acceptProject(await me(), s(f, "projectId")); return "Project accepted. The contractor has been invited."; }); }
 export async function rejectProjectAction(_: State, f: FormData) { return run(async () => { await pr.rejectProject(await me(), s(f, "projectId"), s(f, "reason")); return "Project not accepted. The owner has been told why."; }); }
 export async function verifyPaymentAction(_: State, f: FormData) {

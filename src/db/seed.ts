@@ -53,6 +53,7 @@ const p = await pr.createProject(owner, {
   ],
   contractorName: "Emeka Nwosu", contractorPhone: "+2348031234567", contractorEmail: "emeka@emekabuilders.ng", cardToken: "tok_visa", agree: true,
 });
+await pr.confirmSetupFee(sup, p.id);
 const { code } = await pr.acceptProject(sup, p.id);
 const c = await acc.contractorJoin({ projectId: p.id, code, email: "emeka@emekabuilders.ng", password: "Build#2026", password2: "Build#2026", nin: "32345678901", bank: "Zenith Bank", account: "1014477820", accountName: "EMEKA BUILDERS LTD" });
 await db.update(schema.users).set({ company: "Emeka Builders Ltd" }).where(eq(schema.users.id, c.id));
@@ -98,6 +99,7 @@ owner2 = await acc.approveOwner(sup, owner2.id);
 const reno = (name: string) => ({ name, address: "15 Herbert Macaulay Way, Yaba, Lagos", lat: 6.5095, lng: 3.3711, plan: "standard" as const, escrow: true, cardToken: "tok_visa", agree: true as const,
   stages: [{ name: "Strip-out", completeMeans: "Old finishes and fittings removed, rubbish cleared.", amountNaira: 1_200_000 }, { name: "First fix", completeMeans: "Electrical and plumbing first fix done and tested.", amountNaira: 3_400_000 }] });
 const p2 = await pr.createProject(owner2, { ...reno("Renovation, Yaba"), contractorName: "Sola Build", contractorPhone: "+2348039876543", contractorEmail: "sola@solabuild.ng" });
+await pr.confirmSetupFee(sup, p2.id);
 await pr.acceptProject(sup, p2.id);
 await pr.createProject(owner2, { ...reno("Boys' quarters, Yaba"), contractorName: "Emeka Nwosu", contractorPhone: "+2348031234567", contractorEmail: "emeka@emekabuilders.ng" });
 

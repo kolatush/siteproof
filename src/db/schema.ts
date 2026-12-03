@@ -147,6 +147,9 @@ export const projects = pgTable("projects", {
   status: projectStatus("status").notNull().default("submitted"),
   acceptedBy: uuid("accepted_by").references(() => users.id),
   acceptedAt: ts("accepted_at"),
+  // The plan setup fee must be confirmed by a Finance (or Super) admin before the project can be accepted.
+  setupFeeConfirmedBy: uuid("setup_fee_confirmed_by").references(() => users.id),
+  setupFeeConfirmedAt: ts("setup_fee_confirmed_at"),
   ownerSignedAt: ts("owner_signed_at"),
   contractorSignedAt: ts("contractor_signed_at"),
   scheduleStatus: scheduleStatus("schedule_status").notNull().default("draft"),

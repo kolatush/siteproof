@@ -50,6 +50,9 @@ describe("SiteProof end-to-end workflow", () => {
     expect(project.code).toMatch(/^SP-LAG-\d{4}-0001$/);
     expect(await lastEmail("+2348030000000")).toBeUndefined(); // no contractor message before acceptance
     await expect(pr.acceptProject(projA, project.id)).rejects.toThrow("can't do this");
+    await expect(pr.acceptProject(superA, project.id)).rejects.toThrow("confirm the setup fee");
+    await expect(pr.confirmSetupFee(projA, project.id)).rejects.toThrow("can't do this");
+    await pr.confirmSetupFee(finA, project.id);
     const { code } = await pr.acceptProject(superA, project.id);
     expect(code).toMatch(/^\d{6}$/);
     expect((await lastEmail("+2348030000000"))?.body).toContain(code);

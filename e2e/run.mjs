@@ -407,6 +407,25 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
     await w.c.close();
   }
 }
+// A project can be accepted only after Finance confirms the plan setup fee
+{
+  const { rows: [pj] } = await db.query("select id from projects where code = 'SP-LAG-2026-0003'");
+  const su = await ctx(); await signIn(su.p, "admin", "ngozi@siteproof.ng", "Admin#2026");
+  await su.p.goto(`${BASE}/admin/projects/${pj.id}`);
+  ok(await su.p.getByRole("button", { name: "Accept project and invite contractor" }).isDisabled() && await su.p.getByText("Waiting for Finance to confirm the setup fee").isVisible(), "Accept is locked until the setup fee is confirmed");
+  const fi = await ctx(); await signIn(fi.p, "admin", "amaka@siteproof.ng", "Admin#2026");
+  await fi.p.goto(`${BASE}/admin/queue`);
+  ok(await fi.p.getByText("Confirm setup fee: Boys' quarters, Yaba").isVisible(), "Finance sees the setup fee in the work queue");
+  await fi.p.goto(`${BASE}/admin/payments#setup`);
+  await fi.p.locator("#setup").getByRole("button", { name: "Confirm setup fee received" }).click();
+  await fi.p.waitForTimeout(800);
+  ok(!(await fi.p.locator("#setup").count()), "Finance confirmed the setup fee");
+  await su.p.goto(`${BASE}/admin/projects/${pj.id}`);
+  ok(await su.p.getByRole("button", { name: "Accept project and invite contractor" }).isEnabled(), "Accept unlocks once the setup fee is confirmed");
+  const { rows: [a] } = await db.query("select count(*)::int n from audit_log where action = 'Setup fee confirmed'");
+  ok(a.n >= 1, "the confirmation is in the audit log");
+  await su.c.close(); await fi.c.close();
+}
 await browser.close(); await db.end();
 console.log(`\n${n} checks passed. Console errors: ${errors.length ? JSON.stringify(errors) : "none"}`);
 if (errors.length) process.exit(1);

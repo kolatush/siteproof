@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { Chip, Pid } from "@/components/ui";
-import { confirmPaymentAction, verifyPaymentAction } from "@/app/actions";
+import { confirmPaymentAction, confirmSetupFeeAction, verifyPaymentAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { ngn, when } from "@/lib/format";
@@ -15,10 +15,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
   const a = await requireUser("admin");
   if (!can(a.adminRole, "verify") && !can(a.adminRole, "confirm")) notFound();
   const f = (await searchParams).f ?? "open";
-  const [pays, ps, ss, users, ins, media, profs] = await Promise.all([
+  const [pays, ps, ss, users, ins, media, profs, fees] = await Promise.all([
     db.select().from(schema.payments), db.select().from(schema.projects), db.select().from(schema.stages), db.select().from(schema.users),
-    db.select().from(schema.inspections), db.select().from(schema.inspectionMedia), db.select().from(schema.inspectorProfiles),
+    db.select().from(schema.inspections), db.select().from(schema.inspectionMedia), db.select().from(schema.inspectorProfiles), db.select().from(schema.fees),
   ]);
+  const feeWait = can(a.adminRole, "confirm") ? ps.filter((p) => p.status === "submitted" && !p.setupFeeConfirmedAt) : [];
   const U = (id: string | null) => users.find((u) => u.id === id);
   const seeBank = can(a.adminRole, "onboard") || can(a.adminRole, "confirm");
   const list = pays.filter((p) => f === "all" || (f === "open" ? p.status === "pending" || p.status === "verified" : f === "done" ? p.status === "confirmed" : p.status === f))
@@ -30,6 +31,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
         <p className="sm">Every payment needs two different admins. A <b>Project admin</b> verifies it against the project record, then a <b>Finance admin</b> confirms it. Nobody can confirm a payment they verified. SiteProof never holds escrow money: confirming funding records the partner's confirmation, and confirming a release sends the partner an instruction.</p>
         <div className="row">{tabs.map(([k, l]) => <a key={k} className={`btn small ${k === f ? "" : "alt"}`} href={`?f=${k}`}>{l} {pays.filter((p) => k === "all" || (k === "open" ? p.status === "pending" || p.status === "verified" : k === "done" ? p.status === "confirmed" : p.status === k)).length}</a>)}</div>
       </section>
+      {feeWait.length ? <section className="card" id="setup"><h2>Setup fees to confirm ({feeWait.length})</h2>
+        <p className="sm mute">The owner paid the plan setup fee by card when submitting the project. Check the money has arrived, then confirm. A Super admin can accept the project only after this.</p>
+        {feeWait.map((p) => { const f = fees.find((x) => x.projectId === p.id && x.kind === "setup"); return (
+          <div className="q" key={p.id}><div><b><Pid code={p.code} /> {p.name}</b><div className="sm mute">{U(p.ownerId)?.name} · {f ? ngn(f.amount) : "–"} · ref {f?.ref ?? "–"} · paid {when(f?.createdAt ?? p.createdAt)}</div></div>
+            <div className="acts"><ActionForm action={confirmSetupFeeAction} hidden={{ projectId: p.id }}><Submit>Confirm setup fee received</Submit></ActionForm></div></div>); })}
+      </section> : null}
       {list.length ? list.map((p) => {
         const pr = ps.find((x) => x.id === p.projectId)!, st = ss.find((x) => x.id === p.stageId), x = ins.find((i) => i.id === p.inspectionId);
         const prof = profs.find((q) => q.userId === p.payeeId);

@@ -1,10 +1,12 @@
 import { notFound } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
 import { MapView } from "@/components/MapView";
 import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
-import { acceptProjectAction, assignInspectorAction, decideDisputeAction, publishReportAction, rejectProjectAction } from "@/app/actions";
+import { confirmSetupFeeAction, acceptProjectAction, assignInspectorAction, decideDisputeAction, publishReportAction, rejectProjectAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { activeInspectors, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
@@ -18,6 +20,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!p) notFound();
   const [ss, ins, o, c, inspectors] = await Promise.all([stagesOf(p.id), inspectionsOf(p.id), user(p.ownerId), user(p.contractorId), activeInspectors()]);
   const plan = PLANS[p.plan as PlanKey];
+  const [setup] = await db.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")));
   const approved = p.scheduleStatus === "approved";
   const proj = can(a.adminRole, "project");
   const pick = (stageId: string, mode: string, label: string, exclude: string[] = []) => (
@@ -43,8 +46,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <section className="card"><h2>Build plan</h2><p className="sm mute">Submitted by the owner {when(p.createdAt)}.</p><StageTable stages={ss} approved={approved} /></section>
       {p.status === "submitted" && can(a.adminRole, "accept") ? (
         <section className="card"><h2>Accept this project?</h2><p className="sm">Accepting invites {p.contractorInviteName} by WhatsApp and email.</p>
+          <div className="kv"><span>Setup fee</span><span>{setup ? `${ngn(setup.amount)} paid by card${setup.ref ? " · ref " + setup.ref : ""} · ` : ""}{p.setupFeeConfirmedAt ? <b className="ok">Confirmed {when(p.setupFeeConfirmedAt)}</b> : <b className="bad">Not confirmed yet</b>}</span></div>
+          {p.setupFeeConfirmedAt ? null : <div className="row" style={{ margin: "10px 0" }}><span className="sm bad">Waiting for Finance to confirm the setup fee payment. You can accept once it is confirmed.</span>{can(a.adminRole, "confirm") ? <ActionForm action={confirmSetupFeeAction} hidden={{ projectId: p.id }}><Submit cls="alt" small>Confirm setup fee received</Submit></ActionForm> : null}</div>}
           <div className="grid2">
-            <ActionForm action={acceptProjectAction} hidden={{ projectId: p.id }}><Submit>Accept project and invite contractor</Submit></ActionForm>
+            <ActionForm action={acceptProjectAction} hidden={{ projectId: p.id }}>{p.setupFeeConfirmedAt ? <Submit>Accept project and invite contractor</Submit> : <button type="button" className="btn act" disabled>Accept project and invite contractor</button>}</ActionForm>
             <ActionForm action={rejectProjectAction} hidden={{ projectId: p.id }}><div className="field"><label htmlFor="reason">Or say why it can't be accepted</label><textarea id="reason" name="reason" /></div><Submit cls="warn">Don't accept</Submit></ActionForm>
           </div>
         </section>

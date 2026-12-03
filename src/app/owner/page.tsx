@@ -61,7 +61,7 @@ export default async function Page() {
               <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
                 <div className="row between"><span><Pid code={p.code} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/owner/projects/${p.id}`}>Open</Link></div>
                 <div className="hb" style={{ marginTop: 6 }}><span>{k} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
-                <div className="sm mute">{p.status === "submitted" ? "Waiting for SiteProof to accept" : !p.contractorSignedAt ? "Waiting for the contractor to join" : cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
+                <div className="sm mute">{p.status === "submitted" ? (p.setupFeeConfirmedAt ? "Setup fee confirmed · waiting for SiteProof to accept" : "Waiting for SiteProof to confirm your setup fee, then accept") : !p.contractorSignedAt ? "Waiting for the contractor to join" : cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
               </div>
             );
           }) : <p className="sm mute">No projects yet.</p>}

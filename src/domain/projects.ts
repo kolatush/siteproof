@@ -60,6 +60,7 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
     await audit(tx, o, "Project submitted", `${code} · ${d.name}`, p.id);
     await notify(tx, o.id, `Project ${code} submitted. SiteProof will review your build plan, then invite ${d.contractorName}.`);
     await notifyAdmins(tx, "super", `New project ${code} (${d.name}) is waiting for you to review and accept.`);
+    await notifyAdmins(tx, "finance", `New project ${code} (${d.name}): confirm the ${plan.name} plan setup fee has arrived so it can be accepted.`);
     return p;
   });
 }
@@ -71,6 +72,7 @@ export async function acceptProject(actor: User | null, projectId: string) {
   const res = await db.transaction(async (tx) => {
     const p = await getProject(tx, projectId);
     if (p.status !== "submitted") fail("This project has already been reviewed");
+    if (!p.setupFeeConfirmedAt) fail("Waiting for Finance to confirm the setup fee payment. You can accept once it is confirmed.");
     const email = p.contractorInviteEmail!;
     let [c] = await tx.select().from(schema.users).where(and(eq(schema.users.kind, "contractor"), sql`lower(${schema.users.email}) = ${email}`));
     if (!c) [c] = await tx.insert(schema.users).values({
@@ -89,6 +91,20 @@ export async function acceptProject(actor: User | null, projectId: string) {
   await services.messages.send("WhatsApp", res.c.phone ?? res.c.email, msg);
   await services.messages.send("Email", res.c.email, msg, "Your SiteProof project invite");
   return { project: res.p, code };
+}
+
+/** Finance (or Super) admin confirms the plan setup fee has arrived. Only then can the project be accepted. */
+export async function confirmSetupFee(actor: User | null, projectId: string) {
+  const a = requireCap(actor, "confirm");
+  return db.transaction(async (tx) => {
+    const [p] = await tx.update(schema.projects).set({ setupFeeConfirmedBy: a.id, setupFeeConfirmedAt: new Date() })
+      .where(and(eq(schema.projects.id, projectId), eq(schema.projects.status, "submitted"), sql`${schema.projects.setupFeeConfirmedAt} is null`)).returning();
+    if (!p) fail("This setup fee is already confirmed, or the project was already reviewed");
+    const [fee] = await tx.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")));
+    await audit(tx, a, "Setup fee confirmed", `${p.code}${fee ? ` · ref ${fee.ref ?? "–"}` : ""}`, p.id);
+    await notifyAdmins(tx, "super", `Setup fee for ${p.code} (${p.name}) is confirmed. The project is ready to accept.`);
+    return p;
+  });
 }
 
 /** Contractor sign-in page: open an invite with the Project ID and the 6-digit code from the WhatsApp message. */

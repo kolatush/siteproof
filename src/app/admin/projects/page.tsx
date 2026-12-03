@@ -38,7 +38,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
                 <td data-l="Project ID"><Pid code={p.code} /></td>
                 <td data-l="Project">{p.name}<div className="sm mute">{p.address}</div>{p.startDate ? <div className="sm">{fd(p.startDate)} – {fd(p.endDate)}</div> : null}{p.scheduleStatus === "approved" ? <Due end={p.endDate} done={p.status === "complete"} label="Project due" /> : null}</td>
                 <td data-l="Owner">{O(p.ownerId)?.name}</td>
-                <td data-l="Status"><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip><div style={{ marginTop: 4 }}><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div></td>
+                <td data-l="Status"><Chip c={PROJ[p.status][1]}>{p.status === "submitted" && !p.setupFeeConfirmedAt ? "Setup fee to confirm" : PROJ[p.status][0]}</Chip><div style={{ marginTop: 4 }}><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div></td>
                 <td data-l="Current stage">{cur ? <>{cur.idx + 1}. {cur.name}<div><Chip c={STAGE[cur.status][1]}>{STAGE[cur.status][0]}</Chip></div></> : "–"}</td>
                 <td data-l="Released" className="r num">{ngn(mine.filter((s) => s.status === "paid").reduce((t, s) => t + s.amount, 0))}</td>
                 <td><Link className="btn alt small" href={`/admin/projects/${p.id}`}>View</Link></td>
