@@ -80,7 +80,7 @@ export async function confirmPayment(actor: User | null, paymentId: string) {
         });
       }
       await audit(tx, a, "Funds confirmed held by escrow partner", `${p.code} stage ${n(s)} · ${pay.externalRef}`, p.id);
-      if (p.contractorId) await notify(tx, p.contractorId, `Stage ${n(s)} (${s.name}) of ${p.name} is funded with the escrow partner. You can start work.`);
+      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: stage ${n(s)} (${s.name}) is funded. The escrow partner holds ${ngn(s.amount)} for it. You can start work, then request an inspection when it's done.`, ["Push", "WhatsApp", "Email"]);
       await notify(tx, p.ownerId, `Your funds for stage ${n(s)} of ${p.name} are confirmed as held by the escrow partner.`);
     } else if (pay.kind === "release") {
       const s = await lockStage(tx, pay.stageId!);

@@ -4,7 +4,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { Chip, Due, Notes, Pid, SCHED, STAGE, Tile } from "@/components/ui";
 import { requireUser } from "@/lib/session";
-import { notesFor, projectsForContractor, stagesFor } from "@/lib/queries";
+import { fundedAt, notesFor, projectsForContractor, stagesFor } from "@/lib/queries";
 import { dueList } from "@/domain/reports";
 import { ngn, when } from "@/lib/format";
 
@@ -15,14 +15,16 @@ export default async function Page() {
   const ps = (await projectsForContractor(c.id)).filter((p) => p.status === "active" || p.status === "complete");
   const ss = await stagesFor(ps.map((p) => p.id));
   const due = await dueList(ps.map((p) => p.id));
-  const todo: { key: string; title: string; sub: string; href: string; cta: string }[] = [];
+  const fat = await fundedAt(ps.map((p) => p.id));
+  const todo: { key: string; title: string; sub: string; href: string; cta: string; ok?: string }[] = [];
   for (const p of ps) {
     if (p.scheduleStatus === "draft" || p.scheduleStatus === "changes")
       todo.push({ key: "d" + p.id, title: p.scheduleStatus === "changes" ? "Update the project dates" : "Set the project dates", sub: `${p.code} ${p.name}${p.scheduleNote ? " · Owner: " + p.scheduleNote : ""}`, href: `/contractor/dates?p=${p.id}`, cta: p.scheduleStatus === "changes" ? "Update dates" : "Set dates" });
     for (const s of ss.filter((x) => x.projectId === p.id && x.status === "funded"))
-      todo.push({ key: "s" + s.id, title: s.decisionNote ? "Redo the work, then request a re-check" : "Stage funded. Request an inspection when work is done", sub: `${p.code} ${p.name} · stage ${s.idx + 1}: ${s.name} · ${ngn(s.amount)}`, href: `/contractor/projects/${p.id}#s${s.idx + 1}`, cta: "Request inspection" });
+      todo.push({ key: "s" + s.id, title: s.decisionNote ? "Redo the work, then request a re-check" : `Stage ${s.idx + 1} is funded. Start work`, sub: `${p.code} ${p.name} · stage ${s.idx + 1}: ${s.name} · ${ngn(s.amount)}`, ok: s.decisionNote ? undefined : `Funded${fat.get(s.id) ? " " + when(fat.get(s.id)) : ""}. The escrow partner holds the money. Request an inspection when the work is done.`, href: `/contractor/projects/${p.id}#s${s.idx + 1}`, cta: "Request inspection" });
     const mine = ss.filter((x) => x.projectId === p.id).sort((a, b) => a.idx - b.idx), w = mine.find((x) => x.status !== "paid");
-    if (w?.status === "unfunded") todo.push({ key: "w" + w.id, title: "Waiting for the owner to fund the next stage", sub: `${p.code} ${p.name} · stage ${w.idx + 1}: ${w.name} · ${ngn(w.amount)} · Don't start this stage until it's funded. You'll get a WhatsApp alert.`, href: "", cta: "" });
+    if (w?.status === "funding") todo.push({ key: "f" + w.id, title: `Owner has paid in for stage ${w.idx + 1}`, sub: `${p.code} ${p.name} · stage ${w.idx + 1}: ${w.name} · ${ngn(w.amount)} · SiteProof is confirming the money with the escrow partner. Don't start yet. You'll get an alert the moment it's funded.`, href: "", cta: "" });
+    if (w?.status === "unfunded") todo.push({ key: "w" + w.id, title: "Waiting for the owner to fund the next stage", sub: `${p.code} ${p.name} · stage ${w.idx + 1}: ${w.name} · ${ngn(w.amount)} · Don't start this stage until it's funded. You'll get an alert by push, WhatsApp and email.`, href: "", cta: "" });
   }
   const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
   const owners = ps.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, ps.map((p) => p.ownerId))) : [];
@@ -31,6 +33,9 @@ export default async function Page() {
     .sort((a, b) => (b.confirmedAt?.getTime() ?? 0) - (a.confirmedAt?.getTime() ?? 0)).slice(0, 4) : [];
   return (
     <ContractorShell title="Dashboard" current="/contractor" need={todo.filter((t) => t.href).length}>
+      {ps.flatMap((p) => ss.filter((s) => s.projectId === p.id && s.status === "funded" && !s.decisionNote).map((s) => (
+        <div className="card fundban" role="status" key={"b" + s.id}><div><b>Stage {s.idx + 1} of {p.name} is funded.</b> <span className="num">{ngn(s.amount)}</span> is held by the escrow partner{fat.get(s.id) ? ` since ${when(fat.get(s.id))}` : ""}. You can start work.<div className="sm"><Pid code={p.code} /> {s.name}</div></div><Link className="btn act" href={`/contractor/projects/${p.id}#s${s.idx + 1}`}>Open project</Link></div>
+      )))}
       <section className="card">Welcome back, {c.name.split(" ")[0]}. {todo.some((t) => t.key[0] === "s") ? <b>You have work ready to be inspected or started.</b> : due.length ? <b>{due.length} due date{due.length === 1 ? " is" : "s are"} close. Open the alert bell for details.</b> : "Nothing needs you right now."}</section>
       <div className="tiles">
         <Tile k="Contract value" v={ngn(sum(ss))} s={`${ps.length} project${ps.length === 1 ? "" : "s"} · ${ss.length} stages`} href="/contractor/projects" />
@@ -40,7 +45,7 @@ export default async function Page() {
       </div>
       <div className="dash">
         <section className="card"><h2>Needs you</h2>
-          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm mute">{t.sub}</div></div>{t.href ? <Link className="btn act small" href={t.href}>{t.cta}</Link> : null}</div>) : <p className="sm mute">All clear.</p>}
+          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm mute">{t.sub}</div>{t.ok ? <div className="sm ok">{t.ok}</div> : null}</div>{t.href ? <Link className="btn act small" href={t.href}>{t.cta}</Link> : null}</div>) : <p className="sm mute">All clear.</p>}
         </section>
         <section className="card"><h2>My projects</h2>
           {ps.length ? ps.map((p) => {

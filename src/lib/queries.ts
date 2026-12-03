@@ -11,6 +11,14 @@ export async function stagesFor(pids: string[]) {
   if (!pids.length) return [];
   return db.select().from(schema.stages).where(inArray(schema.stages.projectId, pids)).orderBy(asc(schema.stages.idx));
 }
+/** When Finance confirmed each stage's funding, keyed by stage id. */
+export async function fundedAt(pids: string[]) {
+  const m = new Map<string, Date>();
+  if (!pids.length) return m;
+  const rows = await db.select().from(schema.payments).where(and(inArray(schema.payments.projectId, pids), eq(schema.payments.kind, "fund"), eq(schema.payments.status, "confirmed")));
+  for (const r of rows) if (r.stageId && r.confirmedAt) m.set(r.stageId, r.confirmedAt);
+  return m;
+}
 export const user = async (id: string | null | undefined) => (id ? (await db.select().from(schema.users).where(eq(schema.users.id, id)))[0] ?? null : null);
 export const notesFor = (id: string, limit = 20) => db.select().from(schema.notifications).where(eq(schema.notifications.userId, id)).orderBy(desc(schema.notifications.createdAt)).limit(limit);
 export const inspectionsOf = (pid: string) => db.select().from(schema.inspections).where(eq(schema.inspections.projectId, pid)).orderBy(asc(schema.inspections.assignedAt));

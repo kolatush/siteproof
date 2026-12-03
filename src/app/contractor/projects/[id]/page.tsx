@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { ContractorShell } from "@/components/ContractorShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
-import { Chip, Due, Pid, SCHED, STAGE } from "@/components/ui";
+import { Chip, Due, Pid, SCHED, cStage } from "@/components/ui";
 import { requestInspectionAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
-import { project, stagesOf, user } from "@/lib/queries";
-import { fd, ngn } from "@/lib/format";
+import { fundedAt, project, stagesOf, user } from "@/lib/queries";
+import { fd, ngn, when } from "@/lib/format";
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const c = await requireUser("contractor");
@@ -15,6 +15,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!p || p.contractorId !== c.id) notFound();
   const [ss, o] = await Promise.all([stagesOf(p.id), user(p.ownerId)]);
   const approved = p.scheduleStatus === "approved";
+  const fat = await fundedAt([p.id]);
   return (
     <ContractorShell title={p.name} current="">
       <section className="card">
@@ -25,12 +26,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       <section className="card"><h2>Milestone agreement</h2><StageTable stages={ss} approved={approved} /></section>
       {ss.map((s) => (
         <section className="card" key={s.id} id={`s${s.idx + 1}`}>
-          <div className="row between"><h3>Stage {s.idx + 1}: {s.name}</h3><Chip c={STAGE[s.status][1]}>{STAGE[s.status][0]}</Chip></div>
+          <div className="row between"><h3>Stage {s.idx + 1}: {s.name}</h3><Chip c={cStage(s)[1]}>{cStage(s)[0]}</Chip></div>
           <p className="sm mute">{ngn(s.amount)} · Complete means: {s.completeMeans}</p>
           {approved && s.plannedEnd ? <p><Due end={s.plannedEnd} done={s.status === "paid"} /></p> : null}
           {s.decisionNote ? <p className="sm bad">Redo: {s.decisionNote}</p> : null}
+          {s.status === "funded" ? <p className="sm ok">Funded{fat.get(s.id) ? " " + when(fat.get(s.id)) : ""}. The escrow partner holds {ngn(s.amount)} for this stage. You can start work.</p> : null}
+          {s.status === "funding" ? <p className="sm">The owner has paid in. SiteProof is confirming the money with the escrow partner. Don't start yet. You'll get an alert the moment it's funded.</p> : null}
           {s.status === "funded" ? <ActionForm action={requestInspectionAction} hidden={{ stageId: s.id }}><p className="sm">Request an inspection when the work matches "complete means".</p><Submit>Request inspection</Submit></ActionForm> : null}
-          {s.status === "unfunded" ? <p className="sm mute">Don't start this stage until it's funded. You'll get a WhatsApp message.</p> : null}
+          {s.status === "unfunded" ? <p className="sm mute">Don't start this stage until it's funded. You'll get an alert by push, WhatsApp and email.</p> : null}
         </section>
       ))}
     </ContractorShell>

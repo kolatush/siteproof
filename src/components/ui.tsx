@@ -93,3 +93,8 @@ export function Shell({ title, label, menu, current, kind, children, right, bell
     </div>
   );
 }
+
+/** Stage status as the contractor sees it: a funded stage reads as a clear go-ahead. */
+export const cStage = (s: { status: keyof typeof STAGE; decisionNote?: string | null }): [string, string] =>
+  s.status === "funded" ? [s.decisionNote ? "Funded, redo the work" : "Funded, start work", "done"]
+    : s.status === "funding" ? ["Owner paid in, being confirmed", "act"] : [STAGE[s.status][0], STAGE[s.status][1]];

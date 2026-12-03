@@ -185,6 +185,16 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx();
   await signIn(p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
+  { const ban = await p.locator(".fundban").first().innerText().catch(() => "");
+    ok(/is funded\..*held by the escrow partner since .*You can start work/s.test(ban), "contractor dashboard shows the funded-stage banner"); }
+  ok(await p.locator(".q", { hasText: /is funded\. Start work/ }).locator(".ok", { hasText: /^Funded / }).first().isVisible(), "Needs you shows the funded date");
+  ok(await p.locator(".note", { hasText: /is funded\. The escrow partner holds/ }).first().isVisible(), "contractor got the funded alert");
+  await p.screenshot({ path: `${shots}/contractor-funded.png`, fullPage: true });
+  await p.goto(`${BASE}/contractor/payments`);
+  ok(await p.locator(".chip.done", { hasText: /^Funded .*held by partner/ }).first().isVisible(), "Payments shows the stage as funded with its date");
+  await p.goto(`${BASE}/contractor/projects`);
+  ok(await p.locator(".chip.done", { hasText: "Funded, start work" }).first().isVisible(), "My projects shows Funded, start work");
+  await p.goto(`${BASE}/contractor`);
   await p.getByRole("link", { name: "Request inspection" }).first().click(); await p.waitForURL(/contractor\/projects\//);
   await click(p, "Request inspection");
   ok(await p.getByText("Inspection requested").first().isVisible(), "contractor requested inspection");

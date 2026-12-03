@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
@@ -86,6 +86,9 @@ describe("SiteProof end-to-end workflow", () => {
     await st.confirmPayment(finA, payment.id);
     const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[0].id));
     expect(s.status).toBe("funded");
+    const [n] = await db.select().from(schema.notifications).where(eq(schema.notifications.userId, contractor.id)).orderBy(desc(schema.notifications.createdAt)).limit(1);
+    expect(n.text).toMatch(/stage 1 \(.+\) is funded\. The escrow partner holds/);
+    expect(n.channels).toEqual(["Push", "WhatsApp", "Email"]);
   });
 
   it("onboards inspectors: invite, accept with username, Super admin validates, then sign-in works", async () => {

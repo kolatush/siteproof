@@ -390,3 +390,4 @@ html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
 .herotrack .herocard{flex:none;width:min(340px,80vw);margin-right:16px;box-shadow:0 14px 34px rgba(0,0,0,.22);align-content:start}
 @keyframes heroscroll{to{transform:translateX(-50%)}}
 @media(prefers-reduced-motion:reduce){.herotrack{animation:none}.herostrip{overflow-x:auto;-webkit-mask-image:none;mask-image:none}}
+.fundban{display:flex;justify-content:space-between;align-items:center;gap:12px 16px;flex-wrap:wrap;border-left:5px solid var(--seaink);background:color-mix(in srgb,var(--sea) 45%,var(--panel))}
