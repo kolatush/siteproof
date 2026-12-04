@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { FX, PLANS } from "@/lib/config";
-import { ApplyToInspect, FromPrice, SignInMenu, SiteFooter, SiteNavLinks, Slides } from "@/components/Landing";
+import { ApplyToInspect, FromPrice, HowModels, SignInMenu, SiteFooter, SiteNavLinks, Slides } from "@/components/Landing";
 import { QrPlaceholder, StepIcon } from "@/components/LandingArt";
 import { HeroStrip } from "@/components/HeroStrip";
 
@@ -39,14 +39,7 @@ export default function Home() {
       </section>
 
 
-      <section className="lpsec" id="how"><h2>How it works</h2><p className="mute">Four steps for every project, and the same check before every payment.</p>
-        <div className="steps">
-          <div><StepIcon k="post" /><h3>Post your project</h3><p className="sm">Add your site, your build plan and the stages you&apos;ll pay for. Say what &quot;complete&quot; means for each one.</p></div>
-          <div><StepIcon k="accept" /><h3>Your contractor accepts</h3><p className="sm">We invite your contractor. They verify their identity, sign the milestone agreement and agree the dates with you.</p></div>
-          <div><StepIcon k="inspect" /><h3>An inspector checks each stage</h3><p className="sm">When a stage is ready, an independent inspector visits within 72 hours and sends you a photo and video report.</p></div>
-          <div><StepIcon k="release" /><h3>Escrow releases the money</h3><p className="sm">You approve the report and the escrow partner pays the contractor for that stage. Not happy? Raise a dispute and the money stays put.</p></div>
-        </div>
-      </section>
+      <HowModels />
 
       <section className="lpsec"><h2>Why you can trust it</h2>
         <div className="trust">

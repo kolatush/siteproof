@@ -25,6 +25,18 @@ export const isPlanSetupFee = (f: { kind: string; label: string }) => f.kind ===
 export const extraNeeded = (p: PlanDef, stages: number) => (p.maxMilestones == null ? 0 : Math.max(0, stages - p.maxMilestones));
 
 /** Escrow handling, in percent of each stage funded. The partner's share is a placeholder until a partner is signed. */
+/* Payment models the owner picks when submitting a project. */
+export const PAYMENT_MODELS = {
+  escrow: { name: "Pay on approval", short: "The owner sets the stages. Each stage is funded with the escrow partner and paid in full after it passes inspection." },
+  advance: { name: "Agreed advance per stage", short: "The contractor proposes the stages, prices, dates and an advance per stage. Once the owner agrees, the advance is paid when a stage is funded and the rest after it passes inspection." },
+} as const;
+export type PaymentModel = keyof typeof PAYMENT_MODELS;
+export const modelOf = (k: string | null | undefined): PaymentModel => (k === "advance" ? "advance" : "escrow");
+/** Advance plan: the advance per stage is capped at this share of the stage amount (the database enforces it too). */
+export const ADVANCE_MAX = 60;
+export const ADVANCE_OPTIONS = [0, 10, 20, 25, 30, 40, 50, 60];
+export const advanceKobo = (s: { amount: number; advancePct: number }) => Math.round((s.amount * s.advancePct) / 100);
+
 export const ESCROW = { partnerPct: 1.0, marginPct: 0.75 };
 
 /** Inspector pay per visit, in kobo. */

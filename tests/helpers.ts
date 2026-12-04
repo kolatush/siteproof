@@ -3,7 +3,7 @@ import { db, schema } from "@/db";
 import { hashPassword } from "@/lib/auth";
 
 export async function resetDb() {
-  await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
+  await db.execute(sql`truncate table outbox, stage_proposals, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
     inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, agreements, archive_files, storage_settings restart identity cascade`);
 }
 

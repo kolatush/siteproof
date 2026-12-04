@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const ss = await stagesFor(ps.map((p) => p.id));
   const O = (id: string) => owners.find((o) => o.id === id);
   const needle = q.trim().toLowerCase();
-  const SG: Record<string, [string, string[]]> = { funding: ["Awaiting funding", ["unfunded", "funding"]], building: ["Building", ["funded"]], inspection: ["Inspection under way", ["requested", "inspecting"]], review: ["SiteProof review", ["review"]], owner: ["With owner", ["report"]], disputed: ["Disputed or on hold", ["disputed", "reinspect", "decision", "hold"]], approved: ["Approved, releasing", ["approved"]], paid: ["Paid", ["paid"]] };
+  const SG: Record<string, [string, string[]]> = { funding: ["Awaiting funding", ["unfunded", "funding", "advance"]], building: ["Building", ["funded"]], inspection: ["Inspection under way", ["requested", "inspecting"]], review: ["SiteProof review", ["review"]], owner: ["With owner", ["report"]], disputed: ["Disputed or on hold", ["disputed", "reinspect", "decision", "hold"]], approved: ["Approved, releasing", ["approved"]], paid: ["Paid", ["paid"]] };
   const sgOk = (pid: string) => !SG[sg] || (sg === "paid" ? ss.some((s) => s.projectId === pid && s.status === "paid") : ss.some((s) => s.projectId === pid && SG[sg][1].includes(s.status)));
   const list = ps.filter((p) => sgOk(p.id) && (!st || p.status === st) && (!dt || p.scheduleStatus === dt) &&
     (!needle || [p.code, p.name, p.address, O(p.ownerId)?.name ?? "", p.contractorInviteName ?? ""].some((x) => x.toLowerCase().includes(needle))));

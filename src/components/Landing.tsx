@@ -1,9 +1,10 @@
 "use client";
 /* Interactive bits of the public site: photo slideshows, the sign-in menu, the fees currency picker and Apply to inspect. */
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActionForm, Submit } from "./ActionForm";
 import { applyToInspectAction } from "@/app/actions";
+import { StepIcon } from "./LandingArt";
 
 export const PH: Record<string, [string, string][]> = {
   hero: [["/img/hero-team.jpg", "An engineer and a contractor reviewing a two-storey house under construction"], ["/img/hero-build.jpg", "A house going up behind scaffolding"]],
@@ -161,5 +162,53 @@ export function ApplyToInspect() {
         <div className="row"><Submit>Send application</Submit><button type="button" className="btn alt" onClick={() => setOpen(false)}>Cancel</button></div>
       </>
     )} />
+  );
+}
+
+/* "How it works": the two payment models, one at a time. Moves on every 6 seconds; pauses on hover or focus, and for reduced motion. */
+const HOW: { k: string; tag: string; name: string; lead: string; steps: [string, string, string][] }[] = [
+  { k: "escrow", tag: "Model 1", name: "Pay on approval", lead: "You set the stages. The contractor is paid each stage in full after it passes inspection.", steps: [
+    ["post", "Post your project", "Add your site, your build plan and the stages you'll pay for. Say what \"complete\" means for each one."],
+    ["accept", "Your contractor accepts", "We invite your contractor. They verify their identity, sign the milestone agreement and agree the dates with you."],
+    ["inspect", "An inspector checks each stage", "When a stage is ready, an independent inspector visits within 72 hours and sends you a photo and video report."],
+    ["release", "Escrow releases the money", "You approve the report and the escrow partner pays the contractor for that stage. Not happy? Raise a dispute and the money stays put."]] },
+  { k: "advance", tag: "Model 2", name: "Agreed advance per stage", lead: "For contractors who won't pre-finance a stage. You agree each stage's price, dates and advance with them before anything is funded.", steps: [
+    ["post", "Post your project", "Choose your plan, pay the setup fee and name your contractor. Once SiteProof confirms the fee, we invite them."],
+    ["accept", "Your contractor proposes the stages", "For each stage they set what \"complete\" means, the price, the dates and the advance they need, up to 60%."],
+    ["id", "Agree it stage by stage", "Accept, or ask for specific changes on any stage. They revise until you accept, then the project starts."],
+    ["release", "Advance now, the rest after inspection", "When you fund a stage, the agreed advance goes to the contractor. The rest is released after an inspector checks the work and you approve."]] },
+];
+
+export function HowModels() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [i, setI] = useState(0), [hold, setHold] = useState(false);
+  const to = (n: number) => { const el = ref.current; if (!el) return; const k = (n + HOW.length) % HOW.length; el.scrollTo({ left: k * el.clientWidth, behavior: "smooth" }); setI(k); };
+  useEffect(() => { const el = ref.current; if (!el) return; const f = () => setI(Math.round(el.scrollLeft / Math.max(1, el.clientWidth))); el.addEventListener("scroll", f, { passive: true }); return () => el.removeEventListener("scroll", f); }, []);
+  useEffect(() => { const r = () => { const el = ref.current; if (el) el.scrollTo({ left: i * el.clientWidth, behavior: "instant" }); }; addEventListener("resize", r); return () => removeEventListener("resize", r); }, [i]);
+  useEffect(() => {
+    if (hold || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const t = setTimeout(() => to(i + 1), 6000);
+    return () => clearTimeout(t);
+  }, [i, hold]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <section className="lpsec" id="how" onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)} onFocus={() => setHold(true)} onBlur={() => setHold(false)}>
+      <div className="row between" style={{ alignItems: "flex-end" }}>
+        <div><h2>How it works</h2><p className="mute" style={{ margin: 0 }}>Two ways to pay your contractor. Both keep your money with a licensed escrow partner and check every stage before the final payment.</p></div>
+        <div className="row howctl">
+          <div className="seg" role="tablist" aria-label="Payment models">{HOW.map((m, n) => <button type="button" role="tab" key={m.k} aria-selected={i === n} aria-pressed={i === n} onClick={() => to(n)}>{m.tag}: {m.name}</button>)}</div>
+          <button type="button" className="howarr" aria-label="Previous model" onClick={() => to(i - 1)}>‹</button>
+          <button type="button" className="howarr" aria-label="Next model" onClick={() => to(i + 1)}>›</button>
+        </div>
+      </div>
+      <div className="howtrack" ref={ref} aria-live="polite">
+        {HOW.map((m, n) => (
+          <div className="howslide" key={m.k} role="tabpanel" aria-label={`${m.tag}: ${m.name}`} aria-hidden={i !== n}>
+            <div className="howhead"><span className="chip act">{m.tag}</span><h3>{m.name}</h3><p className="sm mute" style={{ margin: 0 }}>{m.lead}</p></div>
+            <div className="steps">{m.steps.map(([ic, h, t]) => <div key={h}><StepIcon k={ic} /><h3>{h}</h3><p className="sm">{t}</p></div>)}</div>
+          </div>
+        ))}
+      </div>
+      <div className="howdots">{HOW.map((m, n) => <button type="button" key={m.k} aria-label={`Show ${m.tag}`} aria-pressed={i === n} onClick={() => to(n)} />)}</div>
+    </section>
   );
 }

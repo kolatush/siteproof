@@ -18,10 +18,16 @@ export default async function Page() {
   const fat = await fundedAt(ps.map((p) => p.id));
   const todo: { key: string; title: string; sub: string; href: string; cta: string; ok?: string }[] = [];
   for (const p of ps) {
-    if (p.scheduleStatus === "draft" || p.scheduleStatus === "changes")
+    if (p.paymentModel === "advance" && (p.scheduleStatus === "draft" || p.scheduleStatus === "changes"))
+      todo.push({ key: "d" + p.id, title: p.scheduleStatus === "changes" ? "The owner asked for changes to your stages" : "Propose the stages, prices, dates and advance", sub: `${p.code} ${p.name}${p.scheduleNote ? " · Owner: " + p.scheduleNote : ""}`, href: `/contractor/proposal?p=${p.id}`, cta: p.scheduleStatus === "changes" ? "Revise stages" : "Propose stages" });
+    else if (p.paymentModel === "advance" && p.scheduleStatus === "submitted")
+      todo.push({ key: "d" + p.id, title: "Your stages are with the owner", sub: `${p.code} ${p.name} · You'll get an alert when they accept or ask for changes.`, href: "", cta: "" });
+    else if (p.scheduleStatus === "draft" || p.scheduleStatus === "changes")
       todo.push({ key: "d" + p.id, title: p.scheduleStatus === "changes" ? "Update the project dates" : "Set the project dates", sub: `${p.code} ${p.name}${p.scheduleNote ? " · Owner: " + p.scheduleNote : ""}`, href: `/contractor/dates?p=${p.id}`, cta: p.scheduleStatus === "changes" ? "Update dates" : "Set dates" });
     for (const s of ss.filter((x) => x.projectId === p.id && x.status === "funded"))
       todo.push({ key: "s" + s.id, title: s.decisionNote ? "Redo the work, then request a re-check" : `Stage ${s.idx + 1} is funded. Start work`, sub: `${p.code} ${p.name} · stage ${s.idx + 1}: ${s.name} · ${ngn(s.amount)}`, ok: s.decisionNote ? undefined : `Funded${fat.get(s.id) ? " " + when(fat.get(s.id)) : ""}. The escrow partner holds the money. Request an inspection when the work is done.`, href: `/contractor/projects/${p.id}#s${s.idx + 1}`, cta: "Request inspection" });
+    for (const s of ss.filter((x) => x.projectId === p.id && x.status === "advance"))
+      todo.push({ key: "a" + s.id, title: `Stage ${s.idx + 1} is funded. Your advance is on the way`, sub: `${p.code} ${p.name} · stage ${s.idx + 1}: ${s.name} · ${s.advancePct}% advance · SiteProof is releasing it. Start once it arrives. You'll get an alert.`, href: "", cta: "" });
     const mine = ss.filter((x) => x.projectId === p.id).sort((a, b) => a.idx - b.idx), w = mine.find((x) => x.status !== "paid");
     if (w?.status === "funding") todo.push({ key: "f" + w.id, title: `Owner has paid in for stage ${w.idx + 1}`, sub: `${p.code} ${p.name} · stage ${w.idx + 1}: ${w.name} · ${ngn(w.amount)} · SiteProof is confirming the money with the escrow partner. Don't start yet. You'll get an alert the moment it's funded.`, href: "", cta: "" });
     if (w?.status === "unfunded") todo.push({ key: "w" + w.id, title: "Waiting for the owner to fund the next stage", sub: `${p.code} ${p.name} · stage ${w.idx + 1}: ${w.name} · ${ngn(w.amount)} · Don't start this stage until it's funded. You'll get an alert by push, WhatsApp and email.`, href: "", cta: "" });

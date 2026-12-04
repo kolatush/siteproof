@@ -1,6 +1,6 @@
 import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { ESCROW, INSPECTION_DEADLINE_HOURS, SITE_RADIUS_M, PAYOUT, PLANS, REPORTING, type PlanKey } from "@/lib/config";
+import { ESCROW, INSPECTION_DEADLINE_HOURS, advanceKobo, SITE_RADIUS_M, PAYOUT, PLANS, REPORTING, type PlanKey } from "@/lib/config";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { ngn } from "@/lib/format";
@@ -8,6 +8,7 @@ import { distanceM } from "@/lib/geo";
 import { DEMO } from "@/lib/demo";
 import { audit, notify, notifyAdmins, type Stage, type User } from "./common";
 import { getProject, lockStage, requireCap, requireKind } from "./guards";
+import { advancePaid } from "./advance";
 
 const n = (s: Stage) => s.idx + 1;
 async function stagesOf(x: Tx | typeof db, projectId: string) {
@@ -31,17 +32,23 @@ export async function startFunding(actor: User | null, stageId: string) {
     await tx.update(schema.stages).set({ status: "funding" }).where(eq(schema.stages.id, s.id));
     const [pay] = await tx.insert(schema.payments).values({ kind: "fund", projectId: p.id, stageId: s.id, amount: s.amount, externalRef: r.ref }).returning();
     await audit(tx, o, "Stage funding started", `${p.code} stage ${n(s)} · ${ngn(s.amount)} · ${r.ref}`, p.id);
-    await notifyAdmins(tx, "project", `Funding for ${p.code} stage ${n(s)} (${ngn(s.amount)}) needs verifying against the escrow partner's confirmation.`);
+    await notifyAdmins(tx, "finance", `Funding for ${p.code} stage ${n(s)} (${ngn(s.amount)}): verify the escrow partner holds it. Verifying starts the stage.`);
     return { payment: pay, payTo: r.payTo };
   });
 }
 
-/* ---------- Two-step payment control ---------- */
+/* ---------- Payment control ----------
+   Money in (escrow funding): a Finance or Super admin verifies the partner holds it, in one step. That starts the stage.
+   Money out (advances, releases, inspector payouts): a Project admin verifies, a different admin (Finance or Super) confirms. */
 export async function verifyPayment(actor: User | null, paymentId: string) {
   const a = requireCap(actor, "verify");
   await db.transaction(async (tx) => {
     const [pay] = await tx.update(schema.payments).set({ status: "verified", verifiedBy: a.id, verifiedAt: new Date() })
-      .where(and(eq(schema.payments.id, paymentId), eq(schema.payments.status, "pending"))).returning();
+      .where(and(eq(schema.payments.id, paymentId), eq(schema.payments.status, "pending"), ne(schema.payments.kind, "fund"))).returning();
+    if (!pay) {
+      const [x] = await tx.select().from(schema.payments).where(eq(schema.payments.id, paymentId));
+      if (x?.kind === "fund") fail("Escrow funding is verified in one step by a Finance or Super admin");
+    }
     if (!pay) fail("This payment isn't waiting for verification");
     const p = await getProject(tx, pay.projectId);
     await audit(tx, a, "Payment verified", `${pay.kind} · ${p.code} · ${ngn(pay.amount)}`, p.id);
@@ -49,16 +56,18 @@ export async function verifyPayment(actor: User | null, paymentId: string) {
   });
 }
 
-/** Confirm a verified payment. The database also refuses a confirmation by the admin who verified it. */
+/** Confirm a payment. Funding needs one Finance or Super admin. Anything paid out needs a verification by a different admin first,
+    and the database also refuses a confirmation by the admin who verified it. */
 export async function confirmPayment(actor: User | null, paymentId: string) {
   const a = requireCap(actor, "confirm");
   const [pre] = await db.select().from(schema.payments).where(eq(schema.payments.id, paymentId));
   if (!pre) fail("Payment not found");
+  if (pre!.kind === "fund") { await confirmFunding(a, pre!); return pre!.kind; }
   if (pre!.status === "pending") fail("A Project admin must verify this payment first");
   if (pre!.status !== "verified") fail("This payment is already settled");
   if (pre!.verifiedBy === a.id) fail("You verified this payment, so a different admin must confirm it");
   let releaseRef: string | undefined;
-  if (pre!.kind === "release") {
+  if (pre!.kind === "release" || pre!.kind === "advance") {
     const [fund] = await db.select().from(schema.payments).where(and(eq(schema.payments.stageId, pre!.stageId!), eq(schema.payments.kind, "fund")));
     const p = await getProject(db, pre!.projectId);
     const [c] = await db.select().from(schema.users).where(eq(schema.users.id, p.contractorId!));
@@ -70,19 +79,12 @@ export async function confirmPayment(actor: User | null, paymentId: string) {
     }).where(and(eq(schema.payments.id, paymentId), eq(schema.payments.status, "verified"), ne(schema.payments.verifiedBy, a.id))).returning();
     if (!pay) fail("This payment changed. Refresh and try again.");
     const p = await getProject(tx, pay.projectId);
-    if (pay.kind === "fund") {
+    if (pay.kind === "advance") {
       const s = await lockStage(tx, pay.stageId!);
       await tx.update(schema.stages).set({ status: "funded" }).where(eq(schema.stages.id, s.id));
-      if (p.escrow) {
-        const total = Math.round(s.amount * (ESCROW.partnerPct + ESCROW.marginPct) / 100);
-        await tx.insert(schema.fees).values({
-          projectId: p.id, kind: "escrow", label: `Escrow handling, stage ${n(s)} (partner ${ESCROW.partnerPct}% + SiteProof ${ESCROW.marginPct}%)`,
-          amount: total, currency: "NGN", marginAmount: Math.round(s.amount * ESCROW.marginPct / 100), ref: pay.externalRef,
-        });
-      }
-      await audit(tx, a, "Funds confirmed held by escrow partner", `${p.code} stage ${n(s)} · ${pay.externalRef}`, p.id);
-      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: stage ${n(s)} (${s.name}) is funded. The escrow partner holds ${ngn(s.amount)} for it. You can start work, then request an inspection when it's done.`, ["Push", "WhatsApp", "Email"]);
-      await notify(tx, p.ownerId, `Your funds for stage ${n(s)} of ${p.name} are confirmed as held by the escrow partner.`);
+      await audit(tx, a, "Advance release instruction sent", `${p.code} stage ${n(s)} · ${s.advancePct}% · ${ngn(pay.amount)} · ${pay.externalRef}`, p.id);
+      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: the escrow partner is paying your ${s.advancePct}% advance of ${ngn(pay.amount)} for stage ${n(s)} (${s.name}). Ref ${pay.externalRef}. You can start work, then request an inspection when it's done.`, ["Push", "WhatsApp", "Email"]);
+      await notify(tx, p.ownerId, `The agreed advance of ${ngn(pay.amount)} for stage ${n(s)} of ${p.name} was released to your contractor. The rest is paid after the inspection passes.`);
     } else if (pay.kind === "release") {
       const s = await lockStage(tx, pay.stageId!);
       await tx.update(schema.stages).set({ status: "paid" }).where(eq(schema.stages.id, s.id));
@@ -94,6 +96,41 @@ export async function confirmPayment(actor: User | null, paymentId: string) {
     } else {
       await audit(tx, a, "Inspector paid", `${ngn(pay.amount)}`, p.id);
       if (pay.payeeId) await notify(tx, pay.payeeId, `SiteProof paid you ${ngn(pay.amount)} for your inspection on ${p.code}.`, ["Push"]);
+    }
+  });
+  return pre!.kind;
+}
+
+/** A Finance or Super admin verifies the escrow partner holds a stage's funds. One check is enough: it starts the stage.
+    On the advance plan, the stage's agreed advance is then queued for the usual two-admin payout. */
+async function confirmFunding(a: User, pre: typeof schema.payments.$inferSelect) {
+  if (pre.status === "confirmed") fail("This funding is already verified");
+  if (pre.status === "rejected") fail("This payment was rejected");
+  await db.transaction(async (tx) => {
+    const [pay] = await tx.update(schema.payments).set({
+      status: "confirmed", verifiedBy: pre.verifiedBy ?? a.id, verifiedAt: pre.verifiedAt ?? new Date(), confirmedBy: a.id, confirmedAt: new Date(),
+    }).where(and(eq(schema.payments.id, pre.id), eq(schema.payments.status, pre.status))).returning();
+    if (!pay) fail("This payment changed. Refresh and try again.");
+    const p = await getProject(tx, pay.projectId);
+    const s = await lockStage(tx, pay.stageId!);
+    const adv = p.paymentModel === "advance" ? advanceKobo(s) : 0;
+    await tx.update(schema.stages).set({ status: adv ? "advance" : "funded" }).where(eq(schema.stages.id, s.id));
+    if (p.escrow) {
+      const total = Math.round(s.amount * (ESCROW.partnerPct + ESCROW.marginPct) / 100);
+      await tx.insert(schema.fees).values({
+        projectId: p.id, kind: "escrow", label: `Escrow handling, stage ${n(s)} (partner ${ESCROW.partnerPct}% + SiteProof ${ESCROW.marginPct}%)`,
+        amount: total, currency: "NGN", marginAmount: Math.round(s.amount * ESCROW.marginPct / 100), ref: pay.externalRef,
+      });
+    }
+    await audit(tx, a, "Funding verified, stage started", `${p.code} stage ${n(s)} · ${ngn(pay.amount)} · ${pay.externalRef}`, p.id);
+    if (adv) {
+      await tx.insert(schema.payments).values({ kind: "advance", projectId: p.id, stageId: s.id, payeeId: p.contractorId, amount: adv });
+      await notifyAdmins(tx, "project", `${p.code} stage ${n(s)} is funded. Verify the agreed ${s.advancePct}% advance of ${ngn(adv)} to the contractor.`);
+      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: stage ${n(s)} (${s.name}) is funded. The escrow partner holds ${ngn(s.amount)} for it. Your ${s.advancePct}% advance of ${ngn(adv)} is being released. You'll get an alert when it's paid.`, ["Push", "WhatsApp", "Email"]);
+      await notify(tx, p.ownerId, `Your funds for stage ${n(s)} of ${p.name} are verified as held by the escrow partner. The agreed advance of ${ngn(adv)} is being released to your contractor.`);
+    } else {
+      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: stage ${n(s)} (${s.name}) is funded. The escrow partner holds ${ngn(s.amount)} for it. You can start work, then request an inspection when it's done.`, ["Push", "WhatsApp", "Email"]);
+      await notify(tx, p.ownerId, `Your funds for stage ${n(s)} of ${p.name} are confirmed as held by the escrow partner.`);
     }
   });
 }
@@ -211,9 +248,10 @@ export async function approveStage(actor: User | null, stageId: string) {
     if (p.ownerId !== o.id) fail("Stage not found");
     if (s.status !== "report") fail("There is no report waiting for your approval");
     await tx.update(schema.stages).set({ status: "approved" }).where(eq(schema.stages.id, s.id));
-    await tx.insert(schema.payments).values({ kind: "release", projectId: p.id, stageId: s.id, amount: s.amount });
+    const rest = s.amount - (await advancePaid(tx, s.id));
+    await tx.insert(schema.payments).values({ kind: "release", projectId: p.id, stageId: s.id, amount: rest });
     await audit(tx, o, "Stage approved by owner", `${p.code} stage ${n(s)}`, p.id);
-    await notifyAdmins(tx, "project", `${o.name} approved ${p.code} stage ${n(s)}. Verify the release of ${ngn(s.amount)}.`);
+    await notifyAdmins(tx, "project", `${o.name} approved ${p.code} stage ${n(s)}. Verify the release of ${ngn(rest)}${rest < s.amount ? " (the balance after the advance)" : ""}.`);
   });
 }
 
@@ -256,7 +294,7 @@ export async function decideDispute(actor: User | null, stageId: string, outcome
       .where(and(eq(schema.disputes.stageId, s.id), sql`${schema.disputes.decidedAt} is null`));
     if (outcome === "release") {
       await tx.update(schema.stages).set({ status: "approved" }).where(eq(schema.stages.id, s.id));
-      await tx.insert(schema.payments).values({ kind: "release", projectId: p.id, stageId: s.id, amount: s.amount });
+      await tx.insert(schema.payments).values({ kind: "release", projectId: p.id, stageId: s.id, amount: s.amount - (await advancePaid(tx, s.id)) });
     } else {
       await tx.update(schema.stages).set({ status: "funded", decisionNote: note.trim() }).where(eq(schema.stages.id, s.id));
     }

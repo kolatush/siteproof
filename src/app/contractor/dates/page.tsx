@@ -11,7 +11,7 @@ export const metadata = { title: "Project dates" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   const c = await requireUser("contractor");
-  const ps = (await projectsForContractor(c.id)).filter((p) => p.status === "active" || p.status === "complete");
+  const ps = (await projectsForContractor(c.id)).filter((p) => p.paymentModel !== "advance" && (p.status === "active" || p.status === "complete"));
   const want = (await searchParams).p;
   const p = ps.find((x) => x.id === want) ?? ps.find((x) => x.scheduleStatus !== "approved") ?? ps[0];
   if (!p) return <ContractorShell title="Project dates" current="/contractor/dates"><section className="card"><p className="mute">No projects yet.</p></section></ContractorShell>;

@@ -8,6 +8,7 @@ export const STAGE: Record<string, [string, string, string]> = {
   // status: [label, chip class, who acts next]
   unfunded: ["Awaiting funding", "todo", "owner"],
   funding: ["Funding being confirmed", "act", "admin"],
+  advance: ["Funded, advance being paid", "act", "admin"],
   funded: ["Funded, work under way", "", "contractor"],
   requested: ["Inspection requested", "act", "admin"],
   inspecting: ["Inspection under way", "", "inspector"],
@@ -26,6 +27,13 @@ export const SCHED: Record<string, [string, string]> = {
 export const PROJ: Record<string, [string, string]> = {
   submitted: ["Waiting for SiteProof to accept", "act"], accepted: ["Contractor invited", ""], active: ["Active", ""], complete: ["Complete", "done"], rejected: ["Not accepted", "hold"],
 };
+
+/** Where an advance-plan project is in agreeing its stages (see dealState). */
+export const DEAL: Record<string, [string, string]> = {
+  fee: ["Waiting for SiteProof to confirm the setup fee", "act"], invited: ["Contractor invited", ""], propose: ["Contractor preparing stages", "todo"],
+  review: ["Stages waiting for the owner", "act"], changes: ["Owner asked for changes", "hold"], agreed: ["Stages agreed", "done"], closed: ["Not accepted", "hold"],
+};
+export const ModelTag = ({ model }: { model: string }) => <span className="plantag" title="How the contractor is paid on this project">{model === "advance" ? "Agreed advance per stage" : "Pay on approval"}</span>;
 
 export const Chip = ({ c = "", children }: { c?: string; children: ReactNode }) => <span className={`chip ${c}`}>{children}</span>;
 /** Project ID tag. With href it opens the project (owner, contractor or admin view). */
@@ -100,4 +108,5 @@ export function Shell({ title, label, menu, current, kind, children, right, bell
 /** Stage status as the contractor sees it: a funded stage reads as a clear go-ahead. */
 export const cStage = (s: { status: keyof typeof STAGE; decisionNote?: string | null }): [string, string] =>
   s.status === "funded" ? [s.decisionNote ? "Funded, redo the work" : "Funded, start work", "done"]
-    : s.status === "funding" ? ["Owner paid in, being confirmed", "act"] : [STAGE[s.status][0], STAGE[s.status][1]];
+    : s.status === "funding" ? ["Owner paid in, being confirmed", "act"]
+    : s.status === "advance" ? ["Funded, your advance is on the way", "act"] : [STAGE[s.status][0], STAGE[s.status][1]];

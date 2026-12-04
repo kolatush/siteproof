@@ -5,7 +5,7 @@ import { ActionForm, Submit } from "@/components/ActionForm";
 import { Pid, pidHref, PlanTag } from "@/components/ui";
 import { startFundingAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
-import { ESCROW, planOf } from "@/lib/config";
+import { ESCROW, planOf, advanceKobo } from "@/lib/config";
 import { project, stagesOf } from "@/lib/queries";
 import { ngn } from "@/lib/format";
 
@@ -24,7 +24,7 @@ export default async function Page({ params }: { params: Promise<{ id: string; s
   const blocked = s.status !== "unfunded" ? "This stage is already funded or being funded."
     : prev && prev.status !== "paid" ? "Fund stages in order, after the previous stage is paid."
     : p.status !== "active" ? "You can fund this stage once your contractor has joined."
-    : p.scheduleStatus !== "approved" ? "Waiting for the project dates to be agreed."
+    : p.scheduleStatus !== "approved" ? (p.paymentModel === "advance" ? "Waiting for you and the contractor to agree the stages." : "Waiting for the project dates to be agreed.")
     : o.status !== "active" ? "Waiting for SiteProof to approve your account." : null;
   return (
     <OwnerShell title="Checkout" current="">
@@ -39,7 +39,7 @@ export default async function Page({ params }: { params: Promise<{ id: string; s
             <div className="cobox"><h3>Where this money goes</h3>
               <p className="sm" style={{ margin: 0 }}>You pay the licensed escrow partner directly, through its collection account. SiteProof never receives this money; it only tells the partner when to release it after the inspection passes and you approve.</p></div>
             <div className="cobox"><h3>What happens next</h3>
-              <p className="sm" style={{ margin: 0 }}>After you continue, we show the escrow partner&apos;s account and your payment reference. SiteProof confirms the stage is funded once the partner reports the money held, then your contractor can start.</p></div>
+              <p className="sm" style={{ margin: 0 }}>After you continue, we show the escrow partner&apos;s account and your payment reference. A SiteProof Finance admin verifies the partner holds the money, which starts the stage{s.advancePct ? `. The agreed ${s.advancePct}% advance (${ngn(advanceKobo(s))}) is then released to your contractor, and the rest after the inspection passes and you approve` : ", and your contractor can start"}.</p></div>
           </div>
           <aside className="cobox cosum"><h3>Order summary</h3>
             <table><tbody>

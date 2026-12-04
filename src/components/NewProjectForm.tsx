@@ -11,7 +11,11 @@ export type FormPlan = { key: string; name: string; who: string; setup: number; 
 const naira = (kobo: number) => "₦" + Math.round(kobo / 100).toLocaleString("en-GB");
 const capLine = (p: FormPlan, extra = 0) => p.max == null ? "unlimited project milestones" : `up to ${p.max + extra} project milestones${extra ? ` (${p.max} in the plan + ${extra} extra)` : ""}`;
 
-export function NewProjectForm({ templates, plans }: { templates: Record<string, { name: string; means: string }[]>; plans: FormPlan[] }) {
+export type FormModel = { key: "escrow" | "advance"; name: string; short: string };
+
+export function NewProjectForm({ templates, plans, models }: { templates: Record<string, { name: string; means: string }[]>; plans: FormPlan[]; models: FormModel[] }) {
+  const [model, setModel] = useState<"escrow" | "advance">("escrow");
+  const adv = model === "advance";
   const form = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState<"details" | "checkout">("details");
   const [planKey, setPlanKey] = useState(plans.find((p) => p.key === "standard")?.key ?? plans[0].key);
@@ -24,7 +28,7 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
   const set = (i: number, k: keyof Row, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const total = rows.reduce((t, r) => t + (Number(r.amount.replace(/[^\d]/g, "")) || 0), 0);
   // Milestone limits: stages beyond the plan's allowance are extra milestones, paid at checkout.
-  const needed = plan.max == null ? 0 : Math.max(0, rows.length - plan.max);
+  const needed = plan.max == null || adv ? 0 : Math.max(0, rows.length - plan.max);
   const [wantExtra, setWantExtra] = useState(0);
   const extra = plan.max == null ? 0 : Math.max(wantExtra, needed);
   const cap = plan.max == null ? Infinity : plan.max + extra;
@@ -41,6 +45,7 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
       <div ref={form} />
       <input type="hidden" name="plan" value={planKey} />
       <input type="hidden" name="extra" value={extra} />
+      <input type="hidden" name="model" value={model} />
       <div style={details ? undefined : { display: "none" }}>
         <section className="card"><h2>Plan</h2>
           <p className="sm"><b>One plan per project.</b> The plan you choose and pay for covers this project only. Every new project needs its own plan and setup payment.</p>
@@ -55,6 +60,16 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
             ))}
           </div>
         </section>
+        <section className="card"><h2>How will your contractor be paid?</h2>
+          <div className="plans models" role="radiogroup" aria-label="Payment model">
+            {models.map((m) => (
+              <button type="button" key={m.key} role="radio" aria-checked={m.key === model} className="plan" onClick={() => setModel(m.key)}>
+                <b>{m.name}</b><span className="sm mute">{m.short}</span>
+              </button>
+            ))}
+          </div>
+          {adv ? <p className="sm" style={{ marginBottom: 0 }}>You don&apos;t set the stages now. Once SiteProof confirms your setup fee, we invite your contractor to propose them. You review each round and agree it, or send it back with notes. The advance is capped at 60% of a stage.</p> : null}
+        </section>
         <section className="card"><h2>The project</h2>
           <div className="field"><label htmlFor="name">Project name</label><input id="name" name="name" placeholder="4-bed bungalow, Ajah" required /></div>
           <div className="field"><label htmlFor="address">Site address</label><input id="address" name="address" required /></div>
@@ -68,7 +83,7 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
           </div>
           <p className="sm mute">The site pin lets SiteProof check that inspection photos were taken on site.</p>
         </section>
-        <section className="card"><div className="row between"><h2>Build plan</h2>
+        <section className="card" style={adv ? { display: "none" } : undefined}><fieldset disabled={adv} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><div className="row between"><h2>Build plan</h2>
           <div className="row"><span className="sm mute">Start from</span>{Object.keys(templates).map((k) => <button type="button" key={k} className="btn alt small" onClick={() => setRows(templates[k].map((t) => ({ name: t.name, means: t.means, amount: "" })))}>{k[0].toUpperCase() + k.slice(1)}</button>)}</div></div>
           <p className="sm mute">Your {plan.name} plan covers {capLine(plan)}. Each stage is paid only after an inspector confirms it&apos;s complete. Say clearly what &quot;complete&quot; means.</p>
           <div className="scroll"><table className="stack"><thead><tr><th>#</th><th>Stage</th><th>Complete means</th><th className="r">Amount (₦)</th><th /></tr></thead><tbody>
@@ -89,9 +104,9 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
             <button type="button" className={"btn small " + (atCap ? "act" : "alt")} onClick={() => setRows([...rows, { name: "", means: "", amount: "" }])}>{atCap ? `Add a milestone · ${naira(plan.extra)}` : "Add a stage"}</button>
             <span className="sm mute">{rows.length} of {cap === Infinity ? "unlimited" : cap} milestones</span>
           </div>
-        </section>
+        </fieldset></section>
         <section className="card"><h2>Your contractor</h2>
-          <p className="sm mute">We invite them only after SiteProof accepts the project.</p>
+          <p className="sm mute">{adv ? "We invite them once SiteProof confirms your setup fee." : "We invite them only after SiteProof accepts the project."}</p>
           <div className="field"><label htmlFor="cname">Name or company</label><input id="cname" name="cname" required /></div>
           <div className="field"><label htmlFor="cphone">Phone (WhatsApp)</label><input id="cphone" name="cphone" type="tel" required /></div>
           <div className="field"><label htmlFor="cemail">Email</label><input id="cemail" name="cemail" type="email" required /></div>
@@ -106,7 +121,7 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
           <div className="cogrid">
             <div>
               {plan.max != null ? <div className="cobox"><h3>Do you want to add more milestones?</h3>
-                <p className="sm">The {plan.name} plan covers up to {plan.max} project milestones. Each extra milestone is <b className="num">{naira(plan.extra)}</b> (the {naira(plan.setup)} setup fee ÷ {plan.div}).{needed ? ` Your build plan has ${rows.length} stages, so at least ${needed} ${needed === 1 ? "is" : "are"} needed.` : ""}</p>
+                <p className="sm">The {plan.name} plan covers up to {plan.max} project milestones. Each extra milestone is <b className="num">{naira(plan.extra)}</b> (the {naira(plan.setup)} setup fee ÷ {plan.div}).{needed ? ` Your build plan has ${rows.length} stages, so at least ${needed} ${needed === 1 ? "is" : "are"} needed.` : ""}{adv ? " Your contractor can propose up to this many stages." : ""}</p>
                 <div className="row" style={{ gap: 14 }}>
                   <div className="stepper" role="group" aria-label="Number of extra milestones">
                     <button type="button" className="btn alt" aria-label="One fewer" disabled={extra <= needed} onClick={() => setWantExtra(Math.max(needed, extra - 1))}>−</button>
@@ -120,7 +135,7 @@ export function NewProjectForm({ templates, plans }: { templates: Record<string,
               <div className="cobox"><h3>Payment</h3>
                 <label className="check"><input type="checkbox" name="escrow" defaultChecked /><span>Use the escrow partner for stage payments (recommended)</span></label>
                 <div className="field"><label htmlFor="card">Card for SiteProof fees</label><input id="card" name="card" placeholder="Card details are collected by the payment provider" defaultValue="tok_visa" /><span className="hint">Placeholder until the card provider is connected.</span></div>
-                <label className="check"><input type="checkbox" name="agree" /><span>I sign the milestone agreement: each stage is paid only after it&apos;s inspected and I approve it, or SiteProof decides a dispute.</span></label>
+                <label className="check"><input type="checkbox" name="agree" /><span>{adv ? "I sign the milestone agreement: I'll agree the stages, prices, dates and advances with my contractor. Each stage's agreed advance is paid when it's funded, and the rest only after it's inspected and I approve it, or SiteProof decides a dispute." : "I sign the milestone agreement: each stage is paid only after it's inspected and I approve it, or SiteProof decides a dispute."}</span></label>
               </div>
             </div>
             <aside className="cobox cosum"><h3>Order summary</h3>

@@ -15,7 +15,7 @@ export const metadata = { title: "Admin dashboard" };
 
 /* Same tiles, wording and panels per role as the prototype's admin dashboard. */
 const BUCKETS: [string, string[], string][] = [
-  ["Awaiting funding", ["unfunded", "funding"], "funding"], ["Building", ["funded"], "building"], ["Inspection under way", ["requested", "inspecting"], "inspection"],
+  ["Awaiting funding", ["unfunded", "funding", "advance"], "funding"], ["Building", ["funded"], "building"], ["Inspection under way", ["requested", "inspecting"], "inspection"],
   ["SiteProof review", ["review"], "review"], ["With owner", ["report"], "owner"], ["Disputed or on hold", ["disputed", "reinspect", "decision", "hold"], "disputed"],
   ["Approved, releasing", ["approved"], "approved"], ["Paid", ["paid"], "paid"],
 ];
@@ -24,7 +24,7 @@ const FIN_RE = /fund|release|paid|payment|fee|payout|report export/i;
 export default async function Page() {
   const a = await requireAdmin();
   const d = await adminData(a), R = d.role;
-  const { ps, ss, ins, pays, inspectors, admins, feeRows, queue, toVerify, toConfirm } = d;
+  const { ps, ss, ins, pays, inspectors, admins, feeRows, queue, funds, toVerify, toConfirm } = d;
   const prj = can(R, "project") || can(R, "accept"), pay = can(R, "verify") || can(R, "confirm");
   const L = (ok: boolean, href: string) => (ok ? href : undefined);
   const s$ = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -56,7 +56,7 @@ export default async function Page() {
     visits: <Tile key="visits" k="Visits in progress" v={visits.length} s={`${s$(requested, "request")} waiting for an inspector`} href={L(can(R, "project"), "/admin/inspections?f=open")} />,
     reports: <Tile key="reports" k="Reports to review" v={ss.filter((s) => s.status === "review").length} s="Check, spot-check if flagged, publish" href="/admin/queue" />,
     toverify: <Tile key="toverify" k="Payments to verify" v={toVerify.length} s={toVerify.length ? `${ngn(sum(toVerify))} waiting for a Project admin` : "Nothing waiting"} href={L(pay, "/admin/payments?f=pending")} />,
-    toconfirm: <Tile key="toconfirm" k="Payments to confirm" v={toConfirm.length} s={toConfirm.length ? `${ngn(sum(toConfirm))} verified, waiting for Finance` : "Nothing waiting"} href={L(pay, "/admin/payments?f=verified")} />,
+    toconfirm: <Tile key="toconfirm" k="Payments to confirm" v={toConfirm.length + funds.length} s={toConfirm.length || funds.length ? [funds.length ? `${s$(funds.length, "funding")} to verify (starts the stage)` : "", toConfirm.length ? `${ngn(sum(toConfirm))} payouts verified` : ""].filter(Boolean).join(" · ") : "Nothing waiting"} href={L(pay, "/admin/payments?f=open")} />,
     share: fin ? <Tile key="share" k="Company share" v={`${fin.share.toFixed(1)}%`} s={`${ngn(fin.total.kept)} kept of ${ngn(fin.total.revenue)} revenue`} href="/admin/earnings" /> : null,
     team: <Tile key="team" k="Admins" v={`${admins.filter((x) => x.status !== "disabled").length} active`} s={`${admins.filter((x) => x.status === "disabled").length} disabled`} href={L(can(R, "admins"), "/admin/accounts")} />,
   };

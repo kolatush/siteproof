@@ -22,7 +22,9 @@ const projectIn = z.object({
   lat: z.number().optional(), lng: z.number().optional(),
   plan: z.enum(Object.keys(PLANS).filter((k) => !PLANS[k as PlanKey].hidden) as [PlanKey, ...PlanKey[]]),
   escrow: z.boolean(),
-  stages: z.array(stageIn).min(1, "Add at least one stage").max(60, "A project can have at most 60 stages"),
+  // "advance": the contractor proposes the stages after joining, so the owner sends none.
+  paymentModel: z.enum(["escrow", "advance"]).default("escrow"),
+  stages: z.array(stageIn).max(60, "A project can have at most 60 stages").default([]),
   extraMilestones: z.number().int().min(0).max(50).default(0),
   contractorName: z.string().trim().min(2, "Enter the contractor's name"),
   contractorPhone: z.string().trim().min(6, "Enter the contractor's phone"),
@@ -43,6 +45,9 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
   const o = requireKind(actor, "owner");
   const d = projectIn.parse(input);
   const plan = PLANS[d.plan];
+  const adv = d.paymentModel === "advance";
+  if (adv) d.stages = [];
+  else if (!d.stages.length) fail("Add at least one stage");
   // Milestone limits: Starter covers 5, Standard 10, Engineer-grade is unlimited. More stages need extra milestones, paid now.
   const extra = plan.maxMilestones == null ? 0 : Math.max(d.extraMilestones, extraNeeded(plan, d.stages.length));
   if (d.stages.length > milestoneCap(plan, extra)) fail(`Your ${plan.name} plan covers ${capText(plan, extra)}. You have ${d.stages.length}.`);
@@ -52,11 +57,11 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
   return db.transaction(async (tx) => {
     const code = await nextCode();
     const [p] = await tx.insert(schema.projects).values({
-      code, name: d.name, address: d.address, lat: d.lat, lng: d.lng, ownerId: o.id, plan: d.plan, extraMilestones: extra, escrow: d.escrow, status: "submitted",
+      code, name: d.name, address: d.address, lat: d.lat, lng: d.lng, ownerId: o.id, plan: d.plan, extraMilestones: extra, escrow: d.escrow, paymentModel: d.paymentModel, status: "submitted",
       contractorInviteName: d.contractorName, contractorInvitePhone: d.contractorPhone, contractorInviteEmail: d.contractorEmail,
       ownerSignedAt: new Date(),
     }).returning();
-    await tx.insert(schema.stages).values(d.stages.map((s, i) => ({
+    if (d.stages.length) await tx.insert(schema.stages).values(d.stages.map((s, i) => ({
       projectId: p.id, idx: i, name: s.name, completeMeans: s.completeMeans, amount: s.amountNaira * 100,
     })));
     await tx.insert(schema.fees).values({
@@ -67,17 +72,28 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
       projectId: p.id, kind: "setup", label: `Extra project milestones, ${extra} × ₦${(xPrice / 100).toLocaleString("en-GB")} (${plan.name} plan add-on)`, amount: xTotal, currency: "NGN", ref: charge.ref,
       cardCost: Math.round(xTotal * REPORTING.cardPct / 100),
     });
-    await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · ${d.stages.length} stages${extra ? ` · ${extra} extra milestones` : ""}`, p.id);
-    await notify(tx, o.id, `Project ${code} submitted. SiteProof will review your build plan, then invite ${d.contractorName}.`);
-    await notifyAdmins(tx, "super", `New project ${code} (${d.name}) is waiting for you to review and accept.`);
-    await notifyAdmins(tx, "finance", `New project ${code} (${d.name}): confirm the ${plan.name} plan setup fee has arrived so it can be accepted.`);
+    if (adv) {
+      await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · agreed advance per stage${extra ? ` · ${extra} extra milestones` : ""}`, p.id);
+      await notify(tx, o.id, `Project ${code} submitted. Once SiteProof confirms your setup fee, we'll invite ${d.contractorName} to propose the stages, prices, dates and advance for you to review.`);
+      await notifyAdmins(tx, "finance", `New project ${code} (${d.name}, agreed advance per stage): confirm the ${plan.name} plan setup fee has arrived. Confirming invites the contractor.`);
+    } else {
+      await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · ${d.stages.length} stages${extra ? ` · ${extra} extra milestones` : ""}`, p.id);
+      await notify(tx, o.id, `Project ${code} submitted. SiteProof will review your build plan, then invite ${d.contractorName}.`);
+      await notifyAdmins(tx, "super", `New project ${code} (${d.name}) is waiting for you to review and accept.`);
+      await notifyAdmins(tx, "finance", `New project ${code} (${d.name}): confirm the ${plan.name} plan setup fee has arrived so it can be accepted.`);
+    }
     return p;
   });
 }
 
-/** Only the Super admin accepts a project. The contractor is invited only now. */
+/** Only the Super admin accepts a pay-on-approval project. The contractor is invited only now. */
 export async function acceptProject(actor: User | null, projectId: string) {
   const a = requireCap(actor, "accept");
+  return acceptAndInvite(a, projectId, "Project accepted, contractor invited");
+}
+
+/** Marks the project accepted and sends the contractor a 6-digit invite code by WhatsApp and email. */
+async function acceptAndInvite(a: User, projectId: string, action: string) {
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   const res = await db.transaction(async (tx) => {
     const p = await getProject(tx, projectId);
@@ -88,33 +104,46 @@ export async function acceptProject(actor: User | null, projectId: string) {
     if (!c) [c] = await tx.insert(schema.users).values({
       kind: "contractor", name: p.contractorInviteName!, email, phone: p.contractorInvitePhone, status: "invited",
     }).returning();
-    await tx.update(schema.projects).set({
+    const [np] = await tx.update(schema.projects).set({
       status: "accepted", acceptedBy: a.id, acceptedAt: new Date(), contractorId: c.id,
       contractorInviteHash: sha(code), contractorInviteExpiresAt: new Date(Date.now() + 14 * 86_400_000),
-    }).where(eq(schema.projects.id, p.id));
-    await audit(tx, a, "Project accepted, contractor invited", p.code, p.id);
-    await notify(tx, p.ownerId, `SiteProof accepted ${p.code}. We sent ${c.name} an invite.`);
-    return { p, c };
+    }).where(eq(schema.projects.id, p.id)).returning();
+    await audit(tx, a, action, p.code, p.id);
+    await notify(tx, p.ownerId, p.paymentModel === "advance"
+      ? `SiteProof confirmed your setup fee for ${p.code}. We invited ${c.name} to propose the stages, prices, dates and advance for you to review.`
+      : `SiteProof accepted ${p.code}. We sent ${c.name} an invite.`);
+    return { p: np, c };
   });
   const link = `${process.env.APP_URL ?? "http://localhost:3000"}/join/${res.p.id}`;
-  const msg = `${res.c.name}, you're invited to build ${res.p.name} on SiteProof. Open ${link} and enter code ${code} to join and sign the milestone agreement. You can also sign in at SiteProof and enter Project ID ${res.p.code} with the same code.`;
+  const what = res.p.paymentModel === "advance"
+    ? "join, then propose the stages, prices, dates and the advance you need per stage (up to 60%) for the owner to agree"
+    : "join and sign the milestone agreement";
+  const msg = `${res.c.name}, you're invited to build ${res.p.name} on SiteProof. Open ${link} and enter code ${code} to ${what}. You can also sign in at SiteProof and enter Project ID ${res.p.code} with the same code.`;
   await services.messages.send("WhatsApp", res.c.phone ?? res.c.email, msg);
   await services.messages.send("Email", res.c.email, msg, "Your SiteProof project invite");
   return { project: res.p, code };
 }
 
-/** Finance (or Super) admin confirms the plan setup fee has arrived. Only then can the project be accepted. */
+/** Finance (or Super) admin confirms the plan setup fee has arrived. Only then can the project be accepted.
+    Advance-plan projects need no Super admin review: confirming the fee invites the contractor straight away. */
 export async function confirmSetupFee(actor: User | null, projectId: string) {
   const a = requireCap(actor, "confirm");
-  return db.transaction(async (tx) => {
+  const p = await db.transaction(async (tx) => {
     const [p] = await tx.update(schema.projects).set({ setupFeeConfirmedBy: a.id, setupFeeConfirmedAt: new Date() })
       .where(and(eq(schema.projects.id, projectId), eq(schema.projects.status, "submitted"), sql`${schema.projects.setupFeeConfirmedAt} is null`)).returning();
     if (!p) fail("This setup fee is already confirmed, or the project was already reviewed");
     const fee = (await tx.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")))).find(isPlanSetupFee);
     await audit(tx, a, "Setup fee confirmed", `${p.code}${fee ? ` · ref ${fee.ref ?? "–"}` : ""}`, p.id);
-    await notifyAdmins(tx, "super", `Setup fee for ${p.code} (${p.name}) is confirmed. The project is ready to accept.`);
+    if (p.paymentModel !== "advance") await notifyAdmins(tx, "super", `Setup fee for ${p.code} (${p.name}) is confirmed. The project is ready to accept.`);
     return p;
   });
+  if (p.paymentModel === "advance") return (await acceptAndInvite(a, p.id, "Contractor invited to propose stages")).project;
+  return p;
+}
+
+export async function projectModel(id: string) {
+  const [p] = await db.select({ m: schema.projects.paymentModel }).from(schema.projects).where(eq(schema.projects.id, id));
+  return p?.m ?? "escrow";
 }
 
 /** Contractor sign-in page: open an invite with the Project ID and the 6-digit code from the WhatsApp message. */
@@ -162,6 +191,7 @@ export async function submitSchedule(actor: User | null, projectId: string, sc: 
   const c = requireKind(actor, "contractor");
   const p = await getProject(db, projectId);
   if (p.contractorId !== c.id || p.status !== "active") fail("You can set dates once you've joined this project");
+  if (p.paymentModel === "advance") fail("On this project, dates are agreed with the stages you propose");
   if (p.scheduleStatus === "submitted") fail("These dates are with the owner for approval");
   if (p.scheduleStatus === "approved") fail("The dates are approved. Contact SiteProof to change them.");
   const prob = await scheduleProblem(p.id, sc);
@@ -180,6 +210,7 @@ export async function approveSchedule(actor: User | null, projectId: string) {
   const o = requireKind(actor, "owner");
   const p = await getProject(db, projectId);
   if (p.ownerId !== o.id) fail("Project not found");
+  if (p.paymentModel === "advance") fail("Review the contractor's proposed stages instead");
   if (p.scheduleStatus !== "submitted") fail("There are no dates waiting for your approval");
   await db.transaction(async (tx) => {
     await tx.update(schema.projects).set({ scheduleStatus: "approved", scheduleApprovedAt: new Date() }).where(eq(schema.projects.id, p.id));
@@ -195,6 +226,7 @@ export async function requestScheduleChanges(actor: User | null, projectId: stri
   if (note.trim().length < 3) fail("Say what needs to change");
   const p = await getProject(db, projectId);
   if (p.ownerId !== o.id) fail("Project not found");
+  if (p.paymentModel === "advance") fail("Review the contractor's proposed stages instead");
   if (p.scheduleStatus !== "submitted") fail("There are no dates waiting for your approval");
   await db.transaction(async (tx) => {
     await tx.update(schema.projects).set({ scheduleStatus: "changes", scheduleNote: note.trim() }).where(eq(schema.projects.id, p.id));

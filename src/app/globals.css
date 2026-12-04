@@ -406,3 +406,25 @@ html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
 @media(max-width:760px){.cogrid{grid-template-columns:minmax(0,1fr)}.cosum{position:static}}
 .plantag{display:inline-block;font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--pinbg);color:var(--pin);white-space:nowrap}
 a.pid{color:inherit;text-decoration:none}a.pid:hover,a.pid:focus-visible{text-decoration:underline;text-underline-offset:2px}
+
+/* Advance plan: proposed stages and the owner's review */
+.was{text-decoration:line-through;color:var(--mute);font-weight:400}
+.chg{color:var(--pin)}
+tr.dealnote td{background:var(--pinbg);border-top:0}
+.dealhist{margin-top:12px}
+.dealhist summary{cursor:pointer}
+.dealrv{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--bg)}
+.dealrv textarea{min-height:64px}
+.models{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.pstage{border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;background:var(--panel)}
+.pstage .pf{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+
+/* How it works: one payment model at a time */
+.howtrack{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-top:16px}.howtrack::-webkit-scrollbar{display:none}
+.howslide{flex:0 0 100%;scroll-snap-align:start;padding:2px}
+.howhead{display:grid;gap:6px;justify-items:start}.howslide .steps{margin-top:14px}
+.howctl{gap:8px}.howctl .seg button{white-space:nowrap}
+.howarr{width:40px;height:40px;border-radius:99px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:1.4rem;line-height:1;display:grid;place-items:center;cursor:pointer}.howarr:hover{border-color:var(--pin);color:var(--pin)}
+.howdots{display:flex;gap:4px;justify-content:center;margin-top:12px}.howdots button{width:28px;height:28px;border:0;background:none;padding:0;display:grid;place-items:center;cursor:pointer}
+.howdots button::after{content:'';width:9px;height:9px;border-radius:99px;background:var(--line)}.howdots button[aria-pressed=true]::after{background:var(--pin);width:24px}
+@media(max-width:700px){.howctl .seg{display:none}}
