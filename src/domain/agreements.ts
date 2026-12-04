@@ -4,12 +4,13 @@
    - agreementFile(): the PDF for anyone allowed to download it (the project's owner and contractor, and every admin).
    - Archive (Google Drive): the Super admin connects it and chooses what is copied; files are copied once each. */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { agreementPdf, type Terms } from "@/lib/agreementPdf";
 import { fail } from "@/lib/errors";
 import { fd, ngn } from "@/lib/format";
-import { services } from "@/lib/services";
+import { archiveMode, services } from "@/lib/services";
+import { DriveError } from "@/lib/services/gdrive";
 import { audit, label, type Executor, type Project, type User } from "./common";
 import { getProject, requireCap } from "./guards";
 
@@ -189,6 +190,8 @@ export async function syncArchive(projectId?: string): Promise<number> {
   const s = await storageSettings();
   if (s.provider !== "gdrive") return 0;
   const ps = projectId ? [await getProject(db, projectId)] : await db.select().from(schema.projects);
+  // Copies recorded while Drive was simulated were never really uploaded: send them for real once the key is set.
+  if (archiveMode().live) await db.delete(schema.archiveFiles).where(like(schema.archiveFiles.externalRef, "GD-F-%"));
   const done = new Set((await db.select({ k: schema.archiveFiles.itemKey }).from(schema.archiveFiles)).map((r) => r.k));
   let n = 0;
   for (const p of ps) {
@@ -196,7 +199,13 @@ export async function syncArchive(projectId?: string): Promise<number> {
       const content = await it.load();
       if (!content) continue;
       const folderName = ARCHIVE_FOLDERS.find(([k]) => k === it.folder)![1];
-      const r = await services.archive.upload({ path: [...archiveBase(s), projectFolder(s, p), folderName], name: it.name, mime: it.mime, content });
+      let r: { ref: string };
+      try { r = await services.archive.upload({ path: [...archiveBase(s), projectFolder(s, p), folderName], name: it.name, mime: it.mime, content }); }
+      catch (e) {
+        if (n) await db.update(schema.storageSettings).set({ lastSyncAt: new Date() }).where(eq(schema.storageSettings.id, "main"));
+        if (e instanceof DriveError) fail(`${n ? `${n} file${n === 1 ? "" : "s"} copied, then Google Drive stopped: ` : ""}${e.message}`);
+        throw e;
+      }
       await db.insert(schema.archiveFiles).values({ projectId: p.id, itemKey: it.key, folder: it.folder, name: it.name, externalRef: r.ref }).onConflictDoNothing();
       n++;
     }

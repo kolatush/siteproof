@@ -1,6 +1,7 @@
 /* External services behind small interfaces. Each has a "mock" adapter used until a real provider is signed.
    To go live, add an adapter (e.g. escrow/partner.ts) and select it with the matching *_PROVIDER env var. */
 import { randomBytes } from "node:crypto";
+import { DriveError, findSharedDrive, resetDriveCache, serviceKey, uploadToDrive } from "./gdrive";
 import { db, schema } from "@/db";
 
 const ref = (p: string) => `${p}-${randomBytes(4).toString("hex").toUpperCase()}`;
@@ -74,10 +75,33 @@ const mockArchive: ArchiveProvider = {
   },
 };
 
+/* Live Google Drive when GOOGLE_SERVICE_ACCOUNT_JSON is set: the service account must be a Content manager of the Shared drive. */
+const googleArchive = (k: NonNullable<ReturnType<typeof serviceKey>>): ArchiveProvider => ({
+  async connect({ space, spaceName }) {
+    if (space !== "shared") return { ok: false, ref: "", reason: "Use a Shared drive. The service account can't keep files in a person's My Drive." };
+    try {
+      resetDriveCache();
+      const id = await findSharedDrive(k, spaceName);
+      return id ? { ok: true, ref: id } : { ok: false, ref: "", reason: `SiteProof can't see a Shared drive called "${spaceName}". In Google Drive, add ${k.client_email} to it as a Content manager, then try again.` };
+    } catch (e) {
+      return { ok: false, ref: "", reason: e instanceof DriveError ? e.message : "Google Drive couldn't be reached" };
+    }
+  },
+  async upload(input) {
+    return { ref: await uploadToDrive(k, input) };
+  },
+});
+
+/** Whether the archive really uploads to Google Drive, and the address to add to the Shared drive. */
+export function archiveMode(): { live: boolean; serviceEmail: string | null } {
+  const k = serviceKey();
+  return { live: !!k, serviceEmail: k?.client_email ?? null };
+}
+
 export const services = {
   escrow: mockEscrow,
   identity: mockIdentity,
   card: mockCard,
   messages: mockMessages,
-  archive: mockArchive,
+  get archive(): ArchiveProvider { const k = serviceKey(); return k ? googleArchive(k) : mockArchive; },
 };
