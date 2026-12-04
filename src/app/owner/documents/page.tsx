@@ -1,3 +1,4 @@
+import { AgreementCard } from "@/components/AgreementCard";
 import { OwnerShell } from "@/components/OwnerShell";
 import { ProjectPick } from "@/components/ProjectPick";
 import { Chip, Due, Pid, pidHref, PlanTag, SCHED } from "@/components/ui";
@@ -17,6 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   return (
     <OwnerShell title="Documents" current="/owner/documents">
       <ProjectPick projects={ps} current={p?.id ?? ""} />
+      {p ? <div style={{ maxWidth: "47.5rem", marginBottom: 20 }}><AgreementCard p={p} who="owner" /></div> : null}
       {p ? <section className="card" style={{ maxWidth: "47.5rem" }}><h2>{p.name}</h2>
         <div className="kv"><span>Project ID</span><Pid code={p.code} href={pidHref("owner", p.id)} /></div>
         <div className="kv"><span>Subscribed plan</span><PlanTag name={planOf(p.plan).name} /></div>

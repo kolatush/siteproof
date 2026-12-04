@@ -28,6 +28,8 @@ Independent stage inspections and escrow-backed stage payments for building proj
 | Inspector app | Phone web app (installable). Sign-in every time, signed out after 60 seconds without activity (enforced on the server too), blocked until location is on, photos checked against the site's GPS (300 m), push notifications in the app. |
 | Earnings | What SiteProof keeps after inspector pay and project costs, overall and per project. |
 | Audit | Append-only log; a database trigger blocks edits and deletes. |
+| Project agreement (PDF) | Drafted for every project from its build plan, between the owner, the contractor and SiteProof. Version 1 is issued when the contractor signs after the Super admin accepts the project, and a new version whenever stages, prices or agreed dates change. Each version is emailed as a PDF to the owner and the contractor (not to SiteProof). The owner, the contractor and any admin can download the current or any earlier version at any time from the project page (`/api/agreements`); a draft is available before acceptance. Every download is in the audit log. |
+| Document storage (Super admin) | Connect a Google Drive (Shared drive or My Drive), choose the folder layout and what to copy (agreements, inspection reports, photos and videos, payment receipts), copy automatically or on demand, and see each project's archived files. |
 
 ## Placeholders to replace before launch
 
@@ -40,6 +42,8 @@ All outside services sit behind small interfaces in `src/lib/services/index.ts`,
 | Card payments (owner fees in naira) | Token `decline` is declined | e.g. Stripe |
 | Email, WhatsApp, SMS, Push | Written to the `outbox` table | e.g. Postmark, WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
 | File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
+| Email attachments | Agreement PDFs are generated, the file name is recorded in `outbox.attachments` | The email provider's attachment API |
+| Google Drive archive | `mockArchive` records file names, nothing leaves the server | Google Drive API with a service account and domain-wide delegation, Shared drive recommended (`src/lib/services/index.ts`) |
 
 Rates and fees (plans, escrow percentages, inspector pay, reporting costs, exchange rate) are in `src/lib/config.ts`.
 

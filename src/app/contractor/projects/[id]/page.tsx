@@ -1,3 +1,4 @@
+import { AgreementCard } from "@/components/AgreementCard";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ContractorShell } from "@/components/ContractorShell";
@@ -23,6 +24,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set"} <Link className="btn alt small" href={`/contractor/dates?p=${p.id}`}>{approved || p.scheduleStatus === "submitted" ? "View dates" : "Set dates"}</Link></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
       </section>
+      <AgreementCard p={p} who="contractor" />
       <section className="card"><h2>Milestone agreement</h2><StageTable stages={ss} approved={approved} /></section>
       {ss.map((s) => (
         <section className="card" key={s.id} id={`s${s.idx + 1}`}>

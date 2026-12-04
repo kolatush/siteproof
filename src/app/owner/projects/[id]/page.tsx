@@ -1,3 +1,4 @@
+import { AgreementCard } from "@/components/AgreementCard";
 import { notFound } from "next/navigation";
 import { OwnerShell } from "@/components/OwnerShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
@@ -84,6 +85,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <div className="kv"><span>Milestones</span><span>{ss.length} used of {capText(plan, p.extraMilestones)}</span></div>
         <p className="sm mute" style={{ margin: "8px 0 0" }}>This plan covers {p.code} only. Each new project needs its own plan and setup payment.</p>
       </section>
+
+      <AgreementCard p={p} who="owner" />
 
       <section className="card"><h2>SiteProof fees</h2>
         {fees.length ? fees.map((f) => <div className="kv" key={f.id}><span>{f.label}<div className="sm mute">{when(f.createdAt)} · {f.ref}</div></span><span className="num">{money(f.amount, f.currency)}</span></div>) : <p className="sm mute">No fees yet.</p>}

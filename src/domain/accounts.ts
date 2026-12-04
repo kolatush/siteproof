@@ -8,6 +8,7 @@ import { services } from "@/lib/services";
 import { ADMIN_ROLES, type AdminRole } from "@/lib/rbac";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { requireCap } from "./guards";
+import { issueAgreement } from "./agreements";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address");
 const name = z.string().trim().min(2, "Enter a full name");
@@ -87,7 +88,7 @@ export async function contractorJoin(input: { projectId: string; code: string; e
   if (c!.email.toLowerCase() !== e && (await emailTaken("contractor", e))) fail("That email is already used by another contractor account");
   if (c!.status === "active" && !(c!.passwordHash && (await checkPassword(input.password, c!.passwordHash))))
     fail("You already have a SiteProof contractor account. Enter its password to join this project.");
-  return db.transaction(async (tx) => {
+  const joined = await db.transaction(async (tx) => {
     const payout = bank && account ? { payoutBank: bank, payoutAccount: account, payoutAccountName: accountName } : {};
     const [u] = await tx.update(schema.users).set(c!.status === "active" ? { status: "active", ...payout } : {
       email: e, passwordHash: await hashPassword(input.password), status: "active", ninVerified: true, ...payout,
@@ -99,6 +100,9 @@ export async function contractorJoin(input: { projectId: string; code: string; e
     await notify(tx, u.id, `Welcome to SiteProof. Next, set the start and end dates for ${p!.name} and each stage, for the owner to approve.`);
     return u;
   });
+  // All three parties have now accepted: issue the agreement PDF and email it to the owner and contractor.
+  await issueAgreement(p!.id);
+  return joined;
 }
 
 /* ---------- Inspectors ---------- */

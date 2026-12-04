@@ -10,6 +10,7 @@ import * as auth from "@/lib/auth";
 import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
+import * as ag from "@/domain/agreements";
 import { dueScan } from "@/domain/reports";
 import { saveUpload } from "@/lib/storage";
 import type { AdminRole } from "@/lib/rbac";
@@ -284,3 +285,14 @@ export async function submitReportAction(_: State, f: FormData) {
     return { go: "/inspector?submitted=1" };
   });
 }
+
+/* ---------- Project agreements and the document archive ---------- */
+export async function emailAgreementAction(_: State, f: FormData) { return run(async () => `Sent to ${await ag.emailAgreementCopy(await me(), s(f, "projectId"))}`); }
+export async function connectArchiveAction(_: State, f: FormData) {
+  return run(async () => { const n = await ag.connectArchive(await me(), { account: s(f, "account"), space: s(f, "space"), spaceName: s(f, "spaceName") }); return `Google Drive connected. ${n} file${n === 1 ? "" : "s"} copied.`; });
+}
+export async function saveArchiveAction(_: State, f: FormData) {
+  return run(async () => ag.saveArchiveSettings(await me(), { root: s(f, "root"), pattern: s(f, "pattern"), folders: f.getAll("folders").map(String), autoCopy: f.get("autoCopy") === "on", shareWithParties: f.get("share") === "on" }));
+}
+export async function copyArchiveAction(_: State) { return run(async () => { const n = await ag.copyArchiveNow(await me()); return n ? `${n} file${n === 1 ? "" : "s"} copied to Google Drive` : "Everything is already in Google Drive"; }); }
+export async function disconnectArchiveAction(_: State) { return run(async () => { await ag.disconnectArchive(await me()); return "Disconnected. Files already in Drive were left in place."; }); }

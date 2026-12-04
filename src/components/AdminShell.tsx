@@ -22,7 +22,7 @@ export async function AdminShell({ a, title, current, children }: { a: User; tit
     ["/admin", "Dashboard", null], ["/admin/queue", "Work queue", null, n.queue], ["/admin/projects", "Projects", "project", n.projects, true],
     ["/admin/inspections", "Inspections", "project", n.inspections, true], ["group:Owner", "Owner", null, n.owners], ["/admin/payments", "Payments", null, n.payments],
     ["/admin/earnings", "Earnings", "earnings"], ["/admin/reports", "Financial reports", "reports"], ["group:Inspectors", "Inspectors", null, n.inspectors],
-    ["/admin/audit", "Audit log", "audit"], ["/admin/accounts", "Accounts and admins", "admins"],
+    ["/admin/audit", "Audit log", "audit"], ["/admin/storage", "Document storage", "storage"], ["/admin/accounts", "Accounts and admins", "admins"],
   ];
   const show = ([href, , cap]: Row) =>
     href === "/admin/payments" ? can(r, "verify") || can(r, "confirm")
