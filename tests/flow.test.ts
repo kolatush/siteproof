@@ -77,13 +77,15 @@ describe("SiteProof end-to-end workflow", () => {
     await pr.approveSchedule(owner, project.id);
   });
 
-  it("enforces two different admins on every payment", async () => {
+  it("lets one Finance or Super admin verify escrow funding, which starts the stage", async () => {
     const { payment } = await st.startFunding(owner, stages[0].id);
-    await expect(st.confirmPayment(finA, payment.id)).rejects.toThrow("must verify this payment first");
-    await expect(st.verifyPayment(finA, payment.id)).rejects.toThrow("can't do this");
-    await st.verifyPayment(superA, payment.id);
-    await expect(st.confirmPayment(superA, payment.id)).rejects.toThrow("different admin");
+    await expect(st.verifyPayment(superA, payment.id)).rejects.toThrow("one step by a Finance or Super admin");
+    await expect(st.confirmPayment(projA, payment.id)).rejects.toThrow("can't do this");
     await st.confirmPayment(finA, payment.id);
+    await expect(st.confirmPayment(superA, payment.id)).rejects.toThrow("already verified");
+    const [fp] = await db.select().from(schema.payments).where(eq(schema.payments.id, payment.id));
+    expect(fp.verifiedBy).toBe(finA.id);
+    expect(fp.confirmedBy).toBe(finA.id);
     const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[0].id));
     expect(s.status).toBe("funded");
     const [n] = await db.select().from(schema.notifications).where(eq(schema.notifications.userId, contractor.id)).orderBy(desc(schema.notifications.createdAt)).limit(1);
@@ -131,7 +133,12 @@ describe("SiteProof end-to-end workflow", () => {
     await st.publishReport(projA, ins.id);
     await st.approveStage(owner, stages[0].id);
     const [rel] = await db.select().from(schema.payments).where(eq(schema.payments.kind, "release"));
-    await st.verifyPayment(projA, rel.id);
+    expect(rel.amount).toBe(stages[0].amount);
+    // Money going out still needs two different admins.
+    await expect(st.confirmPayment(finA, rel.id)).rejects.toThrow("must verify this payment first");
+    await expect(st.verifyPayment(finA, rel.id)).rejects.toThrow("can't do this");
+    await st.verifyPayment(superA, rel.id);
+    await expect(st.confirmPayment(superA, rel.id)).rejects.toThrow("different admin");
     await st.confirmPayment(finA, rel.id);
     const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[0].id));
     expect(s.status).toBe("paid");
@@ -139,7 +146,6 @@ describe("SiteProof end-to-end workflow", () => {
 
   it("handles a dispute with a re-inspection by a different inspector", async () => {
     const { payment } = await st.startFunding(owner, stages[1].id);
-    await st.verifyPayment(projA, payment.id);
     await st.confirmPayment(superA, payment.id);
     await st.requestInspection(contractor, stages[1].id);
     const ins = await st.assignInspector(projA, stages[1].id, insp.id);

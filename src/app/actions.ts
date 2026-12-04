@@ -10,6 +10,7 @@ import * as auth from "@/lib/auth";
 import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
+import * as adv from "@/domain/advance";
 import { dueScan } from "@/domain/reports";
 import { saveUpload } from "@/lib/storage";
 import type { AdminRole } from "@/lib/rbac";
@@ -183,7 +184,8 @@ export async function contractorJoinAction(_: State, f: FormData) {
     await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin"), bank: s(f, "bank"), account: s(f, "account"), accountName: s(f, "accountName") });
     const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password")) as { token: string };
     await setSessionCookie(token, false);
-    return { go: "/contractor/dates?p=" + s(f, "projectId") };
+    const p = await pr.projectModel(s(f, "projectId"));
+    return { go: (p === "advance" ? "/contractor/proposal?p=" : "/contractor/dates?p=") + s(f, "projectId") };
   });
 }
 export async function inspectorAcceptAction(_: State, f: FormData) {
@@ -207,7 +209,7 @@ export async function createProjectAction(_: State, f: FormData) {
     const lat = Number(s(f, "lat")), lng = Number(s(f, "lng"));
     const p = await pr.createProject(await me(), {
       name: s(f, "name"), address: s(f, "address"), lat: s(f, "lat") ? lat : undefined, lng: s(f, "lng") ? lng : undefined,
-      plan: s(f, "plan") as "standard", escrow: f.get("escrow") === "on", stages, extraMilestones: Math.max(0, Math.floor(Number(s(f, "extra")) || 0)),
+      plan: s(f, "plan") as "standard", escrow: f.get("escrow") === "on", paymentModel: s(f, "model") === "advance" ? "advance" : "escrow", stages, extraMilestones: Math.max(0, Math.floor(Number(s(f, "extra")) || 0)),
       contractorName: s(f, "cname"), contractorPhone: s(f, "cphone"), contractorEmail: s(f, "cemail"),
       cardToken: s(f, "card") || "", agree: f.get("agree") === "on" ? true : (false as never),
     });
@@ -216,6 +218,17 @@ export async function createProjectAction(_: State, f: FormData) {
 }
 export async function approveScheduleAction(_: State, f: FormData) { return run(async () => { await pr.approveSchedule(await me(), s(f, "projectId")); return "Dates approved. You can now fund the first stage."; }); }
 export async function scheduleChangesAction(_: State, f: FormData) { return run(async () => { await pr.requestScheduleChanges(await me(), s(f, "projectId"), s(f, "note")); return "Sent back to the contractor with your note."; }); }
+export async function acceptProposalAction(_: State, f: FormData) {
+  return run(async () => { await adv.acceptProposal(await me(), s(f, "projectId")); return "Stages agreed. The project has started. Fund stage 1 to get work going."; });
+}
+export async function proposalChangesAction(_: State, f: FormData) {
+  return run(async () => {
+    const notes: Record<string, string> = {};
+    for (const [k, v] of f.entries()) { const m = /^note:(\d+)$/.exec(k); if (m && f.get("flag:" + m[1]) === "on") notes[m[1]] = String(v); }
+    await adv.requestProposalChanges(await me(), s(f, "projectId"), notes, s(f, "general"));
+    return "Sent back to the contractor with your notes.";
+  });
+}
 export async function startFundingAction(_: State, f: FormData) {
   return run(async () => { const r = await st.startFunding(await me(), s(f, "stageId")); return { ok: `Funding started. Pay the stage amount to: ${r.payTo}, reference ${r.payment.externalRef}. SiteProof confirms it once the partner reports it held.`, go: `/owner/projects/${r.payment.projectId}` }; });
 }
@@ -234,18 +247,29 @@ export async function submitScheduleAction(_: State, f: FormData) {
     return "Dates sent to the owner for approval.";
   });
 }
+export async function submitProposalAction(_: State, f: FormData) {
+  return run(async () => {
+    const col = (k: string) => f.getAll(k).map(String);
+    const names = col("pName"), means = col("pMeans"), amounts = col("pAmount"), advs = col("pAdv"), starts = col("pStart"), ends = col("pEnd");
+    const rows = names.map((name, i) => ({ name, completeMeans: means[i] ?? "", amountNaira: Number((amounts[i] ?? "").replace(/[^\d]/g, "")) || 0, advancePct: Number(advs[i]) || 0, start: starts[i] ?? "", end: ends[i] ?? "" }));
+    const round = await adv.submitProposal(await me(), s(f, "projectId"), rows);
+    return round === 1 ? "Stages sent to the owner for review." : "Revised stages sent to the owner.";
+  });
+}
 export async function requestInspectionAction(_: State, f: FormData) { return run(async () => { await st.requestInspection(await me(), s(f, "stageId")); return "Inspection requested. SiteProof will send an inspector within 72 hours."; }); }
 
 /* ---------- Admin ---------- */
 export async function approveOwnerAction(_: State, f: FormData) { return run(async () => { await acc.approveOwner(await me(), s(f, "id")); return "Owner approved."; }); }
-export async function confirmSetupFeeAction(_: State, f: FormData) { return run(async () => { await pr.confirmSetupFee(await me(), s(f, "projectId")); return "Setup fee confirmed. A Super admin can now accept the project."; }); }
+export async function confirmSetupFeeAction(_: State, f: FormData) {
+  return run(async () => { const p = await pr.confirmSetupFee(await me(), s(f, "projectId")); return p.paymentModel === "advance" ? "Setup fee confirmed. The contractor has been invited to propose stages." : "Setup fee confirmed. A Super admin can now accept the project."; });
+}
 export async function acceptProjectAction(_: State, f: FormData) { return run(async () => { await pr.acceptProject(await me(), s(f, "projectId")); return "Project accepted. The contractor has been invited."; }); }
 export async function rejectProjectAction(_: State, f: FormData) { return run(async () => { await pr.rejectProject(await me(), s(f, "projectId"), s(f, "reason")); return "Project not accepted. The owner has been told why."; }); }
 export async function verifyPaymentAction(_: State, f: FormData) {
   return run(async () => { if (f.get("sure") !== "on") throw new UserError("Tick the box to confirm you've checked this payment"); await st.verifyPayment(await me(), s(f, "id")); return "Verified. A different admin must now confirm it."; });
 }
 export async function confirmPaymentAction(_: State, f: FormData) {
-  return run(async () => { if (f.get("sure") !== "on") throw new UserError("Tick the box to confirm"); await st.confirmPayment(await me(), s(f, "id")); return "Confirmed."; });
+  return run(async () => { if (f.get("sure") !== "on") throw new UserError("Tick the box to confirm"); const k = await st.confirmPayment(await me(), s(f, "id")); return k === "fund" ? "Funding verified. The stage has started." : "Confirmed."; });
 }
 export async function assignInspectorAction(_: State, f: FormData) {
   return run(async () => {

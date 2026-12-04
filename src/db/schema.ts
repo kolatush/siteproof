@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint, bigserial, boolean, check, date, doublePrecision, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
+  bigint, bigserial, boolean, check, date, doublePrecision, index, integer, jsonb, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid,
 } from "drizzle-orm/pg-core";
 
 /* All money is stored in minor units (kobo for NGN, pence for GBP). SiteProof never holds escrow money:
@@ -12,11 +12,11 @@ export const userStatus = pgEnum("user_status", ["invited", "pending", "active",
 export const projectStatus = pgEnum("project_status", ["submitted", "accepted", "active", "complete", "rejected"]);
 export const scheduleStatus = pgEnum("schedule_status", ["draft", "submitted", "changes", "approved"]);
 export const stageStatus = pgEnum("stage_status", [
-  "unfunded", "funding", "funded", "requested", "inspecting", "review", "report", "approved", "paid", "disputed", "reinspect", "decision", "hold",
+  "unfunded", "funding", "advance", "funded", "requested", "inspecting", "review", "report", "approved", "paid", "disputed", "reinspect", "decision", "hold",
 ]);
 export const inspectionKind = pgEnum("inspection_kind", ["standard", "spot", "reinspect"]);
 export const inspectionStatus = pgEnum("inspection_status", ["assigned", "submitted", "published", "aborted"]);
-export const paymentKind = pgEnum("payment_kind", ["fund", "release", "payout"]);
+export const paymentKind = pgEnum("payment_kind", ["fund", "advance", "release", "payout"]);
 export const paymentStatus = pgEnum("payment_status", ["pending", "verified", "confirmed", "rejected"]);
 export const currency = pgEnum("currency", ["NGN", "GBP"]);
 export const feeKind = pgEnum("fee_kind", ["setup", "inspection", "spot", "reinspect", "escrow"]);
@@ -146,6 +146,9 @@ export const projects = pgTable("projects", {
   // Extra milestones paid for on top of the plan's allowance (Starter 5, Standard 10). A plan covers this one project only.
   extraMilestones: integer("extra_milestones").notNull().default(0),
   escrow: boolean("escrow").notNull().default(true),
+  // How the contractor is paid. "escrow": the owner sets the stages and each is paid after it passes inspection.
+  // "advance": the contractor proposes the stages, prices, dates and an advance % per stage, and the owner agrees them.
+  paymentModel: text("payment_model").notNull().default("escrow"),
   status: projectStatus("status").notNull().default("submitted"),
   acceptedBy: uuid("accepted_by").references(() => users.id),
   acceptedAt: ts("accepted_at"),
@@ -170,12 +173,14 @@ export const stages = pgTable("stages", {
   name: text("name").notNull(),
   completeMeans: text("complete_means").notNull(),
   amount: money("amount").notNull(), // kobo
+  // Advance plan: share of the stage paid to the contractor once it is funded (0 to ADVANCE_MAX). The rest is paid after inspection.
+  advancePct: integer("advance_pct").notNull().default(0),
   status: stageStatus("status").notNull().default("unfunded"),
   plannedStart: date("planned_start"),
   plannedEnd: date("planned_end"),
   dueNotified: text("due_notified"), // "soon" | "over": last due-date alert sent
   decisionNote: text("decision_note"),
-}, (t) => [uniqueIndex("stages_project_idx").on(t.projectId, t.idx)]);
+}, (t) => [uniqueIndex("stages_project_idx").on(t.projectId, t.idx), check("advance_pct_range", sql`${t.advancePct} between 0 and 60`)]);
 
 export const inspections = pgTable("inspections", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -205,7 +210,24 @@ export const inspectionMedia = pgTable("inspection_media", {
   takenAt: ts("taken_at").notNull(),
 });
 
-/* Four-eyes control: a Project admin verifies, a different admin (Finance or Super) confirms. */
+/* Advance plan: each round of stages the contractor proposes, and the owner's answer.
+   Stages are kobo amounts. Notes are the owner's per-stage requests, keyed by the stage's position in that round. */
+export type ProposedStage = { name: string; completeMeans: string; amount: number; advancePct: number; start: string; end: string };
+export const stageProposals = pgTable("stage_proposals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  round: integer("round").notNull(),
+  stages: jsonb("stages").$type<ProposedStage[]>().notNull(),
+  submittedBy: uuid("submitted_by").notNull().references(() => users.id),
+  submittedAt: ts("submitted_at").notNull().defaultNow(),
+  decision: text("decision"), // null while with the owner | "changes" | "accepted"
+  notes: jsonb("notes").$type<Record<string, string>>(),
+  generalNote: text("general_note"),
+  reviewedAt: ts("reviewed_at"),
+}, (t) => [uniqueIndex("stage_proposals_round").on(t.projectId, t.round)]);
+
+/* Four-eyes control on money going out (advances, releases, inspector payouts): a Project admin verifies, a different admin
+   (Finance or Super) confirms. Money coming in (escrow funding) is verified in one step by a Finance or Super admin. */
 export const payments = pgTable("payments", {
   id: uuid("id").primaryKey().defaultRandom(),
   kind: paymentKind("kind").notNull(),
@@ -223,7 +245,7 @@ export const payments = pgTable("payments", {
   confirmedAt: ts("confirmed_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [
-  check("four_eyes", sql`${t.confirmedBy} is null or ${t.confirmedBy} <> ${t.verifiedBy}`),
+  check("four_eyes", sql`${t.kind} = 'fund' or ${t.confirmedBy} is null or ${t.confirmedBy} <> ${t.verifiedBy}`),
   check("confirm_after_verify", sql`${t.confirmedBy} is null or ${t.verifiedBy} is not null`),
 ]);
 

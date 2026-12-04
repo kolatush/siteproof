@@ -96,7 +96,9 @@ export async function contractorJoin(input: { projectId: string; code: string; e
     await tx.update(schema.projects).set({ status: "active", contractorSignedAt: new Date(), contractorInviteHash: null }).where(eq(schema.projects.id, p!.id));
     await audit(tx, u, "Contractor joined and signed the milestone agreement", p!.code, p!.id);
     await notify(tx, p!.ownerId, `${u.name} joined and signed the milestone agreement for ${p!.name}.`);
-    await notify(tx, u.id, `Welcome to SiteProof. Next, set the start and end dates for ${p!.name} and each stage, for the owner to approve.`);
+    await notify(tx, u.id, p!.paymentModel === "advance"
+      ? `Welcome to SiteProof. Next, propose the stages for ${p!.name}: a price, dates and the advance you need for each, for the owner to agree.`
+      : `Welcome to SiteProof. Next, set the start and end dates for ${p!.name} and each stage, for the owner to approve.`);
     return u;
   });
 }

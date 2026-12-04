@@ -1,10 +1,11 @@
 /* Development data: three admins, an owner with an active project, two inspectors. Passwords are printed at the end. */
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { db, pool, schema } from "./index";
 import { hashPassword } from "@/lib/auth";
 import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
+import * as adv from "@/domain/advance";
 
 import { deflateSync } from "node:zlib";
 if (process.env.NODE_ENV === "production" && process.env.SEED_DEMO !== "1") throw new Error("Refusing to seed: set SEED_DEMO=1 on a demo deployment only");
@@ -76,7 +77,7 @@ await inv("Bayo Ogun", "bayo@example.com", "bayo.ogun", "52345678901");
 
 // Stage 1: funded, inspected, approved and paid.
 const f1 = await st.startFunding(owner, ss[0].id);
-await st.verifyPayment(proj, f1.payment.id); await st.confirmPayment(fin, f1.payment.id);
+await st.confirmPayment(fin, f1.payment.id);
 await st.requestInspection(c, ss[0].id);
 const x1 = await st.assignInspector(proj, ss[0].id, i1.id);
 const photos = [];
@@ -103,9 +104,27 @@ await pr.confirmSetupFee(sup, p2.id);
 await pr.acceptProject(sup, p2.id);
 await pr.createProject(owner2, { ...reno("Boys' quarters, Yaba"), contractorName: "Emeka Nwosu", contractorPhone: "+2348031234567", contractorEmail: "emeka@emekabuilders.ng" });
 
+// Agreed advance per stage: the contractor proposed stages, the owner asked for changes, and round 2 is waiting for the owner.
+const pa = await pr.createProject(owner, {
+  name: "5-bed duplex, Lekki", address: "Plot 7, Admiralty Way, Lekki Phase 1, Lagos", lat: 6.4474, lng: 3.4723, plan: "standard", escrow: true, paymentModel: "advance",
+  contractorName: "Bayo Alabi", contractorPhone: "+2348035550101", contractorEmail: "bayo@alabiworks.ng", cardToken: "tok_visa", agree: true,
+});
+await pr.confirmSetupFee(fin, pa.id); // the advance plan needs no Super admin acceptance: this invites the contractor
+const [inviteMsg] = await db.select().from(schema.outbox).where(eq(schema.outbox.to, "bayo@alabiworks.ng")).orderBy(desc(schema.outbox.createdAt)).limit(1);
+const inviteA = inviteMsg.body.match(/code (\d{6})/)![1];
+const ca = await acc.contractorJoin({ projectId: pa.id, code: inviteA, email: "bayo@alabiworks.ng", password: "Build#2026", password2: "Build#2026", nin: "82345678901", bank: "GTBank", account: "0234567891", accountName: "ALABI WORKS LTD" });
+const dealStages = (found: number, adv: number) => [
+  { name: "Foundation", completeMeans: "Raft foundation cast to the engineer's drawing.", amountNaira: found, advancePct: adv, start: day(10), end: day(30) },
+  { name: "Ground floor frame", completeMeans: "Columns, blockwork and first-floor slab cast.", amountNaira: 14_000_000, advancePct: 30, start: day(31), end: day(70) },
+  { name: "Roofing", completeMeans: "Roof structure, covering and gutters fixed.", amountNaira: 9_000_000, advancePct: 25, start: day(71), end: day(95) },
+];
+await adv.submitProposal(ca, pa.id, dealStages(12_000_000, 50));
+await adv.requestProposalChanges(owner, pa.id, { "0": "50% is high for the foundation. Can we do 30%?" }, "");
+await adv.submitProposal(ca, pa.id, dealStages(11_500_000, 40));
+
 await pool.end();
 console.log(`Seeded.
 Admins (password Admin#2026): ngozi@siteproof.ng (Super), tayo@siteproof.ng (Project), amaka@siteproof.ng (Finance)
 Owner: adaeze@example.com / Owner#2026
-Contractor: emeka@emekabuilders.ng / Build#2026
+Contractors: emeka@emekabuilders.ng / Build#2026, bayo@alabiworks.ng / Build#2026 (agreed advance per stage)
 Inspectors: funmi.adeyemi / Inspect#2026, bayo.ogun / Inspect#2026`);
