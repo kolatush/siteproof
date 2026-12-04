@@ -195,7 +195,6 @@ export function HowModels() {
       <div className="row between" style={{ alignItems: "flex-end" }}>
         <div><h2>How it works</h2><p className="mute" style={{ margin: 0 }}>Two ways to pay your contractor. Both keep your money with a licensed escrow partner and check every stage before the final payment.</p></div>
         <div className="row howctl">
-          <div className="seg" role="tablist" aria-label="Payment models">{HOW.map((m, n) => <button type="button" role="tab" key={m.k} aria-selected={i === n} aria-pressed={i === n} onClick={() => to(n)}>{m.tag}: {m.name}</button>)}</div>
           <button type="button" className="howarr" aria-label="Previous model" onClick={() => to(i - 1)}>‹</button>
           <button type="button" className="howarr" aria-label="Next model" onClick={() => to(i + 1)}>›</button>
         </div>
@@ -203,7 +202,7 @@ export function HowModels() {
       <div className="howtrack" ref={ref} aria-live="polite">
         {HOW.map((m, n) => (
           <div className="howslide" key={m.k} role="tabpanel" aria-label={`${m.tag}: ${m.name}`} aria-hidden={i !== n}>
-            <div className="howhead"><span className="chip act">{m.tag}</span><h3>{m.name}</h3><p className="sm mute" style={{ margin: 0 }}>{m.lead}</p></div>
+            <div className="howhead"><h3>{m.name}</h3><p className="sm mute" style={{ margin: 0 }}>{m.lead}</p></div>
             <div className="steps">{m.steps.map(([ic, h, t]) => <div key={h}><StepIcon k={ic} /><h3>{h}</h3><p className="sm">{t}</p></div>)}</div>
           </div>
         ))}
