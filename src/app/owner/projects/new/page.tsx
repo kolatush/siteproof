@@ -1,13 +1,12 @@
 import { OwnerShell } from "@/components/OwnerShell";
 import { NewProjectForm } from "@/components/NewProjectForm";
 import { requireUser } from "@/lib/session";
-import { PLANS, STAGE_TEMPLATES } from "@/lib/config";
-import { ngn } from "@/lib/format";
+import { PLANS, STAGE_TEMPLATES, extraMilestoneKobo } from "@/lib/config";
 
 export const metadata = { title: "Start a new project" };
 
 export default async function Page() {
   await requireUser("owner");
-  const plans = Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([key, p]) => ({ key, label: `${p.name}: ${ngn(p.setupKobo)} setup + ${ngn(p.perInspectionKobo)} per inspection` }));
+  const plans = Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([key, p]) => ({ key, name: p.name, who: p.who, setup: p.setupKobo, per: p.perInspectionKobo, max: p.maxMilestones, extra: extraMilestoneKobo(p), div: p.extraDivisor }));
   return <OwnerShell title="Start a new project" current="/owner/projects/new"><NewProjectForm templates={STAGE_TEMPLATES} plans={plans} /></OwnerShell>;
 }

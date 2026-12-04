@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { ESCROW, FX, PLANS } from "@/lib/config";
+import { ESCROW, FX, PLANS, extraMilestoneKobo } from "@/lib/config";
 import { PricingPlans, SignInMenu, SiteFooter, SiteNavLinks } from "@/components/Landing";
 
 export const metadata = { title: "Pricing", description: "SiteProof plans for owners, priced in naira. Free for contractors and inspectors." };
 
 export default function Page() {
-  const plans = Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([key, p]) => ({ key, name: p.name, who: p.who, setup: p.setupKobo / 100, per: p.perInspectionKobo / 100 }));
+  const plans = Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([key, p]) => ({ key, name: p.name, who: p.who, setup: p.setupKobo / 100, per: p.perInspectionKobo / 100, extra: extraMilestoneKobo(p) / 100 }));
   return (
     <div className="wrap lp">
       <nav className="lpnav" aria-label="Site"><Link href="/" className="brand"><img src="/siteproof-app-icon.svg" alt="" />SiteProof</Link><SiteNavLinks current="pricing" /><SignInMenu /></nav>

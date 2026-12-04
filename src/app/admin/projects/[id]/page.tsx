@@ -5,12 +5,12 @@ import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
 import { MapView } from "@/components/MapView";
-import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
+import { Chip, Due, PROJ, Pid, pidHref, SCHED, STAGE } from "@/components/ui";
 import { confirmSetupFeeAction, acceptProjectAction, assignInspectorAction, decideDisputeAction, publishReportAction, rejectProjectAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { activeInspectors, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
-import { PLANS, SITE_RADIUS_M, type PlanKey } from "@/lib/config";
+import { PLANS, SITE_RADIUS_M, capText, isPlanSetupFee, type PlanKey } from "@/lib/config";
 import { fd, ngn, when } from "@/lib/format";
 import { distanceM } from "@/lib/geo";
 import { LocationMatch, LocationTable } from "@/components/LocationMatch";
@@ -21,7 +21,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   if (!p) notFound();
   const [ss, ins, o, c, inspectors] = await Promise.all([stagesOf(p.id), inspectionsOf(p.id), user(p.ownerId), user(p.contractorId), activeInspectors()]);
   const plan = PLANS[p.plan as PlanKey];
-  const [setup] = await db.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")));
+  const setup = (await db.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")))).find(isPlanSetupFee);
   const approved = p.scheduleStatus === "approved";
   const proj = can(a.adminRole, "project");
   const pick = (stageId: string, mode: string, label: string, exclude: string[] = []) => (
@@ -36,10 +36,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <AdminShell a={a} title={p.name} current="/admin/projects">
       <section className="card">
-        <div className="row between"><div><Pid code={p.code} /> <span className="mute">{p.address}</span></div><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div>
+        <div className="row between"><div><Pid code={p.code} href={pidHref("admin", p.id)} /> <span className="mute">{p.address}</span></div><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div>
         <div className="kv"><span>Owner</span><span>{o?.name} · {o?.status === "active" ? "approved" : "awaiting approval"}</span></div>
         <div className="kv"><span>Contractor</span><span>{c ? `${c.name} · ${c.status}` : `${p.contractorInviteName} · ${p.contractorInvitePhone} (not invited yet)`}</span></div>
         <div className="kv"><span>Plan</span><span>{plan.name} · {ngn(plan.setupKobo)} setup + {ngn(plan.perInspectionKobo)} per inspection{p.escrow ? " · escrow" : ""}</span></div>
+        <div className="kv"><span>Milestones</span><span>{ss.length} of {capText(plan, p.extraMilestones)}</span></div>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
       </section>

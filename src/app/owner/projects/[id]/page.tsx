@@ -2,11 +2,12 @@ import { notFound } from "next/navigation";
 import { OwnerShell } from "@/components/OwnerShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
-import { Chip, Due, PROJ, Pid, SCHED, STAGE } from "@/components/ui";
-import { approveScheduleAction, approveStageAction, disputeStageAction, scheduleChangesAction, startFundingAction } from "@/app/actions";
+import { Chip, Due, PROJ, Pid, pidHref, PlanTag, SCHED, STAGE } from "@/components/ui";
+import Link from "next/link";
+import { approveScheduleAction, approveStageAction, disputeStageAction, scheduleChangesAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
 import { MapView } from "@/components/MapView";
-import { SITE_RADIUS_M } from "@/lib/config";
+import { SITE_RADIUS_M, capText, planOf } from "@/lib/config";
 import { distanceM } from "@/lib/geo";
 import { LocationMatch, LocationTable } from "@/components/LocationMatch";
 import { feesOf, inspectionsOf, mediaOf, project, stagesOf, user } from "@/lib/queries";
@@ -21,11 +22,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const created = (await searchParams).created;
   const approved = p.scheduleStatus === "approved";
   const next = ss.find((s) => s.status !== "paid");
+  const plan = planOf(p.plan);
   return (
     <OwnerShell title={p.name} current="">
       {created ? <div className="alert okb">Project {p.code} submitted. SiteProof will review your build plan, then invite your contractor.</div> : null}
       <section className="card">
-        <div className="row between"><div><Pid code={p.code} /> <span className="mute">{p.address}</span></div><div className="row"><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div></div>
+        <div className="row between"><div className="row" style={{ gap: 8 }}><Pid code={p.code} href={pidHref("owner", p.id)} /><PlanTag name={plan.name} /> <span className="mute">{p.address}</span></div><div className="row"><Chip c={PROJ[p.status][1]}>{PROJ[p.status][0]}</Chip></div></div>
         <div className="kv"><span>Contractor</span><span>{c ? `${c.name}${c.status === "active" ? "" : " (invited)"}` : `${p.contractorInviteName} (invited after acceptance)`}</span></div>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
@@ -59,7 +61,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               p.status !== "active" ? <p className="sm mute">You can fund this stage once your contractor has joined.</p>
               : !approved ? <p className="sm mute">Waiting for the project dates to be agreed.</p>
               : o.status !== "active" ? <p className="sm mute">Waiting for SiteProof to approve your account.</p>
-              : <ActionForm action={startFundingAction} hidden={{ stageId: s.id }}><Submit>Fund stage {s.idx + 1} with the escrow partner</Submit></ActionForm>
+              : <Link className="btn act" href={`/owner/projects/${p.id}/fund/${s.id}`}>Fund stage {s.idx + 1}: go to checkout</Link>
             ) : null}
             {pub.map((x) => <Report key={x.id} inspectionId={x.id} verdict={x.verdict} notes={x.notes} at={x.submittedAt} kind={x.kind} pin={p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null} />)}
             {s.status === "report" ? (
@@ -74,6 +76,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           </section>
         );
       })}
+
+      <section className="card"><div className="row between"><h2>Your plan</h2><PlanTag name={plan.name} /></div>
+        <div className="kv"><span>Plan</span><b>{plan.name}</b></div>
+        <div className="kv"><span>Setup fee</span><span className="num">{ngn(plan.setupKobo)}</span></div>
+        <div className="kv"><span>Per inspection</span><span className="num">{ngn(plan.perInspectionKobo)}</span></div>
+        <div className="kv"><span>Milestones</span><span>{ss.length} used of {capText(plan, p.extraMilestones)}</span></div>
+        <p className="sm mute" style={{ margin: "8px 0 0" }}>This plan covers {p.code} only. Each new project needs its own plan and setup payment.</p>
+      </section>
 
       <section className="card"><h2>SiteProof fees</h2>
         {fees.length ? fees.map((f) => <div className="kv" key={f.id}><span>{f.label}<div className="sm mute">{when(f.createdAt)} · {f.ref}</div></span><span className="num">{money(f.amount, f.currency)}</span></div>) : <p className="sm mute">No fees yet.</p>}

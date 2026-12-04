@@ -56,6 +56,7 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
   const [from, to] = periodRange(pk, now), inP = (t?: Date | null) => !!t && t >= from && t <= to;
   const name = (id?: string | null) => D.users.find((u) => u.id === id)?.name ?? "";
   const P = (id: string) => D.projects.find((p) => p.id === id);
+  const planName = (id?: string) => { const p = id ? P(id) : undefined; return p ? (PLANS[p.plan as keyof typeof PLANS]?.name ?? p.plan) : ""; };
   const S = (id?: string | null) => D.stages.find((s) => s.id === id);
   const stageOf = (x: (typeof D.pays)[number]) => S(x.stageId ?? D.inspections.find((i) => i.id === x.inspectionId)?.stageId);
   const where = (x: (typeof D.pays)[number]) => { const p = P(x.projectId), s = stageOf(x); return `${p?.code ?? ""}${s ? ` · stage ${s.idx + 1}` : ""}`; };
@@ -88,8 +89,8 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
       total: ["Total", ...[1, 2, 3, 4].map((i) => sum(rows, (r) => r.c[i] as number))] };
   }
   if (key === "revenue") {
-    const rows = own.sort((a, b) => +a.createdAt - +b.createdAt).map((f) => { const p = P(f.projectId); return { c: [dstr(f.createdAt), f.ref ?? "", p?.code ?? "", name(p?.ownerId), f.label, k(f)] }; });
-    return { key, title: "Revenue register", note: "Every fee SiteProof charged in the period, with its card payment reference.", cols: [["Date", "t"], ["Reference", "t"], ["Project ID", "t"], ["Owner", "t"], ["Description", "t"], ["Amount", "n"]], rows, total: ["Total", "", "", "", "", sum(rows, (r) => r.c[5] as number)] };
+    const rows = own.sort((a, b) => +a.createdAt - +b.createdAt).map((f) => { const p = P(f.projectId); return { c: [dstr(f.createdAt), f.ref ?? "", p?.code ?? "", planName(p?.id), name(p?.ownerId), f.label, k(f)] }; });
+    return { key, title: "Revenue register", note: "Every fee SiteProof charged in the period, with its card payment reference and the plan the owner subscribed to for that project.", cols: [["Date", "t"], ["Reference", "t"], ["Project ID", "t"], ["Plan", "t"], ["Owner", "t"], ["Description", "t"], ["Amount", "n"]], rows, total: ["Total", "", "", "", "", "", sum(rows, (r) => r.c[6] as number)] };
   }
   if (key === "byproject") {
     const all = await allEarnings(), rs = all.rows.filter((r) => D.projects.some((p) => p.id === r.project.id));
@@ -100,15 +101,15 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
   }
   if (key === "escrow") {
     const done = (kind: "fund" | "release", pid: string) => sum(D.pays.filter((x) => x.kind === kind && x.projectId === pid && x.status === "confirmed" && x.confirmedAt && x.confirmedAt <= to), (x) => x.amount);
-    const rows = D.projects.map((p) => { const tot = sum(D.stages.filter((s) => s.projectId === p.id), (s) => s.amount), f = done("fund", p.id), r = done("release", p.id); return { c: [p.code, p.name, tot, f, r, f - r, Math.max(0, tot - f)] }; });
-    return { key, title: "Escrow statement (client money)", note: `Held by the licensed escrow partner, not SiteProof, as at ${dstr(to)}.`, cols: [["Project ID", "t"], ["Project", "t"], ["Contract value", "n"], ["Funded", "n"], ["Released", "n"], ["Held by partner", "n"], ["Not yet funded", "n"]], rows,
-      total: ["Total", "", ...[2, 3, 4, 5, 6].map((i) => sum(rows, (r) => r.c[i] as number))] };
+    const rows = D.projects.map((p) => { const tot = sum(D.stages.filter((s) => s.projectId === p.id), (s) => s.amount), f = done("fund", p.id), r = done("release", p.id); return { c: [p.code, p.name, planName(p.id), tot, f, r, f - r, Math.max(0, tot - f)] }; });
+    return { key, title: "Escrow statement (client money)", note: `Held by the licensed escrow partner, not SiteProof, as at ${dstr(to)}.`, cols: [["Project ID", "t"], ["Project", "t"], ["Plan", "t"], ["Contract value", "n"], ["Funded", "n"], ["Released", "n"], ["Held by partner", "n"], ["Not yet funded", "n"]], rows,
+      total: ["Total", "", "", ...[3, 4, 5, 6, 7].map((i) => sum(rows, (r) => r.c[i] as number))] };
   }
   if (key === "stagepay") {
     const rows = D.pays.filter((x) => x.kind !== "payout" && inP(payDate(x))).sort((a, b) => +payDate(a) - +payDate(b))
-      .map((x) => ({ c: [dstr(payDate(x)), where(x), x.kind === "fund" ? "Escrow funding" : "Release to contractor", x.externalRef ?? "", x.amount, name(x.verifiedBy), name(x.confirmedBy), ST[x.status]] }));
-    return { key, title: "Stage payments register", note: "Escrow fundings and releases, with who verified and who confirmed each one.", cols: [["Date", "t"], ["Project and stage", "t"], ["Type", "t"], ["Reference", "t"], ["Amount", "n"], ["Verified by", "t"], ["Confirmed by", "t"], ["Status", "t"]], rows,
-      total: ["Total", "", "", "", sum(rows, (r) => r.c[4] as number), "", "", ""] };
+      .map((x) => ({ c: [dstr(payDate(x)), where(x), planName(x.projectId), x.kind === "fund" ? "Escrow funding" : "Release to contractor", x.externalRef ?? "", x.amount, name(x.verifiedBy), name(x.confirmedBy), ST[x.status]] }));
+    return { key, title: "Stage payments register", note: "Escrow fundings and releases, with the project's plan and who verified and confirmed each one.", cols: [["Date", "t"], ["Project and stage", "t"], ["Plan", "t"], ["Type", "t"], ["Reference", "t"], ["Amount", "n"], ["Verified by", "t"], ["Confirmed by", "t"], ["Status", "t"]], rows,
+      total: ["Total", "", "", "", "", sum(rows, (r) => r.c[5] as number), "", "", ""] };
   }
   if (key === "payouts") {
     const rows = D.pays.filter((x) => x.kind === "payout" && inP(x.createdAt)).sort((a, b) => +a.createdAt - +b.createdAt)

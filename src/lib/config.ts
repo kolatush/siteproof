@@ -3,12 +3,26 @@
 /** Owner plans, priced in naira (kobo). Owners can pay the same value in another currency at the day's rate.
  *  "premium" is the old plan name, kept only so older projects still show their plan; it can't be chosen. */
 export const PLANS = {
-  starter: { name: "Starter", setupKobo: 30_000_000, perInspectionKobo: 9_000_000, who: "Renovation or small build, up to 5 milestones", hidden: false },
-  standard: { name: "Standard", setupKobo: 60_000_000, perInspectionKobo: 8_000_000, who: "Full bungalow or duplex, 6 to 10 milestones", hidden: false },
-  engineer: { name: "Engineer-grade", setupKobo: 100_000_000, perInspectionKobo: 18_000_000, who: "COREN-registered engineer does every inspection", hidden: false },
-  premium: { name: "Engineer-grade", setupKobo: 100_000_000, perInspectionKobo: 18_000_000, who: "COREN-registered engineer does every inspection", hidden: true },
+  starter: { name: "Starter", setupKobo: 30_000_000, perInspectionKobo: 9_000_000, maxMilestones: 5, extraDivisor: 5, who: "Renovation or small build, up to 5 milestones", hidden: false },
+  standard: { name: "Standard", setupKobo: 60_000_000, perInspectionKobo: 8_000_000, maxMilestones: 10, extraDivisor: 10, who: "Full bungalow or duplex, up to 10 milestones", hidden: false },
+  engineer: { name: "Engineer-grade", setupKobo: 100_000_000, perInspectionKobo: 18_000_000, maxMilestones: null, extraDivisor: null, who: "COREN-registered engineer does every inspection, unlimited milestones", hidden: false },
+  premium: { name: "Engineer-grade", setupKobo: 100_000_000, perInspectionKobo: 18_000_000, maxMilestones: null, extraDivisor: null, who: "COREN-registered engineer does every inspection", hidden: true },
 } as const;
 export type PlanKey = keyof typeof PLANS;
+type PlanDef = (typeof PLANS)[PlanKey];
+
+/** Milestone limits. Each plan covers one project. Starter covers 5 milestones, Standard 10, Engineer-grade is unlimited.
+ *  An extra milestone costs the plan's setup fee divided by 5 (Starter) or 10 (Standard). */
+export const planOf = (k: string): PlanDef => PLANS[(k in PLANS ? k : "standard") as PlanKey];
+export const extraMilestoneKobo = (p: PlanDef) => (p.extraDivisor ? Math.round(p.setupKobo / p.extraDivisor) : 0);
+/** How many milestones a project may have: the plan's allowance plus any extra milestones paid for. Infinity when unlimited. */
+export const milestoneCap = (p: PlanDef, extra = 0) => (p.maxMilestones == null ? Infinity : p.maxMilestones + extra);
+export const capText = (p: PlanDef, extra = 0) => p.maxMilestones == null ? "unlimited project milestones"
+  : `up to ${p.maxMilestones + extra} project milestones${extra ? ` (${p.maxMilestones} in the plan + ${extra} extra)` : ""}`;
+/** The plan setup fee row (extra-milestone add-ons are also "setup" fees but are labelled separately). */
+export const isPlanSetupFee = (f: { kind: string; label: string }) => f.kind === "setup" && !f.label.startsWith("Extra project milestones");
+/** Extra milestones needed for a number of stages (0 when the plan covers them). */
+export const extraNeeded = (p: PlanDef, stages: number) => (p.maxMilestones == null ? 0 : Math.max(0, stages - p.maxMilestones));
 
 /** Escrow handling, in percent of each stage funded. The partner's share is a placeholder until a partner is signed. */
 export const ESCROW = { partnerPct: 1.0, marginPct: 0.75 };

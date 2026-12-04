@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ContractorShell } from "@/components/ContractorShell";
 import { ScheduleEditor } from "@/components/ScheduleEditor";
-import { Chip, Pid, SCHED } from "@/components/ui";
+import { Chip, Pid, pidHref, SCHED } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { projectsForContractor, stagesOf, user } from "@/lib/queries";
 import { STAGE_TEMPLATES } from "@/lib/config";
@@ -22,7 +22,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <ContractorShell title="Project dates" current="/contractor/dates">
       {ps.length > 1 ? <div className="row" style={{ marginBottom: 14 }}>{ps.map((x) => <Link key={x.id} className={`btn small ${x.id === p.id ? "" : "alt"}`} href={`/contractor/dates?p=${x.id}`}>{x.code}</Link>)}</div> : null}
       <section className="card">
-        <div className="row between"><div><Pid code={p.code} /><h2 style={{ marginTop: 6 }}>{p.name}</h2><p className="sm mute">Owner: {o?.name}</p></div><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div>
+        <div className="row between"><div><Pid code={p.code} href={pidHref("contractor", p.id)} /><h2 style={{ marginTop: 6 }}>{p.name}</h2><p className="sm mute">Owner: {o?.name}</p></div><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div>
         {p.scheduleStatus === "changes" ? <p className="sm bad"><b>The owner asked for changes:</b> {p.scheduleNote}</p> : null}
         {p.scheduleStatus === "submitted" ? <p className="sm">Sent to {o?.name} for approval {when(p.scheduleSubmittedAt)}. You can't change the dates while they're being reviewed.</p> : null}
         {p.scheduleStatus === "approved" ? <p className="sm ok">Approved by {o?.name} {when(p.scheduleApprovedAt)}. To change dates after approval, contact SiteProof.</p> : null}

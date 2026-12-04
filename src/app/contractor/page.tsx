@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ContractorShell } from "@/components/ContractorShell";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { Chip, Due, Notes, Pid, SCHED, STAGE, Tile } from "@/components/ui";
+import { Chip, Due, Notes, Pid, pidHref, SCHED, STAGE, Tile } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { fundedAt, notesFor, projectsForContractor, stagesFor } from "@/lib/queries";
 import { dueList } from "@/domain/reports";
@@ -34,7 +34,7 @@ export default async function Page() {
   return (
     <ContractorShell title="Dashboard" current="/contractor" need={todo.filter((t) => t.href).length}>
       {ps.flatMap((p) => ss.filter((s) => s.projectId === p.id && s.status === "funded" && !s.decisionNote).map((s) => (
-        <div className="card fundban" role="status" key={"b" + s.id}><div><b>Stage {s.idx + 1} of {p.name} is funded.</b> <span className="num">{ngn(s.amount)}</span> is held by the escrow partner{fat.get(s.id) ? ` since ${when(fat.get(s.id))}` : ""}. You can start work.<div className="sm"><Pid code={p.code} /> {s.name}</div></div><Link className="btn act" href={`/contractor/projects/${p.id}#s${s.idx + 1}`}>Open project</Link></div>
+        <div className="card fundban" role="status" key={"b" + s.id}><div><b>Stage {s.idx + 1} of {p.name} is funded.</b> <span className="num">{ngn(s.amount)}</span> is held by the escrow partner{fat.get(s.id) ? ` since ${when(fat.get(s.id))}` : ""}. You can start work.<div className="sm"><Pid code={p.code} href={pidHref("contractor", p.id)} /> {s.name}</div></div><Link className="btn act" href={`/contractor/projects/${p.id}#s${s.idx + 1}`}>Open project</Link></div>
       )))}
       <section className="card">Welcome back, {c.name.split(" ")[0]}. {todo.some((t) => t.key[0] === "s") ? <b>You have work ready to be inspected or started.</b> : due.length ? <b>{due.length} due date{due.length === 1 ? " is" : "s are"} close. Open the alert bell for details.</b> : "Nothing needs you right now."}</section>
       <div className="tiles">
@@ -52,7 +52,7 @@ export default async function Page() {
             const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid"), n = mine.filter((s) => s.status === "paid").length, pc = mine.length ? Math.round((n / mine.length) * 100) : 0;
             return (
               <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
-                <div className="row between"><span><Pid code={p.code} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/contractor/projects/${p.id}`}>Open</Link></div>
+                <div className="row between"><span><Pid code={p.code} href={pidHref("contractor", p.id)} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/contractor/projects/${p.id}`}>Open</Link></div>
                 <div className="sm mute">{p.address} · Owner: {owners.find((u) => u.id === p.ownerId)?.name}</div>
                 <div className="hb" style={{ marginTop: 6 }}><span>{n} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
                 <div className="sm">{cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>

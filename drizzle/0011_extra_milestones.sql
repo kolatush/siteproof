@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "extra_milestones" integer DEFAULT 0 NOT NULL;

@@ -1,6 +1,6 @@
 import { dueList } from "@/domain/reports";
 import { DUE_SOON_DAYS } from "@/lib/config";
-import { Due, Pid } from "./ui";
+import { Due, Pid, pidHref } from "./ui";
 
 export async function DueCard({ projectIds, who }: { projectIds: string[]; who: "owner" | "contractor" | "admin" }) {
   const items = await dueList(projectIds);
@@ -12,7 +12,7 @@ export async function DueCard({ projectIds, who }: { projectIds: string[]; who: 
       <p className="sm mute">{msg}</p>
       {items.map((x) => (
         <div className="kv" key={x.project.id + (x.stage?.id ?? "")}>
-          <span><Pid code={x.project.code} /> {x.project.name}<div className="sm mute">{x.stage ? `Stage ${x.stage.idx + 1}: ${x.stage.name}` : "Whole project"}</div></span>
+          <span><Pid code={x.project.code} href={pidHref(who, x.project.id)} /> {x.project.name}<div className="sm mute">{x.stage ? `Stage ${x.stage.idx + 1}: ${x.stage.name}` : "Whole project"}</div></span>
           <Due end={x.end} />
         </div>
       ))}

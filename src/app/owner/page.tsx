@@ -2,11 +2,11 @@ import Link from "next/link";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { OwnerShell } from "@/components/OwnerShell";
-import { Notes, Pid, STAGE, Tile } from "@/components/ui";
+import { Notes, Pid, pidHref, PlanTag, STAGE, Tile } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { notesFor, projectsForOwner, stagesFor } from "@/lib/queries";
 import { feeKobo, ngn, when } from "@/lib/format";
-import { REPORTING } from "@/lib/config";
+import { REPORTING, planOf } from "@/lib/config";
 
 export const metadata = { title: "Dashboard" };
 
@@ -24,7 +24,7 @@ export default async function Page() {
     const next = ss.filter((x) => x.projectId === p.id).sort((a, b) => a.idx - b.idx).find((x) => x.status !== "paid");
     if (next?.status === "unfunded" && p.status !== "submitted" && p.status !== "rejected") {
       const ok = p.status === "active" && p.scheduleStatus === "approved" && o.status === "active";
-      todo.push({ key: "f" + next.id, title: "Fund the next stage", p, sub: `${p.name} · stage ${next.idx + 1}: ${next.name} · ${ngn(next.amount)}`, note: o.status !== "active" ? "Waiting for SiteProof to approve your account" : p.status !== "active" ? "Waiting for the contractor to sign the agreement" : p.scheduleStatus !== "approved" ? "Waiting for the project dates to be agreed" : "Pay the escrow partner so the contractor can start.", href: `/owner/projects/${p.id}#s${next.idx + 1}`, cta: `Fund stage ${next.idx + 1}`, off: !ok });
+      todo.push({ key: "f" + next.id, title: "Fund the next stage", p, sub: `${p.name} · stage ${next.idx + 1}: ${next.name} · ${ngn(next.amount)}`, note: o.status !== "active" ? "Waiting for SiteProof to approve your account" : p.status !== "active" ? "Waiting for the contractor to sign the agreement" : p.scheduleStatus !== "approved" ? "Waiting for the project dates to be agreed" : "Pay the escrow partner so the contractor can start.", href: `/owner/projects/${p.id}/fund/${next.id}`, cta: `Fund stage ${next.idx + 1}`, off: !ok });
     }
   }
   const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
@@ -52,14 +52,14 @@ export default async function Page() {
       </div>
       <div className="dash">
         <section className="card"><h2>Needs you</h2>
-          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm"><Pid code={t.p.code} /> {t.sub}</div><div className="sm mute">{t.note}</div></div><div className="acts">{t.off ? <span className="btn act" aria-disabled="true">{t.cta}</span> : <Link className="btn act" href={t.href}>{t.cta}</Link>}</div></div>) : <p className="mute sm">All clear. We&apos;ll alert you on WhatsApp when a report is ready.</p>}
+          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm"><Pid code={t.p.code} href={pidHref("owner", t.p.id)} /> {t.sub}</div><div className="sm mute">{t.note}</div></div><div className="acts">{t.off ? <span className="btn act" aria-disabled="true">{t.cta}</span> : <Link className="btn act" href={t.href}>{t.cta}</Link>}</div></div>) : <p className="mute sm">All clear. We&apos;ll alert you on WhatsApp when a report is ready.</p>}
         </section>
         <section className="card"><h2>My projects</h2>
           {ps.length ? ps.map((p) => {
             const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid"), k = mine.filter((s) => s.status === "paid").length, pc = mine.length ? Math.round((k / mine.length) * 100) : 0;
             return (
               <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
-                <div className="row between"><span><Pid code={p.code} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/owner/projects/${p.id}`}>Open</Link></div>
+                <div className="row between"><span className="row" style={{ gap: 8 }}><Pid code={p.code} href={pidHref("owner", p.id)} /> <b>{p.name}</b><PlanTag name={planOf(p.plan).name} /></span><Link className="btn alt small" href={`/owner/projects/${p.id}`}>Open</Link></div>
                 <div className="hb" style={{ marginTop: 6 }}><span>{k} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
                 <div className="sm mute">{p.status === "submitted" ? (p.setupFeeConfirmedAt ? "Setup fee confirmed · waiting for SiteProof to accept" : "Waiting for SiteProof to confirm your setup fee, then accept") : !p.contractorSignedAt ? "Waiting for the contractor to join" : cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
               </div>

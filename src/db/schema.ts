@@ -143,6 +143,8 @@ export const projects = pgTable("projects", {
   contractorInviteHash: text("contractor_invite_hash"),
   contractorInviteExpiresAt: ts("contractor_invite_expires_at"),
   plan: text("plan").notNull(),
+  // Extra milestones paid for on top of the plan's allowance (Starter 5, Standard 10). A plan covers this one project only.
+  extraMilestones: integer("extra_milestones").notNull().default(0),
   escrow: boolean("escrow").notNull().default(true),
   status: projectStatus("status").notNull().default("submitted"),
   acceptedBy: uuid("accepted_by").references(() => users.id),

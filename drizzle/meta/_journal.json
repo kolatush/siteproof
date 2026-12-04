@@ -78,6 +78,13 @@
       "when": 1796295977880,
       "tag": "0010_setup_fee_confirm",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796390112904,
+      "tag": "0011_extra_milestones",
+      "breakpoints": true
     }
   ]
 }

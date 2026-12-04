@@ -207,7 +207,7 @@ export async function createProjectAction(_: State, f: FormData) {
     const lat = Number(s(f, "lat")), lng = Number(s(f, "lng"));
     const p = await pr.createProject(await me(), {
       name: s(f, "name"), address: s(f, "address"), lat: s(f, "lat") ? lat : undefined, lng: s(f, "lng") ? lng : undefined,
-      plan: s(f, "plan") as "standard", escrow: f.get("escrow") === "on", stages,
+      plan: s(f, "plan") as "standard", escrow: f.get("escrow") === "on", stages, extraMilestones: Math.max(0, Math.floor(Number(s(f, "extra")) || 0)),
       contractorName: s(f, "cname"), contractorPhone: s(f, "cphone"), contractorEmail: s(f, "cemail"),
       cardToken: s(f, "card") || "", agree: f.get("agree") === "on" ? true : (false as never),
     });
@@ -217,7 +217,7 @@ export async function createProjectAction(_: State, f: FormData) {
 export async function approveScheduleAction(_: State, f: FormData) { return run(async () => { await pr.approveSchedule(await me(), s(f, "projectId")); return "Dates approved. You can now fund the first stage."; }); }
 export async function scheduleChangesAction(_: State, f: FormData) { return run(async () => { await pr.requestScheduleChanges(await me(), s(f, "projectId"), s(f, "note")); return "Sent back to the contractor with your note."; }); }
 export async function startFundingAction(_: State, f: FormData) {
-  return run(async () => { const r = await st.startFunding(await me(), s(f, "stageId")); return `Funding started. Pay the stage amount to: ${r.payTo}, reference ${r.payment.externalRef}. SiteProof confirms it once the partner reports it held.`; });
+  return run(async () => { const r = await st.startFunding(await me(), s(f, "stageId")); return { ok: `Funding started. Pay the stage amount to: ${r.payTo}, reference ${r.payment.externalRef}. SiteProof confirms it once the partner reports it held.`, go: `/owner/projects/${r.payment.projectId}` }; });
 }
 export async function approveStageAction(_: State, f: FormData) { return run(async () => { await st.approveStage(await me(), s(f, "stageId")); return "Approved. SiteProof will instruct the escrow partner to release payment."; }); }
 export async function disputeStageAction(_: State, f: FormData) { return run(async () => { await st.disputeStage(await me(), s(f, "stageId"), s(f, "reason")); return "Dispute raised. A different inspector will re-check the work."; }); }
