@@ -58,8 +58,8 @@ export function reportXlsx(reps: Report[], heading: string, generated: string): 
 }
 
 const HW: Record<string, number> = { " ": 278, ",": 278, ".": 278, "-": 333, "(": 333, ")": 333, ":": 278, "%": 889, "/": 278, I: 278, i: 222, l: 222, j: 222, t: 278, f: 278, r: 333, m: 833, w: 722, M: 833, W: 944 };
-const pw = (s: string, sz: number, b = false) => [...s].reduce((a, c) => a + (HW[c] ?? (/[0-9]/.test(c) ? 556 : /[A-Z]/.test(c) ? 667 : /[a-z]/.test(c) ? 520 : 556)), 0) * sz / 1000 * (b ? 1.06 : 1);
-const pt = (s: string) => s.replace(/₦/g, "N").replace(/[–—]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\xff]/g, "").replace(/([\\()])/g, "\\$1");
+export const pw = (s: string, sz: number, b = false) => [...s].reduce((a, c) => a + (HW[c] ?? (/[0-9]/.test(c) ? 556 : /[A-Z]/.test(c) ? 667 : /[a-z]/.test(c) ? 520 : 556)), 0) * sz / 1000 * (b ? 1.06 : 1);
+export const pt = (s: string) => s.replace(/₦/g, "N").replace(/[–—]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[^\x20-\xff]/g, "").replace(/([\\()])/g, "\\$1");
 export function reportPdf(reps: Report[], heading: string, generated: string): Buffer {
   const W = 842, H = 595, M = 36, pages: string[][] = []; let ops: string[] = [], y = 0;
   const text = (xx: number, yy: number, s: string, sz = 9, b = false, col = "0.07 0.14 0.18") => ops.push(`BT ${col} rg /${b ? "F2" : "F1"} ${sz} Tf ${xx.toFixed(1)} ${yy.toFixed(1)} Td (${pt(s)}) Tj ET`);

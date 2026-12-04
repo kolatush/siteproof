@@ -1,3 +1,4 @@
+import { AgreementCard } from "@/components/AgreementCard";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
@@ -51,6 +52,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
       </section>
       <section className="card"><h2>Site</h2><p className="sm mute">{p.address}{p.lat == null ? " · no site pin yet" : ` · photos must be taken within ${SITE_RADIUS_M} m of the pin`}</p>{p.lat != null && p.lng != null ? <MapView pin={{ lat: p.lat, lng: p.lng }} radius={SITE_RADIUS_M} /> : null}</section>
+      <AgreementCard p={p} who="admin" />
       {isAdv ? (
         <section className="card"><h2>Stages and advances</h2>
           {approved ? <><p className="sm mute">Proposed by the contractor and agreed by the owner {when(p.scheduleApprovedAt)}.</p><StageTable stages={ss} approved={approved} /></>

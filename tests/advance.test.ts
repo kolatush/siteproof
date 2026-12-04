@@ -68,6 +68,8 @@ describe("Agreed advance per stage", () => {
     const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, project.id));
     expect([p.scheduleStatus, p.startDate, p.endDate]).toEqual(["approved", day(5), day(50)]);
     await expect(adv.submitProposal(contractor, project.id, round(10))).rejects.toThrow("already agreed");
+    const ags = await db.select().from(schema.agreements).where(eq(schema.agreements.projectId, project.id));
+    expect(ags.length).toBeGreaterThan(0);
   });
 
   it("pays the advance once funded (two admins), and the balance after inspection", async () => {

@@ -7,6 +7,7 @@ import { fail } from "@/lib/errors";
 import { fd, ngn } from "@/lib/format";
 import { audit, notify, type Executor, type User } from "./common";
 import { getProject, requireKind } from "./guards";
+import { issueAgreement } from "./agreements";
 
 /* ---------- Agreed advance per stage ----------
    1. The owner picks this model and pays the setup fee. A Finance or Super admin confirms the fee, which invites the contractor.
@@ -97,7 +98,7 @@ export async function requestProposalChanges(actor: User | null, projectId: stri
 /** The owner agrees the proposal. Its stages become the project's milestones, with their advance %, and the dates are fixed. */
 export async function acceptProposal(actor: User | null, projectId: string) {
   const o = requireKind(actor, "owner");
-  return db.transaction(async (tx) => {
+  const res = await db.transaction(async (tx) => {
     const p = await getProject(tx, projectId);
     if (p.ownerId !== o.id || p.paymentModel !== "advance") fail("Project not found");
     const last = await latest(tx, p.id);
@@ -117,6 +118,9 @@ export async function acceptProposal(actor: User | null, projectId: string) {
     await notify(tx, o.id, `You agreed the stages for ${p.name}. Fund stage 1 to get work started.`, ["Email"]);
     return { stages: ss.length };
   });
+  // The signed milestone agreement: a new version now that the stages, prices, dates and advances are agreed.
+  await issueAgreement(projectId, "Stages, prices, dates and advances agreed");
+  return res;
 }
 
 /** Advance already paid out for a stage, in kobo. The release after inspection pays the rest. */

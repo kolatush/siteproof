@@ -18,8 +18,16 @@ export interface IdentityProvider {
 export interface CardProvider {
   charge(input: { amountKobo: number; description: string; cardToken: string }): Promise<{ ok: boolean; ref: string; reason?: string }>;
 }
+export type Attachment = { filename: string; mime: string; content: Buffer };
 export interface MessageProvider {
-  send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string): Promise<void>;
+  /** Attachments are sent with emails only (e.g. the project agreement PDF). */
+  send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string, attachments?: Attachment[]): Promise<void>;
+}
+/** External archive for project files (Google Drive: a folder per project, a subfolder per type).
+ *  The real adapter uses the Drive API with a service account added to a Shared drive (or OAuth as the archive account). */
+export interface ArchiveProvider {
+  connect(input: { account: string; space: "shared" | "my"; spaceName: string }): Promise<{ ok: boolean; ref: string; reason?: string }>;
+  upload(input: { path: string[]; name: string; mime: string; content: Buffer }): Promise<{ ref: string }>;
 }
 
 const mockEscrow: EscrowProvider = {
@@ -51,8 +59,18 @@ const mockCard: CardProvider = {
 };
 
 const mockMessages: MessageProvider = {
-  async send(channel, to, body, subject) {
-    await db.insert(schema.outbox).values({ channel, to, body, subject });
+  async send(channel, to, body, subject, attachments) {
+    await db.insert(schema.outbox).values({ channel, to, body, subject, attachments: channel === "Email" && attachments?.length ? attachments.map((a) => a.filename) : null });
+  },
+};
+
+/* Mock rule: any account email connects; uploads only record a reference (see archive_files). */
+const mockArchive: ArchiveProvider = {
+  async connect({ account }) {
+    return /\S+@\S+\.\S+/.test(account) ? { ok: true, ref: ref("GD") } : { ok: false, ref: "", reason: "Enter the Google account that will own the archive" };
+  },
+  async upload() {
+    return { ref: ref("GD-F") };
   },
 };
 
@@ -61,4 +79,5 @@ export const services = {
   identity: mockIdentity,
   card: mockCard,
   messages: mockMessages,
+  archive: mockArchive,
 };

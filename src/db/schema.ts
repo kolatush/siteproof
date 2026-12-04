@@ -310,6 +310,7 @@ export const outbox = pgTable("outbox", {
   to: text("to").notNull(),
   subject: text("subject"),
   body: text("body").notNull(),
+  attachments: text("attachments").array(), // file names attached (the real provider sends the files)
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -320,3 +321,47 @@ export const uploads = pgTable("uploads", {
   data: text("data").notNull(), // base64
   createdAt: ts("created_at").notNull().defaultNow(),
 });
+
+/* Project agreements. Version 1 is issued when all three parties have accepted (contractor joins an accepted project);
+   a new version is issued whenever the agreed terms change (stages, prices, dates, advances). Each version keeps the
+   exact terms it was issued with, so its PDF can be rebuilt byte for byte at any time. Emailed to owner and contractor. */
+export const agreements = pgTable("agreements", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  reason: text("reason").notNull(),
+  terms: jsonb("terms").notNull(),
+  termsKey: text("terms_key").notNull(), // what the parties agreed (compared to spot changes)
+  hash: text("hash").notNull(), // sha-256 of the terms, printed on the PDF
+  emailedTo: text("emailed_to").array().notNull().default(sql`'{}'::text[]`),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("agreements_project_version").on(t.projectId, t.version)]);
+
+/* External archive for project files (Google Drive). One row, set by the Super admin. */
+export const storageSettings = pgTable("storage_settings", {
+  id: text("id").primaryKey().default("main"),
+  provider: text("provider").notNull().default("none"), // none | gdrive
+  account: text("account"),
+  space: text("space").notNull().default("shared"), // shared | my
+  spaceName: text("space_name").notNull().default("SiteProof Records"),
+  root: text("root").notNull().default("SiteProof Projects"),
+  pattern: text("pattern").notNull().default("code-name"), // code-name | code
+  folders: text("folders").array().notNull().default(sql`'{agreements,reports,photos,payments}'::text[]`),
+  autoCopy: boolean("auto_copy").notNull().default(true),
+  shareWithParties: boolean("share_with_parties").notNull().default(false),
+  connectedBy: uuid("connected_by").references(() => users.id),
+  connectedAt: ts("connected_at"),
+  lastSyncAt: ts("last_sync_at"),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
+/* Files copied to the external archive (one row per file, so nothing is copied twice). */
+export const archiveFiles = pgTable("archive_files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  itemKey: text("item_key").notNull(),
+  folder: text("folder").notNull(),
+  name: text("name").notNull(),
+  externalRef: text("external_ref"),
+  copiedAt: ts("copied_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("archive_files_item").on(t.itemKey)]);
