@@ -18,7 +18,7 @@ export default async function Page() {
       <section className="card">
         {rows.map((r) => (
           <div className="kv" key={r.id} style={{ alignItems: "start" }}>
-            <span><span className="chip">{r.channel}</span> <b>{r.to}</b>{r.subject ? <span className="mute"> · {r.subject}</span> : null}<div className="sm" style={{ marginTop: 4 }}>{r.body}</div></span>
+            <span><span className="chip">{r.channel}</span> <b>{r.to}</b>{r.subject ? <span className="mute"> · {r.subject}</span> : null}<div className="sm" style={{ marginTop: 4 }}>{r.body}</div>{r.attachments?.length ? <div className="sm mute" style={{ marginTop: 2 }}>Attached: {r.attachments.join(", ")}</div> : null}</span>
             <span className="sm mute">{when(r.createdAt)}</span>
           </div>
         ))}

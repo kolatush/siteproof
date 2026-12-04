@@ -9,6 +9,7 @@ import { services } from "@/lib/services";
 import { addDays, fd, isoDate } from "@/lib/format";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { getProject, requireCap, requireKind } from "./guards";
+import { issueAgreement } from "./agreements";
 
 const stageIn = z.object({
   name: z.string().trim().min(2, "Name every stage"),
@@ -185,6 +186,8 @@ export async function approveSchedule(actor: User | null, projectId: string) {
     await audit(tx, o, "Project dates approved", `${p.code} · ${fd(p.startDate)} – ${fd(p.endDate)}`, p.id);
     if (p.contractorId) await notify(tx, p.contractorId, `${o.name} approved the dates for ${p.name}. Due date: ${fd(p.endDate)}.`, ["WhatsApp"]);
   });
+  // The agreed dates are part of the agreement: issue a new version with them.
+  await issueAgreement(p.id);
 }
 
 export async function requestScheduleChanges(actor: User | null, projectId: string, note: string) {
