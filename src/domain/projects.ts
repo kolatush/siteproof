@@ -3,7 +3,7 @@ import { and, asc, eq, like, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { sha } from "@/lib/auth";
-import { PLANS, REPORTING, type PlanKey } from "@/lib/config";
+import { PLANS, REPORTING, capText, extraMilestoneKobo, isPlanSetupFee, extraNeeded, milestoneCap, type PlanKey } from "@/lib/config";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { addDays, fd, isoDate } from "@/lib/format";
@@ -21,7 +21,8 @@ const projectIn = z.object({
   lat: z.number().optional(), lng: z.number().optional(),
   plan: z.enum(Object.keys(PLANS).filter((k) => !PLANS[k as PlanKey].hidden) as [PlanKey, ...PlanKey[]]),
   escrow: z.boolean(),
-  stages: z.array(stageIn).min(2, "Add at least two stages").max(20),
+  stages: z.array(stageIn).min(1, "Add at least one stage").max(60, "A project can have at most 60 stages"),
+  extraMilestones: z.number().int().min(0).max(50).default(0),
   contractorName: z.string().trim().min(2, "Enter the contractor's name"),
   contractorPhone: z.string().trim().min(6, "Enter the contractor's phone"),
   contractorEmail: z.string().trim().toLowerCase().email("Enter the contractor's email"),
@@ -41,12 +42,16 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
   const o = requireKind(actor, "owner");
   const d = projectIn.parse(input);
   const plan = PLANS[d.plan];
-  const charge = await services.card.charge({ amountKobo: plan.setupKobo, description: `${plan.name} plan setup fee`, cardToken: d.cardToken });
+  // Milestone limits: Starter covers 5, Standard 10, Engineer-grade is unlimited. More stages need extra milestones, paid now.
+  const extra = plan.maxMilestones == null ? 0 : Math.max(d.extraMilestones, extraNeeded(plan, d.stages.length));
+  if (d.stages.length > milestoneCap(plan, extra)) fail(`Your ${plan.name} plan covers ${capText(plan, extra)}. You have ${d.stages.length}.`);
+  const xPrice = extraMilestoneKobo(plan), xTotal = extra * xPrice;
+  const charge = await services.card.charge({ amountKobo: plan.setupKobo + xTotal, description: `${plan.name} plan setup fee${extra ? ` and ${extra} extra milestone${extra === 1 ? "" : "s"}` : ""}`, cardToken: d.cardToken });
   if (!charge.ok) fail("Payment failed: " + charge.reason);
   return db.transaction(async (tx) => {
     const code = await nextCode();
     const [p] = await tx.insert(schema.projects).values({
-      code, name: d.name, address: d.address, lat: d.lat, lng: d.lng, ownerId: o.id, plan: d.plan, escrow: d.escrow, status: "submitted",
+      code, name: d.name, address: d.address, lat: d.lat, lng: d.lng, ownerId: o.id, plan: d.plan, extraMilestones: extra, escrow: d.escrow, status: "submitted",
       contractorInviteName: d.contractorName, contractorInvitePhone: d.contractorPhone, contractorInviteEmail: d.contractorEmail,
       ownerSignedAt: new Date(),
     }).returning();
@@ -57,7 +62,11 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
       projectId: p.id, kind: "setup", label: `${plan.name} plan setup fee`, amount: plan.setupKobo, currency: "NGN", ref: charge.ref,
       cardCost: Math.round(plan.setupKobo * REPORTING.cardPct / 100 + REPORTING.cardFixedKobo),
     });
-    await audit(tx, o, "Project submitted", `${code} · ${d.name}`, p.id);
+    if (extra) await tx.insert(schema.fees).values({
+      projectId: p.id, kind: "setup", label: `Extra project milestones, ${extra} × ₦${(xPrice / 100).toLocaleString("en-GB")} (${plan.name} plan add-on)`, amount: xTotal, currency: "NGN", ref: charge.ref,
+      cardCost: Math.round(xTotal * REPORTING.cardPct / 100),
+    });
+    await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · ${d.stages.length} stages${extra ? ` · ${extra} extra milestones` : ""}`, p.id);
     await notify(tx, o.id, `Project ${code} submitted. SiteProof will review your build plan, then invite ${d.contractorName}.`);
     await notifyAdmins(tx, "super", `New project ${code} (${d.name}) is waiting for you to review and accept.`);
     await notifyAdmins(tx, "finance", `New project ${code} (${d.name}): confirm the ${plan.name} plan setup fee has arrived so it can be accepted.`);
@@ -100,7 +109,7 @@ export async function confirmSetupFee(actor: User | null, projectId: string) {
     const [p] = await tx.update(schema.projects).set({ setupFeeConfirmedBy: a.id, setupFeeConfirmedAt: new Date() })
       .where(and(eq(schema.projects.id, projectId), eq(schema.projects.status, "submitted"), sql`${schema.projects.setupFeeConfirmedAt} is null`)).returning();
     if (!p) fail("This setup fee is already confirmed, or the project was already reviewed");
-    const [fee] = await tx.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")));
+    const fee = (await tx.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")))).find(isPlanSetupFee);
     await audit(tx, a, "Setup fee confirmed", `${p.code}${fee ? ` · ref ${fee.ref ?? "–"}` : ""}`, p.id);
     await notifyAdmins(tx, "super", `Setup fee for ${p.code} (${p.name}) is confirmed. The project is ready to accept.`);
     return p;

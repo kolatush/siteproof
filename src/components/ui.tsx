@@ -28,7 +28,10 @@ export const PROJ: Record<string, [string, string]> = {
 };
 
 export const Chip = ({ c = "", children }: { c?: string; children: ReactNode }) => <span className={`chip ${c}`}>{children}</span>;
-export const Pid = ({ code }: { code: string }) => <span className="pid">{code}</span>;
+/** Project ID tag. With href it opens the project (owner, contractor or admin view). */
+export const Pid = ({ code, href }: { code: string; href?: string }) => href ? <Link className="pid" href={href} title={`Open project ${code}`}>{code}</Link> : <span className="pid">{code}</span>;
+export const pidHref = (who: "owner" | "contractor" | "admin", id: string) => `/${who}/projects/${id}`;
+export const PlanTag = ({ name }: { name: string }) => <span className="plantag" title="Subscribed plan for this project">{name} plan</span>;
 
 export function Due({ end, done, label = "Due" }: { end: string | null | undefined; done?: boolean; label?: string }) {
   if (!end) return null;

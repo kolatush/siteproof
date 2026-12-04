@@ -1,6 +1,7 @@
 import { OwnerShell } from "@/components/OwnerShell";
 import { ProjectPick } from "@/components/ProjectPick";
-import { Chip, Due, SCHED } from "@/components/ui";
+import { Chip, Due, Pid, pidHref, PlanTag, SCHED } from "@/components/ui";
+import { planOf } from "@/lib/config";
 import { requireUser } from "@/lib/session";
 import { projectsForOwner, stagesOf } from "@/lib/queries";
 import { fd, ngn, when } from "@/lib/format";
@@ -17,7 +18,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
     <OwnerShell title="Documents" current="/owner/documents">
       <ProjectPick projects={ps} current={p?.id ?? ""} />
       {p ? <section className="card" style={{ maxWidth: "47.5rem" }}><h2>{p.name}</h2>
-        <div className="kv"><span>Project ID</span><b>{p.code}</b></div>
+        <div className="kv"><span>Project ID</span><Pid code={p.code} href={pidHref("owner", p.id)} /></div>
+        <div className="kv"><span>Subscribed plan</span><PlanTag name={planOf(p.plan).name} /></div>
         <div className="kv"><span>Owner signed the agreement</span><span className="sm">{p.ownerSignedAt ? when(p.ownerSignedAt) : when(p.createdAt)}</span></div>
         <div className="kv"><span>Contractor signed</span><span className={p.contractorSignedAt ? "sm ok" : "sm bad"}>{p.contractorSignedAt ? when(p.contractorSignedAt) : "Not yet"}</span></div>
         <div className="kv"><span>Project dates</span><span className="sm">{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>

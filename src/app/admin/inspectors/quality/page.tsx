@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
-import { Chip, Pid } from "@/components/ui";
+import { Chip, Pid, pidHref } from "@/components/ui";
 import { Score } from "@/components/InspectorBits";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
@@ -41,7 +41,7 @@ export default async function Page() {
             return (
               <tr key={x.id}>
                 <td data-l="Inspector">{u?.name}{seeBank && p?.bankName ? <div className="sm mute">{p.bankName} {mask(p.bankAccount)}</div> : null}</td>
-                <td data-l="Job" className="sm">{pr ? <><Pid code={pr.code} /> {pr.name}</> : null}{st ? `, stage ${st.idx + 1}` : ""}<div className="mute">{when(x.createdAt)}</div></td>
+                <td data-l="Job" className="sm">{pr ? <><Pid code={pr.code} href={pidHref("admin", pr.id)} /> {pr.name}</> : null}{st ? `, stage ${st.idx + 1}` : ""}<div className="mute">{when(x.createdAt)}</div></td>
                 <td data-l="Amount" className="r num">{ngn(x.amount)}</td>
                 <td data-l="Status"><Chip c={PST[x.status]?.[1] ?? ""}>{PST[x.status]?.[0] ?? x.status}</Chip></td>
               </tr>

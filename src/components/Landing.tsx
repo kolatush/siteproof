@@ -65,7 +65,7 @@ export function GetAppLink({ children = "Get the app" }: { children?: React.Reac
   return <a className="linkbtn" href="#getapp" onClick={goApp}>{children}</a>;
 }
 
-type Plan = { key: string; name: string; who: string; setup: number; per: number };
+type Plan = { key: string; name: string; who: string; setup: number; per: number; extra?: number };
 type Fx = { asOf: string; rates: Record<string, number>; names: Record<string, [string, string]> };
 
 const fmt = (naira: number, cur: string, fx: Fx) => {
@@ -94,9 +94,9 @@ export function FromPrice({ naira, fx }: { naira: number; fx: Fx }) {
 }
 
 const FEAT: Record<string, string[]> = {
-  starter: ["Up to 5 payment stages", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments"],
-  standard: ["6 to 10 payment stages", "Everything in Starter", "Due-date alerts for every stage", "Re-inspection if you dispute a report"],
-  engineer: ["Up to 10 payment stages", "A COREN-registered engineer on every visit", "Structural checks on every report", "Everything in Standard"],
+  starter: ["Up to 5 project milestones", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments", "Due-date alerts for every stage", "Re-inspection if you dispute a report"],
+  standard: ["Up to 10 project milestones", "Everything in Starter"],
+  engineer: ["Unlimited project milestones", "A COREN-registered engineer on every visit", "Structural checks on every report", "Everything in Standard"],
 };
 
 /** The Pricing page body: currency picker and plan cards. Prices are set in naira; other currencies are a guide. */
@@ -115,10 +115,12 @@ export function PricingPlans({ plans, fx }: { plans: Plan[]; fx: Fx }) {
             <div className="pprice"><span className="amt">{fmt(p.setup, cur, fx)}</span><span className="sm mute">one-off setup</span></div>
             <div className="pper"><b>{fmt(p.per, cur, fx)}</b> <span className="sm mute">per inspection</span></div>
             <ul className="pfeat">{(FEAT[p.key] ?? []).map((f) => <li key={f}>{f}</li>)}</ul>
+            {p.extra ? <p className="sm mute">Need more? Extra milestones are {fmt(p.extra, cur, fx)} each.</p> : null}
             <Link className={"btn " + (p.key === "standard" ? "act" : "alt")} href="/register">Get started</Link>
           </article>
         ))}
       </div>
+      <p className="sm mute pnote" style={{ textAlign: "center" }}>Each plan covers one project. Starting another project? Choose a plan and pay its setup fee again.</p>
       {cur !== "NGN" ? <p className="sm mute pnote">Amounts in {cur} use the CBN official rate of {fx.asOf} and are a guide; the naira price is what counts.</p> : null}
     </>
   );

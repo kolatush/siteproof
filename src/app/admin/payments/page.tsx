@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
+import { isPlanSetupFee, planOf } from "@/lib/config";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { Chip, Pid } from "@/components/ui";
+import { Chip, Pid, pidHref } from "@/components/ui";
 import { confirmPaymentAction, confirmSetupFeeAction, verifyPaymentAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/rbac";
@@ -33,8 +34,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
       </section>
       {feeWait.length ? <section className="card" id="setup"><h2>Setup fees to confirm ({feeWait.length})</h2>
         <p className="sm mute">The owner paid the plan setup fee by card when submitting the project. Check the money has arrived, then confirm. A Super admin can accept the project only after this.</p>
-        {feeWait.map((p) => { const f = fees.find((x) => x.projectId === p.id && x.kind === "setup"); return (
-          <div className="q" key={p.id}><div><b><Pid code={p.code} /> {p.name}</b><div className="sm mute">{U(p.ownerId)?.name} · {f ? ngn(f.amount) : "–"} · ref {f?.ref ?? "–"} · paid {when(f?.createdAt ?? p.createdAt)}</div></div>
+        {feeWait.map((p) => { const f = fees.find((x) => x.projectId === p.id && isPlanSetupFee(x)); return (
+          <div className="q" key={p.id}><div><b><Pid code={p.code} href={pidHref("admin", p.id)} /> {p.name}</b><div className="sm mute">{planOf(p.plan).name} plan{p.extraMilestones ? ` + ${p.extraMilestones} extra milestones` : ""} · {U(p.ownerId)?.name} · {f ? ngn(f.amount) : "–"} · ref {f?.ref ?? "–"} · paid {when(f?.createdAt ?? p.createdAt)}</div></div>
             <div className="acts"><ActionForm action={confirmSetupFeeAction} hidden={{ projectId: p.id }}><Submit>Confirm setup fee received</Submit></ActionForm></div></div>); })}
       </section> : null}
       {list.length ? list.map((p) => {
@@ -42,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
         const prof = profs.find((q) => q.userId === p.payeeId);
         return (
           <section className="card" key={p.id}>
-            <div className="row between"><div><b>{KIND[p.kind]}</b> · <Pid code={pr.code} /> {pr.name}{st ? ` · stage ${st.idx + 1}: ${st.name}` : ""}</div><span className="num" style={{ fontWeight: 800, fontSize: "1.15rem" }}>{ngn(p.amount)}</span></div>
+            <div className="row between"><div><b>{KIND[p.kind]}</b> · <Pid code={pr.code} href={pidHref("admin", pr.id)} /> {pr.name}{st ? ` · stage ${st.idx + 1}: ${st.name}` : ""}</div><span className="num" style={{ fontWeight: 800, fontSize: "1.15rem" }}>{ngn(p.amount)}</span></div>
             <div className="kv"><span>Reference</span><span>{p.externalRef ?? "–"}</span></div>
             {p.kind === "payout" && x ? <>
               <div className="kv"><span>Inspector</span><span>{U(p.payeeId)?.name}</span></div>

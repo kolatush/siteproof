@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
-import { Chip, Due, PROJ, Pid, SCHED, STAGE, Tile } from "@/components/ui";
+import { Chip, Due, PROJ, Pid, pidHref, SCHED, STAGE, Tile } from "@/components/ui";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { feeKobo, ngn } from "@/lib/format";
@@ -99,7 +99,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
               const other = byContractor ? r.owner : r.contractor;
               return (
                 <tr key={r.p.id}>
-                  <td data-l="Project"><Pid code={r.p.code} /><div>{r.p.name}</div>{r.p.scheduleStatus === "approved" ? <Due end={r.p.endDate} done={r.p.status === "complete"} label="Due" /> : <div><Chip c={SCHED[r.p.scheduleStatus][1]}>{SCHED[r.p.scheduleStatus][0]}</Chip></div>}</td>
+                  <td data-l="Project"><Pid code={r.p.code} href={pidHref("admin", r.p.id)} /><div>{r.p.name}</div>{r.p.scheduleStatus === "approved" ? <Due end={r.p.endDate} done={r.p.status === "complete"} label="Due" /> : <div><Chip c={SCHED[r.p.scheduleStatus][1]}>{SCHED[r.p.scheduleStatus][0]}</Chip></div>}</td>
                   <td data-l={byContractor ? "Owner" : "Contractor"}>{other ? <>{other.name}{other.company ? <div className="sm mute">{other.company}</div> : null}<div><Chip c={USER_ST[other.status][1]}>{USER_ST[other.status][0]}</Chip></div></> : <>{r.p.contractorInviteName}<div className="sm mute">Invited after SiteProof accepts</div></>}</td>
                   <td data-l="Status"><Chip c={PROJ[r.p.status][1]}>{PROJ[r.p.status][0]}</Chip>{r.cur && r.p.status === "active" ? <div className="sm" style={{ marginTop: 4 }}>Stage {r.cur.idx + 1}: {STAGE[r.cur.status][0]}</div> : null}
                     <div className="sm num" style={{ marginTop: 6 }}>{r.paidN} of {r.stagesN} stages paid</div><div className="tr" style={{ marginTop: 4, maxWidth: 140 }}><i style={{ width: `${r.stagesN ? (r.paidN / r.stagesN) * 100 : 0}%` }} /></div></td>

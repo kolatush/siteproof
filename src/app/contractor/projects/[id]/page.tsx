@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ContractorShell } from "@/components/ContractorShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { StageTable } from "@/components/StageTable";
-import { Chip, Due, Pid, SCHED, cStage } from "@/components/ui";
+import { Chip, Due, Pid, pidHref, SCHED, cStage } from "@/components/ui";
 import { requestInspectionAction } from "@/app/actions";
 import { requireUser } from "@/lib/session";
 import { fundedAt, project, stagesOf, user } from "@/lib/queries";
@@ -19,7 +19,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   return (
     <ContractorShell title={p.name} current="">
       <section className="card">
-        <div className="row between"><div><Pid code={p.code} /> <span className="mute">{p.address} · Owner: {o?.name}</span></div><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div>
+        <div className="row between"><div><Pid code={p.code} href={pidHref("contractor", p.id)} /> <span className="mute">{p.address} · Owner: {o?.name}</span></div><Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></div>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set"} <Link className="btn alt small" href={`/contractor/dates?p=${p.id}`}>{approved || p.scheduleStatus === "submitted" ? "View dates" : "Set dates"}</Link></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
       </section>

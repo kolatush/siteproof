@@ -4,7 +4,7 @@ import { DUE_SOON_DAYS } from "@/lib/config";
 import { notesFor } from "@/lib/queries";
 import { when } from "@/lib/format";
 import { BellPop } from "./BellPop";
-import { Due, Pid } from "./ui";
+import { Due, Pid, pidHref } from "./ui";
 
 /** Alert bell: due dates and the latest alerts in a dropdown, instead of a banner on the page. */
 export async function Bell({ userId, projectIds, who, allHref }: { userId: string; projectIds: string[]; who: "owner" | "contractor" | "admin"; allHref?: string }) {
@@ -18,7 +18,7 @@ export async function Bell({ userId, projectIds, who, allHref }: { userId: strin
         <p className="sm mute">{msg}</p>
         {items.map((x) => (
           <div className="kv" key={x.project.id + (x.stage?.id ?? "")}>
-            <span><Pid code={x.project.code} /> {x.project.name}<div className="sm mute">{x.stage ? `Stage ${x.stage.idx + 1}: ${x.stage.name}` : "Whole project"}</div></span>
+            <span><Pid code={x.project.code} href={pidHref(who, x.project.id)} /> {x.project.name}<div className="sm mute">{x.stage ? `Stage ${x.stage.idx + 1}: ${x.stage.name}` : "Whole project"}</div></span>
             <Due end={x.end} />
           </div>
         ))}

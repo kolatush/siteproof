@@ -2,7 +2,7 @@ import Link from "next/link";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ContractorShell } from "@/components/ContractorShell";
-import { Chip, Due, Pid, SCHED, cStage } from "@/components/ui";
+import { Chip, Due, Pid, pidHref, SCHED, cStage } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { fundedAt, projectsForContractor, stagesFor } from "@/lib/queries";
 import { fd, ngn, when } from "@/lib/format";
@@ -21,7 +21,7 @@ export default async function Page() {
         const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx);
         return (
           <section className="card" key={p.id}>
-            <div className="row between"><div><div style={{ marginBottom: 6 }}><Pid code={p.code} /></div><h2>{p.name}</h2><p className="mute">{p.address} · Owner: {owners.find((o) => o.id === p.ownerId)?.name}</p>
+            <div className="row between"><div><div style={{ marginBottom: 6 }}><Pid code={p.code} href={pidHref("contractor", p.id)} /></div><h2>{p.name}</h2><p className="mute">{p.address} · Owner: {owners.find((o) => o.id === p.ownerId)?.name}</p>
               <p className="sm">Project dates: <b>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "not set"}</b> <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip> {p.scheduleStatus === "approved" ? <Due end={p.endDate} done={p.status === "complete"} label="Project due" /> : null} <Link className="btn alt small" href={`/contractor/dates?p=${p.id}`}>{p.scheduleStatus === "approved" || p.scheduleStatus === "submitted" ? "View dates" : "Set dates"}</Link></p></div>
               <Chip>{mine.filter((s) => s.status === "paid").length} of {mine.length} stages paid</Chip></div>
             <div className="scroll"><table className="stack"><thead><tr><th>Stage</th><th>Complete means</th><th className="r">Amount</th><th>Status</th></tr></thead><tbody>

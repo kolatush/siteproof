@@ -1,4 +1,5 @@
 import "server-only";
+import { isPlanSetupFee, planOf } from "@/lib/config";
 import { desc } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { can } from "@/lib/rbac";
@@ -22,8 +23,8 @@ export async function adminData(a: User) {
   const U = (id?: string | null) => users.find((u) => u.id === id);
   const KIND: Record<string, string> = { fund: "escrow funding", release: "stage release", payout: "inspector payout" };
   const q: QItem[] = [];
-  const feeOf = (id: string) => feeRows.find((f) => f.projectId === id && f.kind === "setup");
-  if (can(role, "confirm")) ps.filter((p) => p.status === "submitted" && !p.setupFeeConfirmedAt).forEach((p) => { const f = feeOf(p.id); q.push({ k: "f" + p.id, title: "Confirm setup fee: " + p.name, sub: `${p.code} · ${U(p.ownerId)?.name ?? ""} · ${f ? ngn(f.amount) : ""} paid by card${f?.ref ? " · ref " + f.ref : ""}. The project can be accepted only after you confirm.`, href: "/admin/payments#setup", need: ["Confirm setup fee", `${p.code} · ${p.name}`] }); });
+  const feeOf = (id: string) => feeRows.find((f) => f.projectId === id && isPlanSetupFee(f));
+  if (can(role, "confirm")) ps.filter((p) => p.status === "submitted" && !p.setupFeeConfirmedAt).forEach((p) => { const f = feeOf(p.id); q.push({ k: "f" + p.id, title: "Confirm setup fee: " + p.name, sub: `${p.code} · ${planOf(p.plan).name} plan · ${U(p.ownerId)?.name ?? ""} · ${f ? ngn(f.amount) : ""} paid by card${f?.ref ? " · ref " + f.ref : ""}. The project can be accepted only after you confirm.`, href: "/admin/payments#setup", need: ["Confirm setup fee", `${p.code} · ${p.name}`] }); });
   if (can(role, "accept")) ps.filter((p) => p.status === "submitted" && p.setupFeeConfirmedAt).forEach((p) => q.push({ k: "a" + p.id, title: "Accept new project: " + p.name, sub: `${p.code} · ${U(p.ownerId)?.name ?? ""} · setup fee confirmed`, href: `/admin/projects/${p.id}`, need: ["Accept new project", `${p.code} · ${p.name}`] }));
   if (can(role, "kyc")) owners.filter((o) => o.status === "pending").forEach((o) => q.push({ k: "o" + o.id, title: "Approve owner: " + o.name, sub: "NIN and BVN verified", href: "/admin/owners", need: ["Approve owner", o.name] }));
   if (can(role, "onboard")) inspectors.filter((i) => i.status === "pending").forEach((i) => q.push({ k: "i" + i.id, title: "Verify and activate inspector: " + i.name, sub: "Profile submitted", href: "/admin/inspectors/onboard", need: ["Verify inspector", i.name] }));

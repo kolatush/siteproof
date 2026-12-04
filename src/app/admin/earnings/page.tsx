@@ -1,8 +1,8 @@
 import { AdminShell } from "@/components/AdminShell";
-import { Bars, Pid, Tile } from "@/components/ui";
+import { Bars, Pid, pidHref, Tile } from "@/components/ui";
 import { requireAdmin } from "@/lib/adminGuard";
 import { allEarnings } from "@/domain/reports";
-import { ESCROW, REPORTING } from "@/lib/config";
+import { ESCROW, REPORTING, planOf } from "@/lib/config";
 import { ngn } from "@/lib/format";
 
 export const metadata = { title: "Company earnings" };
@@ -29,7 +29,7 @@ export default async function Page() {
       <section className="card"><h2>By project</h2>
         <div className="scroll"><table className="stack"><thead><tr><th>Project ID</th><th>Project</th><th className="r">Revenue</th><th className="r">Inspectors</th><th className="r">Other costs</th><th className="r">Kept</th><th className="r">Share</th></tr></thead><tbody>
           {rows.map(({ project: p, e }) => (
-            <tr key={p.id}><td data-l="Project ID"><Pid code={p.code} /></td><td data-l="Project">{p.name}</td><td data-l="Revenue" className="r num">{ngn(e.revenue)}</td><td data-l="Inspectors" className="r num">{ngn(e.inspectorPay)}</td><td data-l="Other costs" className="r num">{ngn(e.otherCosts)}</td><td data-l="Kept" className="r num">{ngn(e.kept)}</td><td data-l="Share" className="r num"><b>{e.revenue ? pc((e.kept / e.revenue) * 100) : "–"}</b></td></tr>
+            <tr key={p.id}><td data-l="Project ID"><Pid code={p.code} href={pidHref("admin", p.id)} /></td><td data-l="Project">{p.name}<div className="sm mute">{planOf(p.plan).name} plan</div></td><td data-l="Revenue" className="r num">{ngn(e.revenue)}</td><td data-l="Inspectors" className="r num">{ngn(e.inspectorPay)}</td><td data-l="Other costs" className="r num">{ngn(e.otherCosts)}</td><td data-l="Kept" className="r num">{ngn(e.kept)}</td><td data-l="Share" className="r num"><b>{e.revenue ? pc((e.kept / e.revenue) * 100) : "–"}</b></td></tr>
           ))}
           <tr className="tot"><td data-l="Total" colSpan={2}>All projects</td><td data-l="Revenue" className="r num">{ngn(t.revenue)}</td><td data-l="Inspectors" className="r num">{ngn(t.inspectorPay)}</td><td data-l="Other costs" className="r num">{ngn(t.otherCosts)}</td><td data-l="Kept" className="r num">{ngn(t.kept)}</td><td data-l="Share" className="r num">{pc(share)}</td></tr>
         </tbody></table></div>
