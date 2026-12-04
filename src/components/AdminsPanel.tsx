@@ -27,7 +27,7 @@ export async function AdminsPanel({ a }: { a: User }) {
         </tbody></table></div>
       </section>
       <section className="card"><h2>Add an admin</h2>
-        <ul className="sm">{roles.map(([k, r]) => <li key={k}><b>{r.title}:</b> {k === "super" ? "everything, including accepting projects, onboarding inspectors and managing admins." : k === "project" ? "projects, inspections and inspectors, and verifies payments." : "confirms payments after a Project admin verifies them, and sees financial reports."}</li>)}</ul>
+        <ul className="sm">{roles.map(([k, r]) => <li key={k}><b>{r.title}:</b> {k === "super" ? "everything, including accepting projects, onboarding inspectors and managing admins." : k === "project" ? "projects, inspections and inspectors, and verifies payments out (advances, releases, payouts)." : "verifies escrow funding (which starts a stage), confirms payments out after a Project admin verifies them, and sees financial reports."}</li>)}</ul>
         <ActionForm action={createAdminAction}>
           <div className="grid2">
             <div className="field"><label htmlFor="aname">Full name</label><input id="aname" name="name" required /></div>

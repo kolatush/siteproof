@@ -100,14 +100,14 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
       total: ["Total", "", "", t.revenue ?? 0, -(t.inspectorPay ?? 0), -(t.otherCosts ?? 0), t.kept ?? 0, t.revenue ? (t.kept ?? 0) / t.revenue : 0] };
   }
   if (key === "escrow") {
-    const done = (kind: "fund" | "release", pid: string) => sum(D.pays.filter((x) => x.kind === kind && x.projectId === pid && x.status === "confirmed" && x.confirmedAt && x.confirmedAt <= to), (x) => x.amount);
-    const rows = D.projects.map((p) => { const tot = sum(D.stages.filter((s) => s.projectId === p.id), (s) => s.amount), f = done("fund", p.id), r = done("release", p.id); return { c: [p.code, p.name, planName(p.id), tot, f, r, f - r, Math.max(0, tot - f)] }; });
+    const done = (kind: "fund" | "advance" | "release", pid: string) => sum(D.pays.filter((x) => x.kind === kind && x.projectId === pid && x.status === "confirmed" && x.confirmedAt && x.confirmedAt <= to), (x) => x.amount);
+    const rows = D.projects.map((p) => { const tot = sum(D.stages.filter((s) => s.projectId === p.id), (s) => s.amount), f = done("fund", p.id), r = done("release", p.id) + done("advance", p.id); return { c: [p.code, p.name, planName(p.id), tot, f, r, f - r, Math.max(0, tot - f)] }; });
     return { key, title: "Escrow statement (client money)", note: `Held by the licensed escrow partner, not SiteProof, as at ${dstr(to)}.`, cols: [["Project ID", "t"], ["Project", "t"], ["Plan", "t"], ["Contract value", "n"], ["Funded", "n"], ["Released", "n"], ["Held by partner", "n"], ["Not yet funded", "n"]], rows,
       total: ["Total", "", "", ...[3, 4, 5, 6, 7].map((i) => sum(rows, (r) => r.c[i] as number))] };
   }
   if (key === "stagepay") {
     const rows = D.pays.filter((x) => x.kind !== "payout" && inP(payDate(x))).sort((a, b) => +payDate(a) - +payDate(b))
-      .map((x) => ({ c: [dstr(payDate(x)), where(x), planName(x.projectId), x.kind === "fund" ? "Escrow funding" : "Release to contractor", x.externalRef ?? "", x.amount, name(x.verifiedBy), name(x.confirmedBy), ST[x.status]] }));
+      .map((x) => ({ c: [dstr(payDate(x)), where(x), planName(x.projectId), x.kind === "fund" ? "Escrow funding" : x.kind === "advance" ? "Advance to contractor" : "Release to contractor", x.externalRef ?? "", x.amount, name(x.verifiedBy), name(x.confirmedBy), ST[x.status]] }));
     return { key, title: "Stage payments register", note: "Escrow fundings and releases, with the project's plan and who verified and confirmed each one.", cols: [["Date", "t"], ["Project and stage", "t"], ["Plan", "t"], ["Type", "t"], ["Reference", "t"], ["Amount", "n"], ["Verified by", "t"], ["Confirmed by", "t"], ["Status", "t"]], rows,
       total: ["Total", "", "", "", "", sum(rows, (r) => r.c[5] as number), "", "", ""] };
   }
@@ -117,10 +117,10 @@ export async function buildReport(key: ReportKey, pk: PeriodKey, data?: Data, no
     return { key, title: "Inspector payouts", note: "Inspection fees owed or paid to inspectors.", cols: [["Date", "t"], ["Inspector", "t"], ["Project and stage", "t"], ["Amount", "n"], ["Status", "t"], ["Verified by", "t"], ["Confirmed by", "t"]], rows,
       total: ["Total", "", "", sum(rows, (r) => r.c[3] as number), "", "", ""] };
   }
-  const K: Record<string, string> = { fund: "Escrow funding", release: "Release to contractor", payout: "Inspector payout" };
+  const K: Record<string, string> = { fund: "Escrow funding", advance: "Advance to contractor", release: "Release to contractor", payout: "Inspector payout" };
   const rows = D.pays.filter((x) => x.status === "pending" || x.status === "verified").sort((a, b) => +a.createdAt - +b.createdAt)
     .map((x) => ({ c: [K[x.kind], where(x), x.kind === "payout" ? name(x.payeeId) : "", x.amount, x.status === "verified" ? "Confirmation" : "Verification", name(x.verifiedBy), dstr(x.createdAt)] }));
-  return { key: "outstanding", title: "Payments awaiting approval", note: `As at ${dstr(now)}. Every payment needs a Project admin to verify it and a different admin to confirm it.`, cols: [["Type", "t"], ["For", "t"], ["Payee", "t"], ["Amount", "n"], ["Waiting for", "t"], ["Verified by", "t"], ["Since", "t"]], rows,
+  return { key: "outstanding", title: "Payments awaiting approval", note: `As at ${dstr(now)}. Escrow funding needs one check by a Finance or Super admin. Every payment out needs a Project admin to verify it and a different admin to confirm it.`, cols: [["Type", "t"], ["For", "t"], ["Payee", "t"], ["Amount", "n"], ["Waiting for", "t"], ["Verified by", "t"], ["Since", "t"]], rows,
     total: ["Total", "", "", sum(rows, (r) => r.c[3] as number), "", "", ""] };
 }
 

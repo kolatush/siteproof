@@ -21,11 +21,11 @@ export async function adminData(a: User) {
   const P = (id: string) => ps.find((p) => p.id === id);
   const S = (id?: string | null) => ss.find((s) => s.id === id);
   const U = (id?: string | null) => users.find((u) => u.id === id);
-  const KIND: Record<string, string> = { fund: "escrow funding", release: "stage release", payout: "inspector payout" };
+  const KIND: Record<string, string> = { fund: "escrow funding", advance: "stage advance", release: "stage release", payout: "inspector payout" };
   const q: QItem[] = [];
   const feeOf = (id: string) => feeRows.find((f) => f.projectId === id && isPlanSetupFee(f));
-  if (can(role, "confirm")) ps.filter((p) => p.status === "submitted" && !p.setupFeeConfirmedAt).forEach((p) => { const f = feeOf(p.id); q.push({ k: "f" + p.id, title: "Confirm setup fee: " + p.name, sub: `${p.code} · ${planOf(p.plan).name} plan · ${U(p.ownerId)?.name ?? ""} · ${f ? ngn(f.amount) : ""} paid by card${f?.ref ? " · ref " + f.ref : ""}. The project can be accepted only after you confirm.`, href: "/admin/payments#setup", need: ["Confirm setup fee", `${p.code} · ${p.name}`] }); });
-  if (can(role, "accept")) ps.filter((p) => p.status === "submitted" && p.setupFeeConfirmedAt).forEach((p) => q.push({ k: "a" + p.id, title: "Accept new project: " + p.name, sub: `${p.code} · ${U(p.ownerId)?.name ?? ""} · setup fee confirmed`, href: `/admin/projects/${p.id}`, need: ["Accept new project", `${p.code} · ${p.name}`] }));
+  if (can(role, "confirm")) ps.filter((p) => p.status === "submitted" && !p.setupFeeConfirmedAt).forEach((p) => { const f = feeOf(p.id); q.push({ k: "f" + p.id, title: "Confirm setup fee: " + p.name, sub: `${p.code} · ${planOf(p.plan).name} plan · ${U(p.ownerId)?.name ?? ""} · ${f ? ngn(f.amount) : ""} paid by card${f?.ref ? " · ref " + f.ref : ""}. ${p.paymentModel === "advance" ? "Agreed advance per stage: confirming invites the contractor to propose stages." : "The project can be accepted only after you confirm."}`, href: "/admin/payments#setup", need: ["Confirm setup fee", `${p.code} · ${p.name}`] }); });
+  if (can(role, "accept")) ps.filter((p) => p.status === "submitted" && p.setupFeeConfirmedAt && p.paymentModel !== "advance").forEach((p) => q.push({ k: "a" + p.id, title: "Accept new project: " + p.name, sub: `${p.code} · ${U(p.ownerId)?.name ?? ""} · setup fee confirmed`, href: `/admin/projects/${p.id}`, need: ["Accept new project", `${p.code} · ${p.name}`] }));
   if (can(role, "kyc")) owners.filter((o) => o.status === "pending").forEach((o) => q.push({ k: "o" + o.id, title: "Approve owner: " + o.name, sub: "NIN and BVN verified", href: "/admin/owners", need: ["Approve owner", o.name] }));
   if (can(role, "onboard")) inspectors.filter((i) => i.status === "pending").forEach((i) => q.push({ k: "i" + i.id, title: "Verify and activate inspector: " + i.name, sub: "Profile submitted", href: "/admin/inspectors/onboard", need: ["Verify inspector", i.name] }));
   if (can(role, "project")) {
@@ -35,13 +35,16 @@ export async function adminData(a: User) {
     ss.filter((s) => s.status === "disputed").forEach((s) => st(s, "d", "Assign a different inspector to re-check"));
     ss.filter((s) => s.status === "decision").forEach((s) => st(s, "x", "Decide the dispute"));
   }
+  // Funding (money in) is verified in one step by Finance or Super. Money out needs a Project admin, then a different confirming admin.
   const open = pays.filter((p) => p.status === "pending" || p.status === "verified");
-  const toVerify = pays.filter((p) => p.status === "pending"), toConfirm = pays.filter((p) => p.status === "verified");
+  const funds = open.filter((p) => p.kind === "fund");
+  const toVerify = open.filter((p) => p.kind !== "fund" && p.status === "pending"), toConfirm = open.filter((p) => p.kind !== "fund" && p.status === "verified");
   const payFor = (p: (typeof pays)[number]) => p.kind === "payout" ? `${U(p.payeeId)?.name ?? ""} · ${ngn(p.amount)}` : `${P(p.projectId)?.code} · stage ${(S(p.stageId)?.idx ?? 0) + 1}`;
+  if (can(role, "confirm")) funds.forEach((p) => q.push({ k: "c" + p.id, title: "Verify the escrow partner holds the funds (starts the stage)", sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}${p.externalRef ? " · ref " + p.externalRef : ""}`, href: "/admin/payments?f=open#" + p.id, need: ["Verify escrow funding", payFor(p)] }));
   if (can(role, "verify")) toVerify.forEach((p) => q.push({ k: "v" + p.id, title: `Verify ${KIND[p.kind]} before Finance confirms`, sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=pending", need: [`Verify ${KIND[p.kind]}`, payFor(p)] }));
-  if (can(role, "confirm")) toConfirm.filter((p) => p.verifiedBy !== a.id).forEach((p) => q.push({ k: "c" + p.id, title: p.kind === "fund" ? "Confirm the escrow partner holds the funds" : p.kind === "release" ? "Send the release instruction to the escrow partner" : "Confirm the inspector payout", sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=verified", need: [`Confirm ${KIND[p.kind]}`, payFor(p)] }));
-  const payPending = open.filter((p) => (p.status === "verified" ? can(role, "confirm") && p.verifiedBy !== a.id : can(role, "verify"))).length;
-  return { role, ps, ss, pays, ins, users, owners, inspectors, admins, feeRows, disputes, audit, queue: q, toVerify, toConfirm, payPending, P, S, U };
+  if (can(role, "confirm")) toConfirm.filter((p) => p.verifiedBy !== a.id).forEach((p) => q.push({ k: "c" + p.id, title: p.kind === "advance" ? "Send the advance instruction to the escrow partner" : p.kind === "release" ? "Send the release instruction to the escrow partner" : "Confirm the inspector payout", sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=verified", need: [`Confirm ${KIND[p.kind]}`, payFor(p)] }));
+  const payPending = open.filter((p) => (p.kind === "fund" ? can(role, "confirm") : p.status === "verified" ? can(role, "confirm") && p.verifiedBy !== a.id : can(role, "verify"))).length;
+  return { role, ps, ss, pays, ins, users, owners, inspectors, admins, feeRows, disputes, audit, queue: q, funds, toVerify, toConfirm, payPending, P, S, U };
 }
 export type AdminData = Awaited<ReturnType<typeof adminData>>;
 
