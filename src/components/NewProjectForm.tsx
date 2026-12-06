@@ -33,7 +33,9 @@ export function NewProjectForm({ templates, plans, models }: { templates: Record
   const extra = plan.max == null ? 0 : Math.max(wantExtra, needed);
   const cap = plan.max == null ? Infinity : plan.max + extra;
   const atCap = plan.max != null && rows.length >= plan.max;
-  const due = plan.setup + extra * plan.extra;
+  // Inspection fees are prepaid: one per stage. On the advance plan they are paid when the owner agrees the stages.
+  const nInsp = adv ? 0 : rows.length;
+  const due = plan.setup + extra * plan.extra + nInsp * plan.per;
   const toCheckout = () => {
     const el = form.current?.closest("form");
     if (el && !el.reportValidity()) return;
@@ -130,7 +132,7 @@ export function NewProjectForm({ templates, plans, models }: { templates: Record
                   </div>
                   <span className="sm">This project will allow <b>{capLine(plan, extra)}</b>.</span>
                 </div>
-                <p className="sm mute" style={{ margin: "8px 0 0" }}>Inspections on extra milestones are charged at the plan&apos;s {naira(plan.per)} per inspection, like every other stage.</p></div>
+                <p className="sm mute" style={{ margin: "8px 0 0" }}>Inspections on extra milestones are prepaid at the plan&apos;s {naira(plan.per)} per inspection, like every other stage.</p></div>
                 : <div className="cobox"><h3>Unlimited milestones</h3><p className="sm" style={{ margin: 0 }}>Engineer-grade has no milestone limit, so there&apos;s nothing extra to add.</p></div>}
               <div className="cobox"><h3>Payment</h3>
                 <label className="check"><input type="checkbox" name="escrow" defaultChecked /><span>Use the escrow partner for stage payments (recommended)</span></label>
@@ -142,9 +144,10 @@ export function NewProjectForm({ templates, plans, models }: { templates: Record
               <table><tbody>
                 <tr><td className="sm">{plan.name} plan setup fee (covers {capLine(plan)})</td><td className="r num">{naira(plan.setup)}</td></tr>
                 {extra ? <tr><td className="sm">Extra project milestones: {extra} × {naira(plan.extra)}</td><td className="r num">{naira(extra * plan.extra)}</td></tr> : null}
+                {nInsp ? <tr><td className="sm">Inspection fees, prepaid: {nInsp} stage{nInsp === 1 ? "" : "s"} × {naira(plan.per)}</td><td className="r num">{naira(nInsp * plan.per)}</td></tr> : null}
                 <tr className="tot"><td><b>Total</b></td><td className="r num"><b>{naira(due)}</b></td></tr>
               </tbody></table>
-              <p className="sm mute">Paid to SiteProof. Stage money goes to the escrow partner later, stage by stage.</p>
+              <p className="sm mute">Paid to SiteProof. {adv ? `Inspection fees (${naira(plan.per)} per stage) are prepaid when you agree the stages.` : "One inspection per stage is included."} Spot-checks you ask for cost {naira(plan.per)} each, and a dispute re-inspection {naira(Math.round(plan.per / 2))}. Stage money goes to the escrow partner later, stage by stage.</p>
               <Submit>Pay {naira(due)} and submit project</Submit>
             </aside>
           </div>

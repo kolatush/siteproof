@@ -10,6 +10,7 @@ import { addDays, fd, isoDate } from "@/lib/format";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { getProject, requireCap, requireKind } from "./guards";
 import { issueAgreement } from "./agreements";
+import { geoDefault, planNow } from "./settings";
 
 const stageIn = z.object({
   name: z.string().trim().min(2, "Name every stage"),
@@ -33,6 +34,7 @@ const projectIn = z.object({
   agree: z.literal(true, { message: "Sign the milestone agreement to submit" }),
 });
 
+const ngnK = (k: number) => `₦${Math.round(k / 100).toLocaleString("en-GB")}`;
 async function nextCode(city = "LAG") {
   const year = new Date().getFullYear(), prefix = `SP-${city}-${year}-`;
   const r = await db.select({ code: schema.projects.code }).from(schema.projects).where(like(schema.projects.code, prefix + "%"));
@@ -40,11 +42,13 @@ async function nextCode(city = "LAG") {
   return prefix + String(n).padStart(4, "0");
 }
 
-/** Owner submits a project with its build plan. Charges the setup fee; the Super admin is notified to review it. */
+/** Owner submits a project with its build plan. Charges the setup fee plus, on pay on approval, one prepaid inspection per stage
+    (stages × per-inspection fee). The prices and geo-tag radius in force today are frozen on the project. */
 export async function createProject(actor: User | null, input: z.input<typeof projectIn>) {
   const o = requireKind(actor, "owner");
   const d = projectIn.parse(input);
-  const plan = PLANS[d.plan];
+  const plan = await planNow(d.plan);
+  const geo = await geoDefault();
   const adv = d.paymentModel === "advance";
   if (adv) d.stages = [];
   else if (!d.stages.length) fail("Add at least one stage");
@@ -52,12 +56,14 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
   const extra = plan.maxMilestones == null ? 0 : Math.max(d.extraMilestones, extraNeeded(plan, d.stages.length));
   if (d.stages.length > milestoneCap(plan, extra)) fail(`Your ${plan.name} plan covers ${capText(plan, extra)}. You have ${d.stages.length}.`);
   const xPrice = extraMilestoneKobo(plan), xTotal = extra * xPrice;
-  const charge = await services.card.charge({ amountKobo: plan.setupKobo + xTotal, description: `${plan.name} plan setup fee${extra ? ` and ${extra} extra milestone${extra === 1 ? "" : "s"}` : ""}`, cardToken: d.cardToken });
+  // Inspection fees are prepaid: one inspection per stage. On the advance plan they're paid when the owner agrees the stages.
+  const nInsp = adv ? 0 : d.stages.length, inspTotal = nInsp * plan.perInspectionKobo;
+  const charge = await services.card.charge({ amountKobo: plan.setupKobo + xTotal + inspTotal, description: `${plan.name} plan setup fee${extra ? ` and ${extra} extra milestone${extra === 1 ? "" : "s"}` : ""}${nInsp ? ` and ${nInsp} prepaid inspection${nInsp === 1 ? "" : "s"}` : ""}`, cardToken: d.cardToken });
   if (!charge.ok) fail("Payment failed: " + charge.reason);
   return db.transaction(async (tx) => {
     const code = await nextCode();
     const [p] = await tx.insert(schema.projects).values({
-      code, name: d.name, address: d.address, lat: d.lat, lng: d.lng, ownerId: o.id, plan: d.plan, extraMilestones: extra, escrow: d.escrow, paymentModel: d.paymentModel, status: "submitted",
+      code, name: d.name, address: d.address, lat: d.lat, lng: d.lng, ownerId: o.id, plan: d.plan, extraMilestones: extra, setupKobo: plan.setupKobo, perInspectionKobo: plan.perInspectionKobo, geoRadiusM: geo, escrow: d.escrow, paymentModel: d.paymentModel, status: "submitted",
       contractorInviteName: d.contractorName, contractorInvitePhone: d.contractorPhone, contractorInviteEmail: d.contractorEmail,
       ownerSignedAt: new Date(),
     }).returning();
@@ -71,6 +77,10 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
     if (extra) await tx.insert(schema.fees).values({
       projectId: p.id, kind: "setup", label: `Extra project milestones, ${extra} × ₦${(xPrice / 100).toLocaleString("en-GB")} (${plan.name} plan add-on)`, amount: xTotal, currency: "NGN", ref: charge.ref,
       cardCost: Math.round(xTotal * REPORTING.cardPct / 100),
+    });
+    if (nInsp) await tx.insert(schema.fees).values({
+      projectId: p.id, kind: "inspection", label: `Inspection fees prepaid, ${nInsp} stage${nInsp === 1 ? "" : "s"} × ${ngnK(plan.perInspectionKobo)}`, amount: inspTotal, currency: "NGN", ref: charge.ref,
+      cardCost: Math.round(inspTotal * REPORTING.cardPct / 100),
     });
     if (adv) {
       await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · agreed advance per stage${extra ? ` · ${extra} extra milestones` : ""}`, p.id);

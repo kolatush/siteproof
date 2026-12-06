@@ -33,7 +33,7 @@ const demoPhoto = async () => {
   return key;
 };
 await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
-  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads restart identity cascade`);
+  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, spot_checks, app_settings restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>
   (await db.insert(schema.users).values({ kind: "admin", adminRole: role, name, email, status: "active", passwordHash: await hashPassword("Admin#2026") }).returning())[0];

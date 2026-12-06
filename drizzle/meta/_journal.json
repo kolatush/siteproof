@@ -99,6 +99,13 @@
       "when": 1796398909425,
       "tag": "0014_advance_plan",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796594886639,
+      "tag": "0015_fees_spots_settings",
+      "breakpoints": true
     }
   ]
 }

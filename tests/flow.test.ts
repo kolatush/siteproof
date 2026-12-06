@@ -151,7 +151,8 @@ describe("SiteProof end-to-end workflow", () => {
     const ins = await st.assignInspector(projA, stages[1].id, insp.id);
     await st.submitReport(insp, ins.id, { verdict: "pass", notes: "Blockwork to DPC done.", ...site, media: photos() });
     await st.publishReport(projA, ins.id);
-    await st.disputeStage(owner, stages[1].id, "The oversite concrete is cracked in two rooms.");
+    await expect(st.disputeStage(owner, stages[1].id, "The oversite concrete is cracked in two rooms.")).rejects.toThrow("Add a card");
+    await st.disputeStage(owner, stages[1].id, "The oversite concrete is cracked in two rooms.", "tok_ok");
     await expect(st.assignReinspection(projA, stages[1].id, insp.id)).rejects.toThrow("different inspector");
     const re = await st.assignReinspection(projA, stages[1].id, insp2.id);
     await st.submitReport(insp2, re.id, { verdict: "fail", notes: "Cracks confirmed in rooms 2 and 3.", ...site, media: photos() });

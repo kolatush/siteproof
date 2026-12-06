@@ -60,9 +60,10 @@ describe("Agreed advance per stage", () => {
     const [r1] = await adv.proposalsOf(db, project.id);
     expect(r1.decision).toBe("changes");
     expect(r1.notes).toEqual({ "0": "60% is too high, 40% please" });
-    await expect(adv.acceptProposal(owner, project.id)).rejects.toThrow("no proposal waiting");
+    await expect(adv.acceptProposal(owner, project.id, "tok_ok")).rejects.toThrow("no proposal waiting");
     expect(await adv.submitProposal(contractor, project.id, round(40))).toBe(2);
-    await adv.acceptProposal(owner, project.id);
+    await expect(adv.acceptProposal(owner, project.id)).rejects.toThrow("Add a card");
+    await adv.acceptProposal(owner, project.id, "tok_ok");
     const ss = await db.select().from(schema.stages).where(eq(schema.stages.projectId, project.id)).orderBy(asc(schema.stages.idx));
     expect(ss.map((s) => [s.amount, s.advancePct, s.plannedStart])).toEqual([[1_000_000_000, 40, day(5)], [800_000_000, 0, day(21)]]);
     const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, project.id));

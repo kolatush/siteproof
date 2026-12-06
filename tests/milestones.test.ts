@@ -32,7 +32,7 @@ describe("Plan milestone limits", () => {
     const p = await pr.createProject(owner, { ...base, name: "Small build", plan: "starter", stages: stages(7) });
     expect(p.extraMilestones).toBe(2);
     const fees = await db.select().from(schema.fees).where(eq(schema.fees.projectId, p.id));
-    expect(fees.map((f) => f.amount).sort()).toEqual([12_000_000, 30_000_000]);
+    expect(fees.map((f) => f.amount).sort()).toEqual([12_000_000, 30_000_000, 63_000_000]); // extras, setup, 7 × ₦90,000 inspections prepaid
     expect(fees.find((f) => f.amount === 12_000_000)?.label).toMatch(/^Extra project milestones, 2 ×/);
   });
 
@@ -45,7 +45,7 @@ describe("Plan milestone limits", () => {
     const p = await pr.createProject(owner, { ...base, name: "Big build", plan: "engineer", stages: stages(14), extraMilestones: 4 });
     expect(p.extraMilestones).toBe(0);
     const fees = await db.select().from(schema.fees).where(eq(schema.fees.projectId, p.id));
-    expect(fees).toHaveLength(1);
+    expect(fees.map((f) => f.kind).sort()).toEqual(["inspection", "setup"]);
   });
 
   it("gives every project its own plan and setup payment", async () => {

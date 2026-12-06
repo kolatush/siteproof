@@ -11,6 +11,8 @@ export type Terms = {
   model: "escrow" | "advance";
   code: string; ref: string; name: string; address: string; pin: [number, number] | null;
   plan: string; escrow: boolean; extraMilestones: number;
+  /** Prices and geo-tag radius frozen on the project (missing on agreements issued before they were added). */
+  setupKobo?: number; perInspectionKobo?: number; geoRadiusM?: number;
   start: string | null; end: string | null;
   owner: { name: string; email: string; phone: string; country: string; idv: string };
   contractor: { name: string; company: string; email: string; phone: string; bank: string; idv: string };
@@ -23,7 +25,7 @@ const stamp = (t: Date | string) => new Date(t).toLocaleString("en-GB", { day: "
 const advAmt = (s: Terms["stages"][number]) => Math.round((s.amount * s.adv) / 100);
 
 export function agreementPdf(s: Terms, meta: PdfMeta): Buffer {
-  const W = 595, H = 842, M = 46, CW = W - 2 * M, pages: string[][] = [], draft = meta.draft, pl = planOf(s.plan), adv = s.model === "advance";
+  const W = 595, H = 842, M = 46, CW = W - 2 * M, pages: string[][] = [], draft = meta.draft, pl = { ...planOf(s.plan), ...(s.setupKobo ? { setupKobo: s.setupKobo } : {}), ...(s.perInspectionKobo ? { perInspectionKobo: s.perInspectionKobo } : {}) }, R = s.geoRadiusM ?? SITE_RADIUS_M, adv = s.model === "advance";
   let ops: string[] = [], y = 0;
   const cl = (v: unknown) => String(v ?? "").replace(/₦/g, "NGN ").replace(/[–—]/g, "-").replace(/·/g, "-");
   const INK: Record<string, string> = { mute: "0.3 0.37 0.41", white: "1 1 1", ink: "0.07 0.14 0.18" };
@@ -114,14 +116,15 @@ export function agreementPdf(s: Terms, meta: PdfMeta): Buffer {
   h2("6. Inspections");
   list([
     'When a stage matches its "Complete means" description, the contractor requests an inspection in SiteProof.',
-    `SiteProof assigns an independent inspector${s.plan === "engineer" || s.plan === "premium" ? " (a COREN-registered engineer)" : ""} who visits within ${INSPECTION_DEADLINE_HOURS} hours. Photos and video are taken in the SiteProof camera, stamped with GPS location and time, and must be within ${SITE_RADIUS_M} m of the site pin.`,
-    "SiteProof may order unannounced spot-checks. The owner and contractor can't choose, pay or message inspectors.",
+    `SiteProof assigns an independent inspector${s.plan === "engineer" || s.plan === "premium" ? " (a COREN-registered engineer)" : ""} who visits within ${INSPECTION_DEADLINE_HOURS} hours. Photos and video are taken in the SiteProof camera, stamped with GPS location and time, and must be within ${R} m of the site pin.`,
+    "SiteProof may order unannounced spot-checks. The owner can also ask and pay for one, describing what to check. The contractor is told only if the owner sends them issues to fix; the contractor then fixes them and confirms closure. Work is paused only if the owner asks and SiteProof applies it.",
+    "The owner and contractor can't choose or message inspectors.",
     "Reports confirm that the work is in place as described. They are not a structural safety or building code certificate.",
   ]);
   h2("7. Approval and disputes");
   list([
     "The owner approves the published report, which releases the payment, or disputes it with reasons.",
-    "A dispute freezes that stage. A different inspector re-inspects, then SiteProof decides. SiteProof's decision is recorded in the audit log and shown to both parties.",
+    "A dispute freezes that stage. A different inspector re-inspects, then SiteProof decides: hold the stage, require a partial redo, or confirm the fix back to the owner. SiteProof does not release payment itself: after a confirmed fix the owner reviews again and approves for payment or disputes again. Decisions are recorded in the audit log and shown to both parties.",
     "Money stays with the escrow partner while a stage is disputed or on hold.",
   ]);
   h2("8. Dates and delays");
@@ -132,7 +135,8 @@ export function agreementPdf(s: Terms, meta: PdfMeta): Buffer {
   h2("9. Changes to this agreement");
   para("Any change to the stages, prices, dates or advances must be agreed by the owner and the contractor in SiteProof. SiteProof then issues a new version of this agreement and emails it to the owner and the contractor. The latest version replaces earlier ones. Earlier versions stay available for download.");
   h2("10. SiteProof fees (paid by the owner)");
-  kv([["Setup fee", `${ngn(pl.setupKobo)} (paid when the project is set up)`], ["Inspection fee", `${ngn(pl.perInspectionKobo)} per inspection, including spot-checks and re-inspections`],
+  kv([["Setup fee", `${ngn(pl.setupKobo)} (paid when the project is set up)`], ["Inspection fee", `${ngn(pl.perInspectionKobo)} per stage inspection, prepaid for every stage (${adv ? "when the stages are agreed" : "with the setup fee"})`],
+    ["Owner spot-check", `${ngn(pl.perInspectionKobo)} each, paid when requested`], ["Dispute re-inspection", `${ngn(Math.round(pl.perInspectionKobo / 2))} (50% of the inspection fee), paid when disputing`],
     s.escrow ? ["Escrow handling", `${ESCROW.partnerPct + ESCROW.marginPct}% of each funded amount, paid with the funding`] : ["Escrow handling", "Not included in this plan"]]);
   h2("11. Ending the agreement");
   list([

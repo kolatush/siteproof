@@ -34,6 +34,13 @@ export async function adminData(a: User) {
     ss.filter((s) => s.status === "review").forEach((s) => st(s, "p", "Review and publish the report"));
     ss.filter((s) => s.status === "disputed").forEach((s) => st(s, "d", "Assign a different inspector to re-check"));
     ss.filter((s) => s.status === "decision").forEach((s) => st(s, "x", "Decide the dispute"));
+    ss.filter((s) => s.status === "hold").forEach((s) => st(s, "h", "Stage on hold: lift it when ready"));
+    const spots = await db.select().from(schema.spotChecks);
+    const sp = (x: (typeof spots)[number], n: string) => { const s = S(x.stageId), p = P(x.projectId); q.push({ k: "s" + n + x.id, title: n, sub: `${p?.code} ${p?.name} · stage ${(s?.idx ?? 0) + 1} · "${x.description}"`, href: `/admin/projects/${x.projectId}#spots`, need: [n, `${p?.code} · stage ${(s?.idx ?? 0) + 1}`] }); };
+    spots.filter((x) => x.status === "paid").forEach((x) => sp(x, "Assign the owner's spot-check (don't tell the contractor)"));
+    spots.filter((x) => x.status === "review").forEach((x) => sp(x, "Review and publish the spot-check report"));
+    spots.filter((x) => x.status === "fixing" && x.pauseRequestedAt && P(x.projectId)?.pauseSpotId !== x.id).forEach((x) => sp(x, "Owner asked to pause work"));
+    spots.filter((x) => x.status === "closed" && P(x.projectId)?.pauseSpotId === x.id).forEach((x) => sp(x, "Issues fixed: resume paused work"));
   }
   // Funding (money in) is verified in one step by Finance or Super. Money out needs a Project admin, then a different confirming admin.
   const open = pays.filter((p) => p.status === "pending" || p.status === "verified");
