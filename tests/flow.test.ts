@@ -5,7 +5,8 @@ import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 import { allEarnings, dueFlag, dueList } from "@/domain/reports";
-import { resetWithLink, sendResetLink, signIn, userForToken, verifyLoginCode } from "@/lib/auth";
+import { inspectorIdleSeconds, resetWithLink, sendResetLink, signIn, userForToken, verifyLoginCode } from "@/lib/auth";
+import * as cfg from "@/domain/settings";
 import * as sec from "@/domain/security";
 import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
 
@@ -118,10 +119,24 @@ describe("SiteProof end-to-end workflow", () => {
     insp2 = await acc.validateInspector(superA, i2.user.id);
   });
 
-  it("ends an inspector session after a minute of inactivity", async () => {
+  it("ends an inspector session after 5 minutes of inactivity by default", async () => {
     const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
-    await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 61_000) });
+    await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 290_000) });
+    expect((await userForToken(token))?.id).toBe(insp.id);
+    await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 301_000) });
     expect(await userForToken(token)).toBeNull();
+  });
+
+  it("lets only the Super admin change the inspector app timeout, and it applies to open sessions", async () => {
+    const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
+    await expect(cfg.setInspectorIdle(projA, 2)).rejects.toThrow("can't do this");
+    await expect(cfg.setInspectorIdle(superA, 0)).rejects.toThrow("between 1 and 60 minutes");
+    await expect(cfg.setInspectorIdle(superA, 5)).rejects.toThrow("already signs out after 5 minutes");
+    await cfg.setInspectorIdle(superA, 2);
+    expect(await inspectorIdleSeconds()).toBe(120);
+    await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 121_000) });
+    expect(await userForToken(token)).toBeNull();
+    await cfg.setInspectorIdle(superA, 5);
   });
 
   it("runs inspection, report, owner approval and release", async () => {
@@ -186,6 +201,16 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked"); // even the right password
     await db.update(schema.users).set({ lockedUntil: new Date(Date.now() - 1000) }).where(eq(schema.users.email, "adaeze@x.test"));
     await fullSignIn("owner", "adaeze@x.test", "Newpass#1");
+  });
+
+  it("emailed sign-in codes expire after 2 minutes", async () => {
+    const r = await signIn("owner", "adaeze@x.test", "Newpass#1");
+    const mail = (await lastEmail("adaeze@x.test"))!.body;
+    expect(mail).toContain("It expires in 2 minutes");
+    const [row] = await db.select().from(schema.loginCodes).orderBy(desc(schema.loginCodes.expiresAt)).limit(1);
+    expect(Math.abs(row.expiresAt.getTime() - Date.now() - 120_000)).toBeLessThan(5_000);
+    await db.update(schema.loginCodes).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(schema.loginCodes.id, row.id));
+    await expect(verifyLoginCode(r.pending, codeIn(mail))).rejects.toThrow("expired");
   });
 
   it("asks admins for an emailed code at sign-in", async () => {

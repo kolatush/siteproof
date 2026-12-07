@@ -330,6 +330,12 @@ export async function setGeoRadiusAction(_: State, f: FormData) {
     return r.scope === "all" ? `New projects now use ${r.to} m. Existing projects keep their radius.` : `${r.code} now uses ${r.to} m (was ${r.from} m).`;
   });
 }
+export async function setInspectorIdleAction(_: State, f: FormData) {
+  return run(async () => {
+    const r = await cfg.setInspectorIdle(await me(), Number(s(f, "minutes")));
+    return `The inspector app now signs out after ${cfg.mins(r.to)} without activity, including inspectors already signed in.`;
+  });
+}
 export async function publishReportAction(_: State, f: FormData) { return run(async () => { await st.publishReport(await me(), s(f, "inspectionId")); return "Report published to the owner."; }); }
 export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as st.Decision, s(f, "note")); return "Decision recorded and shared."; }); }
 export async function inviteInspectorAction(_: State, f: FormData) {

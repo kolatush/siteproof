@@ -55,7 +55,10 @@ export const REPORTING = {
 
 export const INSPECTION_DEADLINE_HOURS = 72;
 export const DUE_SOON_DAYS = 10;
-export const INSPECTOR_IDLE_SECONDS = 60;
+/** Inspector phone app: signed out after this long without activity. The Super admin can change it under Configuration (1 to 60 minutes). */
+export const INSPECTOR_IDLE_SECONDS = 300;
+export const INSPECTOR_IDLE_MIN_MINUTES = 1;
+export const INSPECTOR_IDLE_MAX_MINUTES = 60;
 export const SESSION_DAYS = 14;
 export const RESET_CODE_MINUTES = 15;
 export const RESET_CODE_TRIES = 5;
@@ -65,7 +68,7 @@ export const RESET_LINK_MINUTES = 30;
 export const MAX_FAILED_SIGN_INS = 3;
 export const LOCK_MINUTES = 10;
 /** Sign-in second step for owners, contractors and admins: a 6-digit code emailed to them. */
-export const LOGIN_CODE_MINUTES = 10;
+export const LOGIN_CODE_MINUTES = 2;
 export const LOGIN_CODE_TRIES = 5;
 
 /** Indicative exchange rates for showing naira prices in other currencies (naira per 1 unit). CBN official, 30 Nov 2026.
