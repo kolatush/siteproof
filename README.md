@@ -70,7 +70,7 @@ Three copies of the app, each with its own database.
 | Address | www.siteproofsolutions.com | dev.siteproofsolutions.com | sandbox.siteproofsolutions.com |
 | Vercel project | `siteproof`, Production | `siteproof`, Preview (domain tied to the `dev` branch) | `siteproof-sandbox`, Production (builds production only) |
 | Branch | `main` | `dev` (other pull requests also build here) | `main` |
-| Database | Live database, Production only | Dev database, Preview only | Sandbox database |
+| Database | Live Neon branch | Own Neon branch per test build (`preview/<branch>`, made by the Neon integration) | Separate Sandbox database |
 | `APP_ENV` | `production` | `dev` | `sandbox` |
 | `DEMO_MODE` / `SEED_DEMO` | never | `1` / `1` | `1` / `1` (demo data reset on each deploy) |
 | Payments, ID checks, messages | real providers when connected | mock or provider test keys | always mock or provider test keys |
@@ -78,7 +78,7 @@ Three copies of the app, each with its own database.
 
 How a change moves: work branch → pull request into `dev` → check on dev.siteproofsolutions.com → pull request from `dev` into `main` (only with Kolawole's go-ahead) → live, and Sandbox redeploys with fresh demo data.
 
-Every build runs database migrations against the `DATABASE_URL` it is given, so the live database's variables must be scoped to Production only. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
+Every build runs database migrations against the `DATABASE_URL` it is given. The Neon integration's "Create Database Branch For Deployment: Preview" option gives each Preview build its own copy-on-write branch of the live database, so test builds never change live data. The free Neon plan allows 10 branches and preview branches are only removed when their Vercel deployments expire, so delete old `preview/...` branches in the Neon console (Branches) when a preview fails with a branch-limit error. Keep `preview/dev`. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
 
 ## Test site on Vercel
 
