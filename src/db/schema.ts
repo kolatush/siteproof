@@ -404,7 +404,7 @@ export const archiveFiles = pgTable("archive_files", {
 }, (t) => [uniqueIndex("archive_files_item").on(t.itemKey)]);
 
 /* Support tickets: cases raised in the app by an owner, contractor or inspector, or logged by an admin from another channel. */
-export const ticketChannel = pgEnum("ticket_channel", ["platform", "email", "phone", "whatsapp", "walkin", "social"]);
+export const ticketChannel = pgEnum("ticket_channel", ["platform", "email", "phone", "whatsapp", "walkin", "social", "web"]);
 export const ticketPriority = pgEnum("ticket_priority", ["urgent", "high", "normal", "low"]);
 export const ticketStatus = pgEnum("ticket_status", ["open", "progress", "waiting", "resolved", "closed"]);
 export const tickets = pgTable("tickets", {
@@ -419,6 +419,8 @@ export const tickets = pgTable("tickets", {
   requesterId: uuid("requester_id").references(() => users.id),
   requesterName: text("requester_name").notNull(),
   requesterContact: text("requester_contact"),
+  // Website visitors give an email (kept in requester_contact, lowercased) and may add a phone number.
+  requesterPhone: text("requester_phone"),
   projectId: uuid("project_id").references(() => projects.id),
   subject: text("subject").notNull(),
   assigneeId: uuid("assignee_id").references(() => users.id),
@@ -428,7 +430,7 @@ export const tickets = pgTable("tickets", {
   closedAt: ts("closed_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
-}, (t) => [uniqueIndex("tickets_seq").on(t.seq), index("tickets_requester").on(t.requesterId), index("tickets_status").on(t.status)]);
+}, (t) => [uniqueIndex("tickets_seq").on(t.seq), index("tickets_requester").on(t.requesterId), index("tickets_status").on(t.status), index("tickets_contact").on(t.requesterContact)]);
 export const ticketMessages = pgTable("ticket_messages", {
   id: uuid("id").primaryKey().defaultRandom(),
   seq: bigserial("seq", { mode: "number" }).notNull(), // keeps messages written in one transaction in order

@@ -84,4 +84,25 @@ describe("Support tickets", () => {
     const [x] = await db.select().from(schema.tickets).where(eq(schema.tickets.id, t.id));
     expect(sup.late(x)).toEqual({ respond: true, resolve: false });
   });
+  it("takes requests from website visitors without an account, and lets them check status by number and email", async () => {
+    const base = { name: "Ada Obi", email: " Ada@Example.com ", phone: "0803 000 1111", category: "payments", subject: "Escrow refund", body: "How long does a refund take if I cancel?" };
+    await expect(sup.submitPublicTicket({ ...base, email: "not-an-email" })).rejects.toThrow("valid email");
+    await expect(sup.submitPublicTicket({ ...base, category: "disputes" })).rejects.toThrow("what it is about");
+    expect(await sup.submitPublicTicket({ ...base, trap: "http://spam.test" })).toBeNull();
+    const t = await sup.submitPublicTicket(base);
+    expect([t!.channel, t!.requesterKind, t!.requesterId, t!.requesterContact, t!.requesterPhone, t!.priority]).toEqual(["web", "external", null, "ada@example.com", "0803 000 1111", "high"]);
+    expect((await notes(superA.id)).at(-1)).toMatch(new RegExp(`New support ticket ${sup.ticketNo(t!)} from the website: Ada Obi <ada@example.com>`));
+    expect(await sup.publicTicketStatus(sup.ticketNo(t!), "someone@else.test")).toBeNull();
+    let st = await sup.publicTicketStatus(sup.ticketNo(t!).toLowerCase(), "ADA@example.com");
+    expect([st!.status, st!.lastReply]).toEqual(["open", null]);
+    await sup.adminReply(projA, t!.id, "Checking with finance.", { internal: true });
+    await sup.adminReply(projA, t!.id, "Refunds take 3 to 5 working days.");
+    st = await sup.publicTicketStatus(sup.ticketNo(t!), "ada@example.com");
+    expect([st!.status, st!.lastReply]).toEqual(["progress", "Refunds take 3 to 5 working days."]);
+    const [m] = (await db.select().from(schema.ticketMessages).where(eq(schema.ticketMessages.ticketId, t!.id))).filter((x) => x.authorId === projA.id && x.kind === "public");
+    expect(m.via).toBe("email to ada@example.com");
+    await expect(sup.logTicket(superA, { channel: "web", requesterKind: "external", name: "X Y", contact: "x@y.test", category: "other", priority: "normal", subject: "Typed in", body: "Logged by hand from the site" })).rejects.toThrow("channel");
+    await sup.submitPublicTicket(base); await sup.submitPublicTicket(base);
+    await expect(sup.submitPublicTicket(base)).rejects.toThrow("several requests");
+  });
 });

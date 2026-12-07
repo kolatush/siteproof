@@ -2,12 +2,12 @@ import Link from "next/link";
 import { ActionForm, Submit } from "./ActionForm";
 import { Chip } from "./ui";
 import { raiseTicketAction, requesterReplyAction } from "@/app/actions";
-import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, STATUSES, ticketNo, type Category, type Ticket, type TicketMessage } from "@/domain/support";
+import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, STATUSES, raisedHow, ticketNo, type Category, type Ticket, type TicketMessage } from "@/domain/support";
 import { when } from "@/lib/format";
 
 export const STATUS_CHIP: Record<string, string> = { open: "act", progress: "", waiting: "hold", resolved: "done", closed: "" };
 export const StatusChip = ({ t }: { t: Pick<Ticket, "status"> }) => <Chip c={STATUS_CHIP[t.status]}>{STATUSES[t.status]}</Chip>;
-const how = (t: Ticket) => (t.channel === "platform" ? "in the SiteProof app" : `by ${CHANNELS[t.channel].toLowerCase()}`);
+const how = raisedHow;
 
 /** The conversation on a ticket. Internal notes only reach this when an admin is looking. */
 export function TicketThread({ messages }: { messages: TicketMessage[] }) {

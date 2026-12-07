@@ -1,15 +1,15 @@
-import { and, asc, desc, eq, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, lt } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import { fail } from "@/lib/errors";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { getProject, requireCap } from "./guards";
 
-/* Support tickets. A case is raised in the app by an owner, contractor or inspector, or logged by an admin
-   from another channel (email, phone call, WhatsApp, walk-in, social media). Every admin role works the queue.
+/* Support tickets. A case is raised in the app by an owner, contractor or inspector, sent by a visitor from the
+   public website's contact form, or logged by an admin from another channel (email, phone call, WhatsApp, walk-in, social media). Every admin role works the queue.
    Each priority has a first-reply and a resolution target. Requesters never see internal notes.
    A resolved ticket closes by itself after REOPEN_DAYS unless the requester replies, which reopens it. */
 
-export const CHANNELS = { platform: "SiteProof app", email: "Email", phone: "Phone call", whatsapp: "WhatsApp", walkin: "Walk-in or site visit", social: "Social media" } as const;
+export const CHANNELS = { platform: "SiteProof app", email: "Email", phone: "Phone call", whatsapp: "WhatsApp", walkin: "Walk-in or site visit", social: "Social media", web: "Website contact form" } as const;
 export const CATEGORIES = {
   payments: "Payments and escrow", inspections: "Inspections and reports", disputes: "Disputes", account: "Account and sign-in",
   project: "Project setup and plans", technical: "Technical problem", complaint: "Complaint", other: "Other",
@@ -73,7 +73,11 @@ async function tellSupport(tx: Tx, t: Ticket, text: string) {
   }
   await notifyAdmins(tx, "any", text);
 }
-const viaFor = (t: Ticket) => (t.requesterKind === "external" ? `${CHANNELS[t.channel].toLowerCase()} to ${t.requesterContact ?? "the requester"}` : null);
+/** How an admin's reply reaches someone without an account. Website visitors are answered by email. */
+export const replyBy = (t: Pick<Ticket, "channel">) => (t.channel === "web" ? "email" : CHANNELS[t.channel].toLowerCase());
+/** Where a ticket came from, for "raised ... <how>". */
+export const raisedHow = (t: Pick<Ticket, "channel">) => (t.channel === "platform" ? "in the SiteProof app" : t.channel === "web" ? "on the website contact form" : `by ${CHANNELS[t.channel].toLowerCase()}`);
+const viaFor = (t: Ticket) => (t.requesterKind === "external" ? `${replyBy(t)} to ${t.requesterContact ?? "the requester"}` : null);
 
 /* ---------- Requesters: owners, contractors and inspectors ---------- */
 type Requester = User & { kind: "owner" | "contractor" | "inspector" };
@@ -141,13 +145,61 @@ export async function requesterClose(actor: User | null, ticketId: string) {
   });
 }
 
+/* ---------- Website visitors (no account) ---------- */
+export const PUBLIC_CATEGORIES: Category[] = ["payments", "inspections", "account", "project", "technical", "complaint", "other"];
+export const PUBLIC_HOURLY_LIMIT = 3;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** A visitor sends a request from the public contact form. `trap` is a hidden field that people leave empty. */
+export async function submitPublicTicket(input: { name: string; email: string; phone?: string; category: string; subject: string; body: string; trap?: string }) {
+  if (input.trap) return null; // a bot filled the hidden field: accept quietly, store nothing
+  const name = clean(input.name).slice(0, 120), email = clean(input.email).toLowerCase(), phone = clean(input.phone ?? "").slice(0, 40) || null;
+  if (name.length < 2) fail("Add your name");
+  if (email.length > 200 || !EMAIL.test(email)) fail("Add a valid email so we can reply");
+  if (!PUBLIC_CATEGORIES.includes(input.category as Category)) fail("Choose what it is about");
+  if (clean(input.subject).length < 4) fail("Add a short subject");
+  if (clean(input.subject).length > 160) fail("Keep the subject under 160 characters");
+  if (clean(input.body).length < 10) fail("Describe what you need in a sentence or two");
+  if (clean(input.body).length > 4000) fail("Keep the message under 4,000 characters");
+  const since = new Date(Date.now() - 3_600_000);
+  const recent = await db.select({ id: schema.tickets.id }).from(schema.tickets)
+    .where(and(eq(schema.tickets.channel, "web"), eq(schema.tickets.requesterContact, email), gt(schema.tickets.createdAt, since)));
+  if (recent.length >= PUBLIC_HOURLY_LIMIT) fail("You've sent several requests in the last hour. We'll reply to those first.");
+  const priority: Priority = input.category === "payments" || input.category === "complaint" ? "high" : "normal";
+  return db.transaction(async (tx) => {
+    const [t] = await tx.insert(schema.tickets).values({
+      channel: "web", category: input.category, priority, requesterKind: "external", requesterId: null,
+      requesterName: name, requesterContact: email, requesterPhone: phone, subject: clean(input.subject),
+    }).returning();
+    await msg(tx, t, { label: name, kind: "public", body: clean(input.body), fromRequester: true });
+    const no = ticketNo(t);
+    await audit(tx, null, "Support ticket raised", `${no} · ${CHANNELS.web} · ${name} · ${t.subject}`);
+    await notifyAdmins(tx, "any", `New support ticket ${no} from the website: ${name} <${email}> · ${t.subject} (${PRIORITIES[priority][0]}). Reply by email within ${PRIORITIES[priority][1]} h.`);
+    return t;
+  });
+}
+
+/** Status check on the public site: the ticket number and the email it was sent from must both match. No internal notes. */
+export async function publicTicketStatus(no: string, email: string) {
+  const m = /^TKT-?(\d{1,9})$/i.exec(clean(no));
+  const em = clean(email).toLowerCase();
+  if (!m || !em) return null;
+  const [t] = await db.select().from(schema.tickets)
+    .where(and(eq(schema.tickets.seq, Number(m[1])), eq(schema.tickets.channel, "web"), eq(schema.tickets.requesterContact, em)));
+  if (!t) return null;
+  const [last] = await db.select().from(schema.ticketMessages)
+    .where(and(eq(schema.ticketMessages.ticketId, t.id), eq(schema.ticketMessages.kind, "public"), eq(schema.ticketMessages.fromRequester, false)))
+    .orderBy(desc(schema.ticketMessages.seq)).limit(1);
+  return { no: ticketNo(t), subject: t.subject, status: t.status, createdAt: t.createdAt, lastReply: last?.body ?? null };
+}
+
 /* ---------- Admins ---------- */
 export async function logTicket(actor: User | null, input: {
   channel: string; requesterKind: string; requesterId?: string | null; name?: string; contact?: string; projectId?: string | null;
   category: string; priority: string; subject: string; body: string; assignToMe?: boolean;
 }) {
   const a = requireCap(actor, "support");
-  if (!(input.channel in CHANNELS) || input.channel === "platform") fail("Choose the channel it came from");
+  if (!(input.channel in CHANNELS) || input.channel === "platform" || input.channel === "web") fail("Choose the channel it came from");
   check(input.subject, input.category, input.priority, input.body);
   let req: { kind: string; id: string | null; name: string; contact: string | null };
   if (input.requesterKind === "external") {

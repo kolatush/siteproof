@@ -152,6 +152,20 @@ export async function lockAllAction(_: State, f: FormData) {
 export async function adminResetLinkAction(_: State, f: FormData) { return run(async () => `Reset link emailed to ${await sec.adminSendResetLink(await me(), s(f, "id"), await origin())}.`); }
 
 /* ---------- Public site ---------- */
+export async function publicTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const t = await sup.submitPublicTicket({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), category: s(f, "category"), subject: s(f, "subject"), body: raw(f, "body"), trap: s(f, "website") });
+    if (!t) return { ok: "Done", data: { no: "" } as Record<string, string> }; // a bot filled the hidden field: thank it, store nothing
+    return { ok: "Done", data: { no: sup.ticketNo(t), email: t.requesterContact ?? "", hours: String(sup.PRIORITIES[t.priority][1]), name: t.requesterName.split(" ")[0] } };
+  });
+}
+export async function publicTicketStatusAction(_: State, f: FormData) {
+  return run(async () => {
+    const r = await sup.publicTicketStatus(s(f, "no"), s(f, "email"));
+    if (!r) throw new UserError("We couldn't find a ticket with that number and email.");
+    return { ok: "Done", data: { no: r.no, subject: r.subject, status: sup.STATUSES[r.status], sent: r.createdAt.toISOString(), reply: r.lastReply ?? "" } };
+  });
+}
 export async function applyToInspectAction(_: State, f: FormData) {
   return run(async () => {
     await sec.applyToInspect({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), background: s(f, "background"), zone: s(f, "zone"), coren: s(f, "coren"), certName: s(f, "certName") });

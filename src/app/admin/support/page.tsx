@@ -8,7 +8,7 @@ import { StatusChip, TicketThread } from "@/components/Support";
 import { Chip, Pid, pidHref } from "@/components/ui";
 import { adminReplyAction } from "@/app/actions";
 import { TicketProps } from "@/components/TicketProps";
-import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, REQUESTER_KINDS, STATUSES, allTickets, isOpen, late, targets, ticketFor, ticketNo, type Category, type Ticket } from "@/domain/support";
+import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, REQUESTER_KINDS, STATUSES, allTickets, isOpen, raisedHow, replyBy, late, targets, ticketFor, ticketNo, type Category, type Ticket } from "@/domain/support";
 import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES, can } from "@/lib/rbac";
 import { allProjects } from "@/lib/queries";
@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Q> 
   const admins = people.filter((u) => u.kind === "admin" && u.status === "active" && can(u.adminRole, "support"));
   const P = (id: string | null) => projects.find((p) => p.id === id);
   const terms = F.q.toLowerCase().split(/\s+/).filter(Boolean);
-  const hay = (t: Ticket) => [ticketNo(t), t.subject, t.requesterName, t.requesterContact ?? "", P(t.projectId)?.code ?? ""].join(" ").toLowerCase();
+  const hay = (t: Ticket) => [ticketNo(t), t.subject, t.requesterName, t.requesterContact ?? "", t.requesterPhone ?? "", P(t.projectId)?.code ?? ""].join(" ").toLowerCase();
   const list = all.filter((t) => (F.st === "all" || (F.st === "active" ? isOpen(t) : t.status === F.st)) && (F.ch === "all" || t.channel === F.ch) && (F.pri === "all" || t.priority === F.pri)
     && (F.who === "all" || (F.who === "me" ? t.assigneeId === a.id : F.who === "none" ? !t.assigneeId : t.assigneeId === F.who)) && terms.every((w) => hay(t).includes(w)))
     .sort((x, y) => PRI_ORDER.indexOf(x.priority) - PRI_ORDER.indexOf(y.priority) || x.createdAt.getTime() - y.createdAt.getTime());
@@ -53,7 +53,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Q> 
           {overdue ? <Chip c="hold">Past target: {overdue}</Chip> : null}
         </div>
         {sp.log ? <div className="card" style={{ background: "var(--bg)", marginBottom: 14 }}><h3 style={{ marginTop: 0 }}>Log a case from another channel</h3>
-          <LogCaseForm channels={Object.entries(CHANNELS).filter(([k]) => k !== "platform")} categories={Object.entries(CATEGORIES)} priorities={Object.entries(PRIORITIES).map(([k, [l]]) => [k, l])}
+          <LogCaseForm channels={Object.entries(CHANNELS).filter(([k]) => k !== "platform" && k !== "web")} categories={Object.entries(CATEGORIES)} priorities={Object.entries(PRIORITIES).map(([k, [l]]) => [k, l])}
             kinds={Object.entries(REQUESTER_KINDS)} people={people.filter((u) => u.kind !== "admin" && u.status !== "disabled").map((u) => ({ id: u.id, name: u.name, kind: u.kind }))}
             projects={projects.map((p) => ({ id: p.id, code: p.code, name: p.name, ownerId: p.ownerId, contractorId: p.contractorId }))} /></div> : null}
         <form method="get" className="row" style={{ gap: 10, alignItems: "flex-end", margin: "10px 0 14px", flexWrap: "wrap" }}>
@@ -96,8 +96,8 @@ function TicketAdmin({ a, open, admins, project, people }: {
   return (
     <section className="card" id="ticket">
       <div className="row between"><h2 style={{ margin: 0 }}>{t.subject}</h2><StatusChip t={t} /></div>
-      <p className="sm mute">{ticketNo(t)} · raised {when(t.createdAt)} {t.channel === "platform" ? "in the SiteProof app" : `by ${CHANNELS[t.channel].toLowerCase()}`}{logged ? ` · logged by ${logged.name}` : ""}</p>
-      <div className="kv"><span className="mute">Requester</span><span>{t.requesterName} · {REQUESTER_KINDS[t.requesterKind as keyof typeof REQUESTER_KINDS]}{t.requesterContact ? ` · ${t.requesterContact}` : ""}</span></div>
+      <p className="sm mute">{ticketNo(t)} · raised {when(t.createdAt)} {raisedHow(t)}{logged ? ` · logged by ${logged.name}` : ""}</p>
+      <div className="kv"><span className="mute">Requester</span><span>{t.requesterName} · {REQUESTER_KINDS[t.requesterKind as keyof typeof REQUESTER_KINDS]}{t.requesterContact ? ` · ${t.requesterContact}` : ""}{t.requesterPhone ? ` · ${t.requesterPhone}` : ""}</span></div>
       {project ? <div className="kv"><span className="mute">Project</span><span><Pid code={project.code} href={pidHref("admin", project.id)} /> {project.name}</span></div> : null}
       <div className="kv"><span className="mute">Targets</span><span className="sm">First reply by {when(g.respond)}{t.firstResponseAt ? <span className="ok"> · replied {when(t.firstResponseAt)}</span> : l.respond ? <span className="bad"> · overdue</span> : null} · resolve by {when(g.resolve)}{t.resolvedAt ? <span className="ok"> · resolved {when(t.resolvedAt)}</span> : l.resolve ? <span className="bad"> · overdue</span> : null}</span></div>
       <TicketProps key={t.updatedAt.getTime()} id={t.id} assignee={t.assigneeId ?? ""} priority={t.priority} category={t.category} status={t.status}
@@ -109,7 +109,7 @@ function TicketAdmin({ a, open, admins, project, people }: {
       <TicketThread messages={open.messages} />
       {t.status === "closed" ? <p className="sm mute" style={{ marginTop: 12 }}>Closed {when(t.closedAt)}. Reopen it to reply.</p> : (
         <ActionForm action={adminReplyAction} hidden={{ ticketId: t.id }}>
-          <div className="field" style={{ marginTop: 12 }}><label htmlFor="tk-body">{t.requesterKind === "external" ? `Reply to ${t.requesterName}: send it by ${CHANNELS[t.channel].toLowerCase()} to ${t.requesterContact} and keep a copy here` : `Reply to ${t.requesterName} (shown in the app and sent ${t.requesterKind === "inspector" ? "by push" : "by WhatsApp and email"})`}, or an internal note</label><textarea id="tk-body" name="body" /></div>
+          <div className="field" style={{ marginTop: 12 }}><label htmlFor="tk-body">{t.requesterKind === "external" ? `Reply to ${t.requesterName}: send it by ${replyBy(t)} to ${t.requesterContact} and keep a copy here` : `Reply to ${t.requesterName} (shown in the app and sent ${t.requesterKind === "inspector" ? "by push" : "by WhatsApp and email"})`}, or an internal note</label><textarea id="tk-body" name="body" /></div>
           <label className="check"><input type="checkbox" name="internal" /><span>Internal note (only admins see it)</span></label>
           <div className="row">
             <Submit name="op" value="reply">Send</Submit>
