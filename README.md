@@ -62,6 +62,25 @@ npm run dev                   # http://localhost:3000
 
 Read mock emails and messages (reset links, admin sign-in codes, invites) in the `outbox` table.
 
+## Environments: Production, Dev and Sandbox
+
+Three copies of the app, each with its own database.
+
+| | Production | Dev | Sandbox |
+|---|---|---|---|
+| Address | www.siteproofsolutions.com | dev.siteproofsolutions.com | sandbox.siteproofsolutions.com |
+| Vercel project | `siteproof`, Production | `siteproof`, Preview (domain tied to the `dev` branch) | `siteproof-sandbox`, Production (builds production only) |
+| Branch | `main` | `dev` (other pull requests also build here) | `main` |
+| Database | Live Neon branch | Own Neon branch per test build (`preview/<branch>`, made by the Neon integration) | Separate Sandbox database |
+| `APP_ENV` | `production` | `dev` | `sandbox` |
+| `DEMO_MODE` / `SEED_DEMO` | never | `1` / `1` | `1` / `1` (demo data reset on each deploy) |
+| Payments, ID checks, messages | real providers when connected | mock or provider test keys | always mock or provider test keys |
+| Who can open it | anyone | Vercel sign-in (Preview protection) | anyone |
+
+How a change moves: work branch → pull request into `dev` → check on dev.siteproofsolutions.com → pull request from `dev` into `main` (only with Kolawole's go-ahead) → live, and Sandbox redeploys with fresh demo data.
+
+Every build runs database migrations against the `DATABASE_URL` it is given. The Neon integration's "Create Database Branch For Deployment: Preview" option gives each Preview build its own copy-on-write branch of the live database, so test builds never change live data. The free Neon plan allows 10 branches and preview branches are only removed when their Vercel deployments expire, so delete old `preview/...` branches in the Neon console (Branches) when a preview fails with a branch-limit error. Keep `preview/dev`. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
+
 ## Test site on Vercel
 
 1. Import the GitHub repo in Vercel, and add a Neon Postgres database from the project's **Storage** tab (this sets `DATABASE_URL`).
