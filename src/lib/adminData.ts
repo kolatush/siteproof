@@ -6,6 +6,7 @@ import { can } from "@/lib/rbac";
 import { allProjects } from "@/lib/queries";
 import { ngn } from "@/lib/format";
 import type { User } from "@/domain/common";
+import { CHANNELS, PRIORITIES, isOpen, late, ticketNo } from "@/domain/support";
 
 export type QItem = { k: string; title: string; sub: string; href: string; need: [string, string] };
 
@@ -42,6 +43,11 @@ export async function adminData(a: User) {
     spots.filter((x) => x.status === "fixing" && x.pauseRequestedAt && P(x.projectId)?.pauseSpotId !== x.id).forEach((x) => sp(x, "Owner asked to pause work"));
     spots.filter((x) => x.status === "closed" && P(x.projectId)?.pauseSpotId === x.id).forEach((x) => sp(x, "Issues fixed: resume paused work"));
   }
+  const tickets = can(role, "support") ? await db.select().from(schema.tickets) : [];
+  tickets.filter((t) => isOpen(t) && (!t.assigneeId || (t.assigneeId === a.id && (late(t).respond || late(t).resolve)))).forEach((t) => {
+    const l = late(t), title = t.assigneeId ? "Your support ticket is past its target" : "New support ticket: assign it";
+    q.push({ k: "t" + t.id, title, sub: `${ticketNo(t)} · ${t.subject} · ${t.requesterName} · ${CHANNELS[t.channel]} · ${PRIORITIES[t.priority][0]}${l.respond ? " · first reply overdue" : l.resolve ? " · resolution overdue" : ""}`, href: `/admin/support?t=${t.id}`, need: [t.assigneeId ? "Support ticket past its target" : "Assign support ticket", ticketNo(t)] });
+  });
   // Funding (money in) is verified in one step by Finance or Super. Money out needs a Project admin, then a different confirming admin.
   const open = pays.filter((p) => p.status === "pending" || p.status === "verified");
   const funds = open.filter((p) => p.kind === "fund");
@@ -51,7 +57,7 @@ export async function adminData(a: User) {
   if (can(role, "verify")) toVerify.forEach((p) => q.push({ k: "v" + p.id, title: `Verify ${KIND[p.kind]} before Finance confirms`, sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=pending", need: [`Verify ${KIND[p.kind]}`, payFor(p)] }));
   if (can(role, "confirm")) toConfirm.filter((p) => p.verifiedBy !== a.id).forEach((p) => q.push({ k: "c" + p.id, title: p.kind === "advance" ? "Send the advance instruction to the escrow partner" : p.kind === "release" ? "Send the release instruction to the escrow partner" : "Confirm the inspector payout", sub: `${P(p.projectId)?.code} · ${ngn(p.amount)}`, href: "/admin/payments?f=verified", need: [`Confirm ${KIND[p.kind]}`, payFor(p)] }));
   const payPending = open.filter((p) => (p.kind === "fund" ? can(role, "confirm") : p.status === "verified" ? can(role, "confirm") && p.verifiedBy !== a.id : can(role, "verify"))).length;
-  return { role, ps, ss, pays, ins, users, owners, inspectors, admins, feeRows, disputes, audit, queue: q, funds, toVerify, toConfirm, payPending, P, S, U };
+  return { role, tickets, ps, ss, pays, ins, users, owners, inspectors, admins, feeRows, disputes, audit, queue: q, funds, toVerify, toConfirm, payPending, P, S, U };
 }
 export type AdminData = Awaited<ReturnType<typeof adminData>>;
 
@@ -62,6 +68,7 @@ export async function adminCounts(a: User) {
     queue: d.queue.length, projects: d.ps.length, inspections: d.ins.filter((x) => x.status === "assigned").length,
     owners: can(d.role, "kyc") ? d.owners.filter((o) => o.status === "pending").length : 0,
     payments: d.payPending + (can(d.role, "confirm") ? d.ps.filter((p) => p.status === "submitted" && !p.setupFeeConfirmedAt).length : 0), inspectors: can(d.role, "onboard") ? d.inspectors.filter((i) => i.status === "pending").length : 0,
+    support: d.tickets.filter((t) => isOpen(t) && !t.assigneeId).length,
     allInspectors: d.inspectors.length, onboarding: d.inspectors.filter((i) => i.status !== "active").length,
   };
 }

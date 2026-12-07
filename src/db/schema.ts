@@ -402,3 +402,43 @@ export const archiveFiles = pgTable("archive_files", {
   externalRef: text("external_ref"),
   copiedAt: ts("copied_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("archive_files_item").on(t.itemKey)]);
+
+/* Support tickets: cases raised in the app by an owner, contractor or inspector, or logged by an admin from another channel. */
+export const ticketChannel = pgEnum("ticket_channel", ["platform", "email", "phone", "whatsapp", "walkin", "social"]);
+export const ticketPriority = pgEnum("ticket_priority", ["urgent", "high", "normal", "low"]);
+export const ticketStatus = pgEnum("ticket_status", ["open", "progress", "waiting", "resolved", "closed"]);
+export const tickets = pgTable("tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seq: bigserial("seq", { mode: "number" }).notNull(),
+  channel: ticketChannel("channel").notNull(),
+  category: text("category").notNull(),
+  priority: ticketPriority("priority").notNull().default("normal"),
+  status: ticketStatus("status").notNull().default("open"),
+  // "owner" | "contractor" | "inspector" for SiteProof accounts, "external" for someone without one.
+  requesterKind: text("requester_kind").notNull(),
+  requesterId: uuid("requester_id").references(() => users.id),
+  requesterName: text("requester_name").notNull(),
+  requesterContact: text("requester_contact"),
+  projectId: uuid("project_id").references(() => projects.id),
+  subject: text("subject").notNull(),
+  assigneeId: uuid("assignee_id").references(() => users.id),
+  loggedBy: uuid("logged_by").references(() => users.id),
+  firstResponseAt: ts("first_response_at"),
+  resolvedAt: ts("resolved_at"),
+  closedAt: ts("closed_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("tickets_seq").on(t.seq), index("tickets_requester").on(t.requesterId), index("tickets_status").on(t.status)]);
+export const ticketMessages = pgTable("ticket_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seq: bigserial("seq", { mode: "number" }).notNull(), // keeps messages written in one transaction in order
+  ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").references(() => users.id),
+  authorLabel: text("author_label").notNull(),
+  // "public" (seen by the requester), "internal" (admins only) or "system" (status changes).
+  kind: text("kind").notNull(),
+  fromRequester: boolean("from_requester").notNull().default(false),
+  via: text("via"),
+  body: text("body").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("ticket_messages_ticket").on(t.ticketId)]);

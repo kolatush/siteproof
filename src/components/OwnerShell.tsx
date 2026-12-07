@@ -22,7 +22,7 @@ export async function OwnerShell({ title, current, children, need }: { title: st
     <BgRot imgs={AREA_BG.owner} cls="areabg" />
     <Shell title={title} label="My SiteProof" kind="owner" current={current}
       bell={<Bell userId={u.id} projectIds={ids} who="owner" allHref="/owner/alerts" />}
-      menu={[["/owner", "Dashboard", n || undefined], [mine, "My project"], ["/owner/payments", "Payments and fees"], ["/owner/alerts", "Alerts", alerts || undefined, true], ["/owner/documents", "Documents"], ["/owner/profile", "My profile"], ["---", "1"], ["/owner/projects/new", "Start a new project", "+", true]]}>
+      menu={[["/owner", "Dashboard", n || undefined], [mine, "My project"], ["/owner/payments", "Payments and fees"], ["/owner/alerts", "Alerts", alerts || undefined, true], ["/owner/documents", "Documents"], ["/owner/support", "Support"], ["/owner/profile", "My profile"], ["---", "1"], ["/owner/projects/new", "Start a new project", "+", true]]}>
       {children}
     </Shell>
     </>

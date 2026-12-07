@@ -14,6 +14,7 @@ import * as adv from "@/domain/advance";
 import * as ag from "@/domain/agreements";
 import * as spot from "@/domain/spots";
 import * as cfg from "@/domain/settings";
+import * as sup from "@/domain/support";
 import { dueScan } from "@/domain/reports";
 import { saveUpload } from "@/lib/storage";
 import type { AdminRole } from "@/lib/rbac";
@@ -350,3 +351,46 @@ export async function saveArchiveAction(_: State, f: FormData) {
 }
 export async function copyArchiveAction(_: State) { return run(async () => { const n = await ag.copyArchiveNow(await me()); return n ? `${n} file${n === 1 ? "" : "s"} copied to Google Drive` : "Everything is already in Google Drive"; }); }
 export async function disconnectArchiveAction(_: State) { return run(async () => { await ag.disconnectArchive(await me()); return "Disconnected. Files already in Drive were left in place."; }); }
+
+/* ---------- Support tickets ---------- */
+const supportHome = (k: string) => (k === "inspector" ? "/inspector/support" : `/${k}/support`);
+export async function raiseTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const u = await me();
+    const t = await sup.raiseTicket(u, { subject: s(f, "subject"), category: s(f, "category"), priority: s(f, "priority"), projectId: s(f, "projectId") || null, body: raw(f, "body") });
+    return { ok: `Ticket ${sup.ticketNo(t)} sent to SiteProof support.`, go: `${supportHome(u!.kind)}?t=${t.id}` };
+  });
+}
+export async function requesterReplyAction(_: State, f: FormData) {
+  return run(async () => {
+    if (s(f, "op") === "close") { await sup.requesterClose(await me(), s(f, "ticketId")); return "Ticket closed. Thank you."; }
+    return (await sup.requesterReply(await me(), s(f, "ticketId"), raw(f, "body"))) ? "Reopened. SiteProof support has been told." : "Reply sent.";
+  });
+}
+export async function logTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const t = await sup.logTicket(await me(), {
+      channel: s(f, "channel"), requesterKind: s(f, "requesterKind"), requesterId: s(f, "requesterId") || null, name: s(f, "name"), contact: s(f, "contact"),
+      projectId: s(f, "projectId") || null, category: s(f, "category"), priority: s(f, "priority"), subject: s(f, "subject"), body: raw(f, "body"), assignToMe: f.get("mine") === "on",
+    });
+    return { ok: `Logged as ${sup.ticketNo(t)}.`, go: `/admin/support?t=${t.id}` };
+  });
+}
+export async function updateTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const id = s(f, "ticketId"), u = await me();
+    if (s(f, "op") === "mine") { await sup.updateTicket(u, id, { assigneeId: u?.id ?? null }); return "Assigned to you."; }
+    if (s(f, "op") === "reopen") { await sup.reopenTicket(u, id); return "Reopened."; }
+    if (s(f, "op") === "close") { await sup.closeTicket(u, id); return "Closed."; }
+    await sup.updateTicket(u, id, { assigneeId: f.has("assigneeId") ? s(f, "assigneeId") || null : undefined, priority: s(f, "priority") || undefined, category: s(f, "category") || undefined, status: s(f, "status") || undefined });
+    return "Ticket updated.";
+  });
+}
+export async function adminReplyAction(_: State, f: FormData) {
+  return run(async () => {
+    const id = s(f, "ticketId"), op = s(f, "op"), body = raw(f, "body"), internal = f.get("internal") === "on";
+    if (op === "resolve") { if (internal) throw new UserError('Untick "Internal note": the resolution goes to the requester'); await sup.resolveTicket(await me(), id, body); return "Resolved. The requester has been told."; }
+    await sup.adminReply(await me(), id, body, { internal, wait: op === "wait" });
+    return internal ? "Note added." : "Reply sent.";
+  });
+}

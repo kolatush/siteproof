@@ -20,7 +20,7 @@ export async function AdminShell({ a, title, current, children }: { a: User; tit
   const INSPECTORS: Row[] = [["/admin/inspectors", "All inspectors", "inspectors", n.allInspectors, true], ["/admin/inspectors/onboard", "Onboard inspectors", "onboard", n.onboarding, true], ["/admin/inspectors/quality", "Inspectors and payouts", "inspectors"]];
   const MENU: Row[] = [
     ["/admin", "Dashboard", null], ["/admin/queue", "Work queue", null, n.queue], ["/admin/projects", "Projects", "project", n.projects, true],
-    ["/admin/inspections", "Inspections", "project", n.inspections, true], ["group:Owner", "Owner", null, n.owners], ["/admin/payments", "Payments", null, n.payments],
+    ["/admin/inspections", "Inspections", "project", n.inspections, true], ["group:Owner", "Owner", null, n.owners], ["/admin/payments", "Payments", null, n.payments], ["/admin/support", "Support tickets", "support", n.support],
     ["/admin/earnings", "Earnings", "earnings"], ["/admin/reports", "Financial reports", "reports"], ["group:Inspectors", "Inspectors", null, n.inspectors],
     ["/admin/audit", "Audit log", "audit"], ["/admin/storage", "Document storage", "storage"], ["/admin/settings", "Pricing and geo-tag", "settings"], ["/admin/accounts", "Accounts and admins", "admins"],
   ];

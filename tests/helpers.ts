@@ -4,7 +4,7 @@ import { hashPassword } from "@/lib/auth";
 
 export async function resetDb() {
   await db.execute(sql`truncate table outbox, stage_proposals, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
-    inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, agreements, archive_files, storage_settings, spot_checks, app_settings restart identity cascade`);
+    inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, agreements, archive_files, storage_settings, spot_checks, app_settings, tickets, ticket_messages restart identity cascade`);
 }
 
 export async function makeAdmin(name: string, role: "super" | "project" | "finance", password = "Admin#2026") {
