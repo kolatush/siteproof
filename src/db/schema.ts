@@ -77,7 +77,7 @@ export const passwordResets = pgTable("password_resets", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
-/* Admin sign-in, second step: a 6-digit code emailed after the password is right. The pending token lives in a short cookie. */
+/* Sign-in second step (owners, contractors, admins): a 6-digit code emailed after the password is right. The pending token lives in a short cookie. */
 export const loginCodes = pgTable("login_codes", {
   id: text("id").primaryKey(), // sha-256 of the pending token
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

@@ -16,7 +16,7 @@ export function SignIn({ kind }: { kind: string }) {
     <section className="card signcard">
       <AppIcon />
       <h1 className="signh">Sign in</h1>
-      <p className="sm mute">{insp ? "For SiteProof inspectors. You're signed out after 1 minute without activity." : `${RT[kind]} account${kind === "admin" ? " · two-step verification" : ""}`}</p>
+      <p className="sm mute">{insp ? "For SiteProof inspectors. You're signed out after 1 minute without activity." : `${RT[kind]} account · two-step verification`}</p>
       <ActionForm action={signInAction} hidden={{ kind }}>
         <div className="field"><label htmlFor="id">{insp ? "Username" : "Email"}</label><input id="id" name="id" autoComplete="username" required /></div>
         <div className="field"><label htmlFor="password">Password</label><input id="password" name="password" type="password" autoComplete="current-password" required /></div>
