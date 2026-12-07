@@ -51,7 +51,18 @@ const kindOf = (f: FormData) => {
 const home = (k: Kind) => (k === "inspector" ? "/inspector" : `/${k}`);
 
 /* ---------- Sign-in and passwords ---------- */
-const PENDING = "sp_pending"; // admin sign-in between the password and the emailed code
+const PENDING = "sp_pending"; // sign-in between the password and the emailed code (owners, contractors, admins)
+const codePage = (k: Kind) => (k === "admin" ? "/admin/signin?step=code" : `/signin/${k}?step=code`);
+const signInPage = (k: string) => (k === "admin" ? "/admin/signin" : k === "owner" || k === "contractor" ? `/signin/${k}` : "/");
+/** After the password: either a session, or the pending cookie and the code page. */
+async function afterPassword(kind: Kind, r: Awaited<ReturnType<typeof auth.signIn>>, next: string) {
+  if (r.pending) {
+    (await cookies()).set(PENDING, r.pending, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 15 * 60 });
+    return { go: codePage(kind) };
+  }
+  await setSessionCookie(r.token!, kind === "inspector");
+  return { go: next };
+}
 
 /** The site's own address, for links in emails. */
 async function origin() {
@@ -64,26 +75,20 @@ async function origin() {
 export async function signInAction(_: State, f: FormData) {
   return run(async () => {
     const kind = kindOf(f);
-    const r = await auth.signIn(kind, s(f, "id"), raw(f, "password"));
-    if (r.pending) {
-      (await cookies()).set(PENDING, r.pending, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 15 * 60 });
-      return { go: "/admin/signin?step=code" };
-    }
-    await setSessionCookie(r.token!, kind === "inspector");
-    return { go: home(kind) };
+    return afterPassword(kind, await auth.signIn(kind, s(f, "id"), raw(f, "password")), home(kind));
   });
 }
 export async function verifyLoginCodeAction(_: State, f: FormData) {
   return run(async () => {
     const jar = await cookies();
-    let token: string;
-    try { token = await auth.verifyLoginCode(jar.get(PENDING)?.value, s(f, "code")); } catch (e) {
+    let r: { token: string; kind: Kind };
+    try { r = await auth.verifyLoginCode(jar.get(PENDING)?.value, s(f, "code")); } catch (e) {
       if (e instanceof UserError && !/not right|expired. Send/.test(e.message)) jar.delete(PENDING);
       throw e;
     }
     jar.delete(PENDING);
-    await setSessionCookie(token, false);
-    return { go: "/admin" };
+    await setSessionCookie(r.token, false);
+    return { go: home(r.kind) };
   });
 }
 export async function resendLoginCodeAction(_: State) {
@@ -94,9 +99,9 @@ export async function resendLoginCodeAction(_: State) {
     return { ok: "New code sent. Check your email." };
   });
 }
-export async function cancelLoginCodeAction() {
+export async function cancelLoginCodeAction(f: FormData) {
   (await cookies()).delete(PENDING);
-  redirect("/admin/signin");
+  redirect(signInPage(s(f, "kind")));
 }
 export async function signOutAction(f: FormData) {
   const jar = await cookies();
@@ -183,9 +188,7 @@ export async function registerOwnerAction(_: State, f: FormData) {
     if (f.has("password2") && raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
     if (f.get("consent") !== "on") throw new UserError("Please accept the privacy notice to continue.");
     await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn"), country: s(f, "country"), consent: true });
-    const { token } = await auth.signIn("owner", s(f, "email"), raw(f, "password")) as { token: string };
-    await setSessionCookie(token, false);
-    return { go: "/owner" };
+    return afterPassword("owner", await auth.signIn("owner", s(f, "email"), raw(f, "password"), { newAccount: true }), "/owner");
   });
 }
 export async function checkOwnerIdentityAction(_: State, f: FormData) {
@@ -201,10 +204,10 @@ export async function contractorJoinAction(_: State, f: FormData) {
   return run(async () => {
     if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
     await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin"), bank: s(f, "bank"), account: s(f, "account"), accountName: s(f, "accountName") });
-    const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password")) as { token: string };
-    await setSessionCookie(token, false);
+    // A brand-new contractor goes straight on. One who already had an account and has signed in before gets the emailed code.
     const p = await pr.projectModel(s(f, "projectId"));
-    return { go: (p === "advance" ? "/contractor/proposal?p=" : "/contractor/dates?p=") + s(f, "projectId") };
+    return afterPassword("contractor", await auth.signIn("contractor", s(f, "email"), raw(f, "password"), { newAccount: true }),
+      (p === "advance" ? "/contractor/proposal?p=" : "/contractor/dates?p=") + s(f, "projectId"));
   });
 }
 export async function inspectorAcceptAction(_: State, f: FormData) {

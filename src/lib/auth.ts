@@ -47,7 +47,7 @@ export function lockMessage(st: ReturnType<typeof lockState>) {
     : `This account is locked after ${MAX_FAILED_SIGN_INS} failed sign-ins. Try again after ${hhmm(st.until!)}, reset your password, or ask SiteProof to unlock it.`;
 }
 
-/** Count a wrong password (or too many wrong admin codes). The third in a row locks the account for LOCK_MINUTES. */
+/** Count a wrong password (or too many wrong sign-in codes). The third in a row locks the account for LOCK_MINUTES. */
 async function failedSignIn(u: Row): Promise<string> {
   const expired = u.lockedUntil && u.lockedUntil.getTime() <= Date.now();
   const fails = (expired ? 0 : u.failedSignIns) + 1;
@@ -77,9 +77,14 @@ async function startSession(user: Row, how: string) {
   return token;
 }
 
-/** Check the password. Owners, contractors and inspectors get a session token.
- *  Admins get a pending token instead and a 6-digit code by email (second step). */
-export async function signIn(kind: Kind, id: string, password: string): Promise<{ token: string; pending?: undefined } | { pending: string; token?: undefined }> {
+/** Accounts that sign in on the website use two steps: password, then a 6-digit emailed code.
+ *  Inspectors use the phone app, which signs them out after a minute without activity, and skip the code. */
+export const usesLoginCode = (kind: Kind) => kind !== "inspector";
+
+/** Check the password. Inspectors get a session token. Owners, contractors and admins get a pending token
+ *  instead and a 6-digit code by email (second step). `newAccount` is for the sign-in right after someone
+ *  creates their account (owner sign-up, contractor joining): an account that has never signed in skips the code. */
+export async function signIn(kind: Kind, id: string, password: string, opts: { newAccount?: boolean } = {}): Promise<{ token: string; pending?: undefined } | { pending: string; token?: undefined }> {
   const u = await findAccount(kind, id);
   const st = u ? lockState(u) : { locked: false as const };
   if (st.locked) fail(lockMessage(st));
@@ -89,18 +94,19 @@ export async function signIn(kind: Kind, id: string, password: string): Promise<
   if (!(await checkPassword(password, user.passwordHash!))) fail(await failedSignIn(user));
   if (user.status === "disabled") fail("This account is disabled. Contact SiteProof.");
   if (kind === "inspector" && user.status !== "active") fail("Your account is waiting for SiteProof to validate it");
-  if (kind === "admin") return { pending: await sendLoginCode(user) };
+  if (opts.newAccount && !user.lastSignInAt) return { token: await startSession(user, "New account") };
+  if (usesLoginCode(kind)) return { pending: await sendLoginCode(user) };
   return { token: await startSession(user, "Email and password") };
 }
 
-/** Admin second step: email a fresh 6-digit code. Returns the pending token (kept in a short-lived cookie). */
+/** Second step (owners, contractors, admins): email a fresh 6-digit code. Returns the pending token (kept in a short-lived cookie). */
 export async function sendLoginCode(user: Row, oldPending?: string) {
   if (oldPending) await db.delete(schema.loginCodes).where(eq(schema.loginCodes.id, sha(oldPending)));
   const pending = randomBytes(24).toString("base64url");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.insert(schema.loginCodes).values({ id: sha(pending), userId: user.id, codeHash: sha(code), expiresAt: new Date(Date.now() + LOGIN_CODE_MINUTES * 60_000) });
   await services.messages.send("Email", user.email,
-    `Your SiteProof admin sign-in code is ${code}. It expires in ${LOGIN_CODE_MINUTES} minutes. Never share it with anyone.`, "Your SiteProof sign-in code");
+    `Your SiteProof ${user.kind === "admin" ? "admin " : ""}sign-in code is ${code}. It expires in ${LOGIN_CODE_MINUTES} minutes. Never share it with anyone.`, "Your SiteProof sign-in code");
   await audit(db, user, "Two-step code sent", "Password accepted");
   return pending;
 }
@@ -115,7 +121,7 @@ export async function resendLoginCode(pending: string | undefined) {
 }
 
 /** Check the emailed code. Three wrong codes end the attempt and count as a failed sign-in. */
-export async function verifyLoginCode(pending: string | undefined, code: string): Promise<string> {
+export async function verifyLoginCode(pending: string | undefined, code: string): Promise<{ token: string; kind: Kind }> {
   const [r] = pending ? await db.select().from(schema.loginCodes).where(eq(schema.loginCodes.id, sha(pending))) : [];
   if (!r || r.usedAt) fail("Start again: enter your email and password");
   const [u] = await db.select().from(schema.users).where(eq(schema.users.id, r!.userId));
@@ -133,7 +139,7 @@ export async function verifyLoginCode(pending: string | undefined, code: string)
     fail(`That code is not right. ${3 - tries} ${3 - tries === 1 ? "try" : "tries"} left.`);
   }
   await db.update(schema.loginCodes).set({ usedAt: new Date() }).where(eq(schema.loginCodes.id, r!.id));
-  return startSession(u, "Password and two-step code");
+  return { token: await startSession(u, "Password and two-step code"), kind: u.kind };
 }
 
 /** Resolve a session token. Inspector sessions end after a minute without activity. */

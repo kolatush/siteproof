@@ -27,7 +27,7 @@ async function live(kind, id, pw) {
   const c = await browser.newContext({ viewport: { width: 1440, height: 900 } }), p = await c.newPage();
   await p.goto(`${LIVE}${kind === "admin" ? "/admin" : "/signin/" + kind}`);
   await p.fill("#id", id); await p.fill("#password", pw); await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  if (kind === "admin") { await p.waitForURL(/step=code/); const b = (await db.query("select body from outbox where \"to\" = $1 order by created_at desc limit 1", [id])).rows[0].body; await p.fill("#code", b.match(/code is (\d{6})/)[1]); await p.getByRole("button", { name: "Verify and sign in" }).click(); }
+  if (kind !== "inspector") { await p.waitForURL(/step=code/); const b = (await db.query("select body from outbox where \"to\" = $1 order by created_at desc limit 1", [id])).rows[0].body; await p.fill("#code", b.match(/code is (\d{6})/)[1]); await p.getByRole("button", { name: "Verify and sign in" }).click(); }
   await p.waitForURL((u) => !/signin/.test(u.pathname)); await p.waitForTimeout(300);
   const r = await grab(p, ".side > a > span:first-child, .side > details > summary > span:first-child"); await c.close(); return r;
 }
