@@ -134,6 +134,13 @@
       "when": 1796657863948,
       "tag": "0019_super_admin_email",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796659104380,
+      "tag": "0020_super_admin_account",
+      "breakpoints": true
     }
   ]
 }
