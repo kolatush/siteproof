@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ActionForm, Submit } from "./ActionForm";
-import { setGeoRadiusAction, setPricingAction } from "@/app/actions";
+import { setGeoRadiusAction, setInspectorIdleAction, setPricingAction } from "@/app/actions";
 
 const naira = (kobo: number) => "₦" + Math.round(kobo / 100).toLocaleString("en-GB");
 type PlanRow = { key: string; name: string; setupKobo: number; perInspectionKobo: number };
@@ -51,5 +51,15 @@ export function GeoForm({ current, projects }: { current: number; projects: { id
         {sel ? <span className="hint">{sel.code} uses {sel.geoRadiusM} m now.</span> : null}</div> : null}
       <Submit>Confirm geo-tag radius</Submit>
     </ActionForm></div>
+  );
+}
+
+/** Super admin: how long the inspector app waits without activity before it signs the inspector out. */
+export function IdleForm({ current, min, max, def }: { current: number; min: number; max: number; def: number }) {
+  return (
+    <ActionForm action={setInspectorIdleAction}>
+      <div className="field" style={{ maxWidth: 320 }}><label htmlFor="minutes">Sign out after (minutes)</label><input id="minutes" name="minutes" type="number" min={min} max={max} step={1} defaultValue={current} /><span className="hint">Between {min} and {max} minutes. SiteProof&apos;s default is {def} minutes.</span></div>
+      <Submit>Save the timeout</Submit>
+    </ActionForm>
   );
 }

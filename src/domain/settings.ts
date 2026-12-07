@@ -1,6 +1,7 @@
-import { eq } from "drizzle-orm";
+import { eq, isNotNull } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { GEO_RADIUS_MAX, GEO_RADIUS_MIN, PLANS, SITE_RADIUS_M, type PlanKey } from "@/lib/config";
+import { GEO_RADIUS_MAX, GEO_RADIUS_MIN, INSPECTOR_IDLE_MAX_MINUTES, INSPECTOR_IDLE_MIN_MINUTES, INSPECTOR_IDLE_SECONDS, PLANS, SITE_RADIUS_M, type PlanKey } from "@/lib/config";
+import { INSPECTOR_IDLE_KEY } from "@/lib/auth";
 import { fail } from "@/lib/errors";
 import { ngn } from "@/lib/format";
 import { audit, notify, notifyAdmins, type Executor, type User } from "./common";
@@ -87,3 +88,21 @@ export async function setGeoRadius(actor: User | null, input: { metres: number; 
     return { scope: "one" as const, code: p.code, from: p.geoRadiusM, to: m };
   });
 }
+
+/** Super admin changes how long the inspector app waits without activity before signing out.
+ *  It applies straight away: new sign-ins and inspectors already signed in. */
+export async function setInspectorIdle(actor: User | null, minutes: number) {
+  const a = requireCap(actor, "settings");
+  const m = Math.round(minutes);
+  if (!(m >= INSPECTOR_IDLE_MIN_MINUTES && m <= INSPECTOR_IDLE_MAX_MINUTES)) fail(`Enter a timeout between ${INSPECTOR_IDLE_MIN_MINUTES} and ${INSPECTOR_IDLE_MAX_MINUTES} minutes`);
+  return db.transaction(async (tx) => {
+    const [r] = await tx.select().from(schema.appSettings).where(eq(schema.appSettings.key, INSPECTOR_IDLE_KEY));
+    const from = Math.round((typeof r?.value === "number" ? r.value : INSPECTOR_IDLE_SECONDS) / 60);
+    if (from === m) fail(`The inspector app already signs out after ${mins(m)}`);
+    await write(tx, INSPECTOR_IDLE_KEY, m * 60, a.id);
+    await tx.update(schema.sessions).set({ idleSeconds: m * 60 }).where(isNotNull(schema.sessions.idleSeconds));
+    await audit(tx, a, "Inspector app timeout changed", `${mins(from)} → ${mins(m)} · applies to inspectors already signed in`);
+    return { from, to: m };
+  });
+}
+export const mins = (m: number) => `${m} minute${m === 1 ? "" : "s"}`;
