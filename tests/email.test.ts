@@ -13,11 +13,11 @@ describe("real email (Google Workspace)", () => {
     expect(allowedRecipient("bayo@alabiworks.ng", list)).toBe(false);
   });
   it("builds the message with the sender, reply-to and PDF attachments", () => {
-    process.env.EMAIL_FROM = "SiteProof <noreply@siteproofsolutions.com>";
+    process.env.EMAIL_FROM = "SiteProof <info@siteproofsolutions.com>";
     process.env.EMAIL_REPLY_TO = "hello@siteproofsolutions.com";
     const pdf = Buffer.from("PDF");
     const o = mailOptions("o@x.com", "Hi", undefined, [{ filename: "a.pdf", mime: "application/pdf", content: pdf }]);
-    expect(o).toMatchObject({ from: "SiteProof <noreply@siteproofsolutions.com>", to: "o@x.com", subject: "SiteProof update", text: "Hi", replyTo: "hello@siteproofsolutions.com" });
+    expect(o).toMatchObject({ from: "SiteProof <info@siteproofsolutions.com>", to: "o@x.com", subject: "SiteProof update", text: "Hi", replyTo: "hello@siteproofsolutions.com" });
     expect(o.attachments).toEqual([{ filename: "a.pdf", content: pdf, contentType: "application/pdf" }]);
   });
 });

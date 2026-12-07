@@ -80,7 +80,7 @@ export function allowedRecipient(to: string, list = process.env.EMAIL_ALLOWLIST 
 
 export function mailOptions(to: string, body: string, subject: string | undefined, attachments: Attachment[] | undefined) {
   return {
-    from: process.env.EMAIL_FROM || "SiteProof <noreply@siteproofsolutions.com>",
+    from: process.env.EMAIL_FROM || "SiteProof <info@siteproofsolutions.com>",
     to,
     subject: subject || "SiteProof update",
     text: body,
