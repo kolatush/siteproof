@@ -14,11 +14,11 @@ export default async function Page() {
   return (
     <div className="wrap" style={{ maxWidth: 900 }}>
       <h1 style={{ marginBottom: 6 }}>Demo outbox</h1>
-      <p className="mute">Test site only. Real emails and messages aren't sent yet; this shows what would have been sent, newest first. Reset codes and invite codes are here.</p>
+      <p className="mute">Test site only. Shows every email, WhatsApp, SMS and push, newest first. Emails marked sent went out through the real provider; the rest were only logged. Reset codes and invite codes are here.</p>
       <section className="card">
         {rows.map((r) => (
           <div className="kv" key={r.id} style={{ alignItems: "start" }}>
-            <span><span className="chip">{r.channel}</span> <b>{r.to}</b>{r.subject ? <span className="mute"> · {r.subject}</span> : null}<div className="sm" style={{ marginTop: 4 }}>{r.body}</div>{r.attachments?.length ? <div className="sm mute" style={{ marginTop: 2 }}>Attached: {r.attachments.join(", ")}</div> : null}</span>
+            <span><span className="chip">{r.channel}</span> {r.status !== "logged" ? <span className="chip">{r.status}</span> : null} <b>{r.to}</b>{r.subject ? <span className="mute"> · {r.subject}</span> : null}<div className="sm" style={{ marginTop: 4 }}>{r.body}</div>{r.error ? <div className="sm mute" style={{ marginTop: 2 }}>Error: {r.error}</div> : null}{r.attachments?.length ? <div className="sm mute" style={{ marginTop: 2 }}>Attached: {r.attachments.join(", ")}</div> : null}</span>
             <span className="sm mute">{when(r.createdAt)}</span>
           </div>
         ))}
