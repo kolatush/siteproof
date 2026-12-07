@@ -95,7 +95,7 @@ export function FromPrice({ naira, fx }: { naira: number; fx: Fx }) {
 }
 
 const FEAT: Record<string, string[]> = {
-  starter: ["Up to 5 project milestones", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments", "Due-date alerts for every stage", "Re-inspection if you dispute a report"],
+  starter: ["Up to 5 project milestones", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments", "Due-date alerts for every stage", "Order a spot-check any time, at the inspection fee", "Re-inspection at half the inspection fee if you dispute"],
   standard: ["Up to 10 project milestones", "Everything in Starter"],
   engineer: ["Unlimited project milestones", "A COREN-registered engineer on every visit", "Structural checks on every report", "Everything in Standard"],
 };
@@ -114,7 +114,7 @@ export function PricingPlans({ plans, fx }: { plans: Plan[]; fx: Fx }) {
             {p.key === "standard" ? <span className="popbadge">Most popular</span> : null}
             <h2>{p.name}</h2><p className="sm mute pwho">{p.who}</p>
             <div className="pprice"><span className="amt">{fmt(p.setup, cur, fx)}</span><span className="sm mute">one-off setup</span></div>
-            <div className="pper"><b>{fmt(p.per, cur, fx)}</b> <span className="sm mute">per inspection</span></div>
+            <div className="pper"><b>{fmt(p.per, cur, fx)}</b> <span className="sm mute">per stage inspection, prepaid</span></div>
             <ul className="pfeat">{(FEAT[p.key] ?? []).map((f) => <li key={f}>{f}</li>)}</ul>
             {p.extra ? <p className="sm mute">Need more? Extra milestones are {fmt(p.extra, cur, fx)} each.</p> : null}
             <Link className={"btn " + (p.key === "standard" ? "act" : "alt")} href="/register">Get started</Link>

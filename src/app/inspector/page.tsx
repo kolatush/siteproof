@@ -21,7 +21,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       <section className="card"><h2>Hello, {i.name.split(" ")[0]}</h2><p className="sm mute">{open.length ? `${open.length} visit${open.length === 1 ? "" : "s"} to do` : "No visits assigned right now."}</p>
         {open.map(({ x, p, s }) => (
           <div className="q" key={x.id}>
-            <div><b>{p.name}</b><div className="sm">{x.kind === "standard" ? "Inspection" : x.kind === "spot" ? "Spot-check" : "Re-inspection"} · stage {s.idx + 1}: {s.name}</div><div className="sm mute">{p.address}</div><div className="sm">Visit by <b>{when(x.deadline)}</b></div></div>
+            <div><b>{p.name}</b><div className="sm">{x.kind === "standard" ? "Inspection" : x.kind === "spot" || x.kind === "owner_spot" ? "Spot-check" : "Re-inspection"} · stage {s.idx + 1}: {s.name}</div><div className="sm mute">{p.address}</div><div className="sm">Visit by <b>{when(x.deadline)}</b></div></div>
             <Link className="btn act small" href={`/inspector/jobs/${x.id}`}>Start</Link>
           </div>
         ))}

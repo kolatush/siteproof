@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FX, PLANS } from "@/lib/config";
+import { currentPrices } from "@/domain/settings";
 import { ApplyToInspect, FromPrice, HowModels, SignInMenu, SiteFooter, SiteNavLinks, Slides } from "@/components/Landing";
 import { QrPlaceholder, StepIcon } from "@/components/LandingArt";
 import { HeroStrip } from "@/components/HeroStrip";
@@ -10,14 +11,15 @@ const FAQ: [string, string][] = [
   ["Does SiteProof hold my money?", "No. Your stage payments go to a licensed escrow partner, which holds them and pays the contractor only when you approve the stage. SiteProof never holds or moves your money."],
   ["Who are the inspectors?", "Independent engineers, surveyors and site supervisors. We check their identity, credentials and a guarantor before they can take a job, and we spot-check their reports."],
   ["How do I know a report is real?", "Every photo and video is taken in the SiteProof app on site. Each one carries the GPS location, the time and a tamper-proof fingerprint, and we check it against your site pin."],
-  ["What if I disagree with a report?", "Raise a dispute. Payment for that stage stays frozen with the escrow partner while a different inspector re-checks the work and SiteProof decides."],
+  ["What if I disagree with a report?", "Raise a dispute. The re-inspection costs half your plan's inspection fee. Payment for that stage stays frozen with the escrow partner while a different inspector re-checks the work and SiteProof decides. You then review again before anything is paid."],
   ["Can my contractor sign up on their own?", "Contractors join by invitation. You add them to your project, and once SiteProof accepts it they get an invite code on WhatsApp."],
   ["Which countries can I build from?", "Anywhere. Our prices are set in naira, and you can pay the setup and inspection fees by card in naira or in your own currency, such as pounds, dollars or euros, at the same value on the day. You fund each stage in naira through the escrow partner."],
   ["Do contractors or inspectors pay anything?", "No. SiteProof is free for contractors and inspectors. Only the owner pays SiteProof fees, and inspectors are paid by SiteProof for every visit."],
 ];
 
-export default function Home() {
-  const from = Math.min(...Object.values(PLANS).filter((p) => !p.hidden).map((p) => p.setupKobo / 100));
+export default async function Home() {
+  const prices = await currentPrices();
+  const from = Math.min(...Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([k]) => prices[k].setupKobo / 100));
   return (
     <div className="wrap lp">
       <nav className="lpnav" aria-label="Site">

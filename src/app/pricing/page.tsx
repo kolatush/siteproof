@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { ESCROW, FX, PLANS, extraMilestoneKobo } from "@/lib/config";
+import { ESCROW, FX, PLANS, extraMilestoneKobo, type PlanKey } from "@/lib/config";
+import { planNow } from "@/domain/settings";
 import { PricingPlans, SignInMenu, SiteFooter, SiteNavLinks } from "@/components/Landing";
 
 export const metadata = { title: "Pricing", description: "SiteProof plans for owners, priced in naira. Free for contractors and inspectors." };
 
-export default function Page() {
-  const plans = Object.entries(PLANS).filter(([, p]) => !p.hidden).map(([key, p]) => ({ key, name: p.name, who: p.who, setup: p.setupKobo / 100, per: p.perInspectionKobo / 100, extra: extraMilestoneKobo(p) / 100 }));
+export const dynamic = "force-dynamic";
+
+export default async function Page() {
+  const live = await Promise.all((Object.keys(PLANS) as PlanKey[]).filter((k) => !PLANS[k].hidden).map(async (k) => [k, await planNow(k)] as const));
+  const plans = live.map(([key, p]) => ({ key, name: p.name, who: p.who, setup: p.setupKobo / 100, per: p.perInspectionKobo / 100, extra: extraMilestoneKobo(p) / 100 }));
   return (
     <div className="wrap lp">
       <nav className="lpnav" aria-label="Site"><Link href="/" className="brand"><img src="/siteproof-app-icon.svg" alt="" />SiteProof</Link><SiteNavLinks current="pricing" /><SignInMenu /></nav>
@@ -13,7 +17,7 @@ export default function Page() {
         <section className="phead">
           <p className="kick">Pricing</p>
           <h1>Simple pricing, set in naira</h1>
-          <p className="lead">Pay once to set up your project, then a fixed fee for each inspection. No subscription and no hidden charges.</p>
+          <p className="lead">Pay once to set up your project, with a fixed inspection fee for each stage, paid up front. No subscription and no hidden charges.</p>
           <p className="freebadge"><span aria-hidden="true">✓</span> Free for contractors and inspectors. Only owners pay.</p>
         </section>
         <PricingPlans plans={plans} fx={FX} />

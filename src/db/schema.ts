@@ -14,7 +14,7 @@ export const scheduleStatus = pgEnum("schedule_status", ["draft", "submitted", "
 export const stageStatus = pgEnum("stage_status", [
   "unfunded", "funding", "advance", "funded", "requested", "inspecting", "review", "report", "approved", "paid", "disputed", "reinspect", "decision", "hold",
 ]);
-export const inspectionKind = pgEnum("inspection_kind", ["standard", "spot", "reinspect"]);
+export const inspectionKind = pgEnum("inspection_kind", ["standard", "spot", "reinspect", "owner_spot"]);
 export const inspectionStatus = pgEnum("inspection_status", ["assigned", "submitted", "published", "aborted"]);
 export const paymentKind = pgEnum("payment_kind", ["fund", "advance", "release", "payout"]);
 export const paymentStatus = pgEnum("payment_status", ["pending", "verified", "confirmed", "rejected"]);
@@ -163,6 +163,14 @@ export const projects = pgTable("projects", {
   scheduleNote: text("schedule_note"),
   scheduleSubmittedAt: ts("schedule_submitted_at"),
   scheduleApprovedAt: ts("schedule_approved_at"),
+  // Prices and geo-tag radius frozen when the project was created. A Super admin price change applies to new projects only.
+  setupKobo: money("setup_kobo"),
+  perInspectionKobo: money("per_inspection_kobo"),
+  geoRadiusM: integer("geo_radius_m").notNull().default(50),
+  // Work paused by a Project or Super admin at the owner's request, until spot-check issues are fixed.
+  pausedAt: ts("paused_at"),
+  pausedBy: uuid("paused_by").references(() => users.id),
+  pauseSpotId: uuid("pause_spot_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [index("projects_owner").on(t.ownerId), index("projects_contractor").on(t.contractorId)]);
 
@@ -197,6 +205,7 @@ export const inspections = pgTable("inspections", {
   lat: doublePrecision("lat"),
   lng: doublePrecision("lng"),
   publishedBy: uuid("published_by").references(() => users.id),
+  spotId: uuid("spot_id"), // owner-requested spot-check this visit belongs to
   publishedAt: ts("published_at"),
 });
 
@@ -262,6 +271,34 @@ export const fees = pgTable("fees", {
   cardCost: money("card_cost"),
   ref: text("ref"),
   createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* Spot-checks the owner asks and pays for. The contractor isn't told unless the owner sends them issues to fix.
+   status: paid -> assigned -> review -> report -> clear | fixing -> closed */
+export const spotChecks = pgTable("spot_checks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: uuid("stage_id").notNull().references(() => stages.id),
+  requestedBy: uuid("requested_by").notNull().references(() => users.id),
+  description: text("description").notNull(),
+  amount: money("amount").notNull(),
+  ref: text("ref"),
+  status: text("status").notNull().default("paid"),
+  issues: text("issues"),
+  issuesAt: ts("issues_at"),
+  closureNote: text("closure_note"),
+  closedAt: ts("closed_at"),
+  pauseRequestedAt: ts("pause_requested_at"),
+  resumedAt: ts("resumed_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("spot_checks_project").on(t.projectId)]);
+
+/* Settings the Super admin changes from the admin portal (plan pricing, geo-tag radius for new projects). */
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
 export const disputes = pgTable("disputes", {

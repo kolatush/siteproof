@@ -12,6 +12,8 @@ import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 import * as adv from "@/domain/advance";
 import * as ag from "@/domain/agreements";
+import * as spot from "@/domain/spots";
+import * as cfg from "@/domain/settings";
 import { dueScan } from "@/domain/reports";
 import { saveUpload } from "@/lib/storage";
 import type { AdminRole } from "@/lib/rbac";
@@ -220,7 +222,7 @@ export async function createProjectAction(_: State, f: FormData) {
 export async function approveScheduleAction(_: State, f: FormData) { return run(async () => { await pr.approveSchedule(await me(), s(f, "projectId")); return "Dates approved. You can now fund the first stage."; }); }
 export async function scheduleChangesAction(_: State, f: FormData) { return run(async () => { await pr.requestScheduleChanges(await me(), s(f, "projectId"), s(f, "note")); return "Sent back to the contractor with your note."; }); }
 export async function acceptProposalAction(_: State, f: FormData) {
-  return run(async () => { await adv.acceptProposal(await me(), s(f, "projectId")); return "Stages agreed. The project has started. Fund stage 1 to get work going."; });
+  return run(async () => { await adv.acceptProposal(await me(), s(f, "projectId"), s(f, "card")); return "Stages agreed and inspection fees prepaid. The project has started. Fund stage 1 to get work going."; });
 }
 export async function proposalChangesAction(_: State, f: FormData) {
   return run(async () => {
@@ -234,9 +236,17 @@ export async function startFundingAction(_: State, f: FormData) {
   return run(async () => { const r = await st.startFunding(await me(), s(f, "stageId")); return { ok: `Funding started. Pay the stage amount to: ${r.payTo}, reference ${r.payment.externalRef}. SiteProof confirms it once the partner reports it held.`, go: `/owner/projects/${r.payment.projectId}` }; });
 }
 export async function approveStageAction(_: State, f: FormData) { return run(async () => { await st.approveStage(await me(), s(f, "stageId")); return "Approved. SiteProof will instruct the escrow partner to release payment."; }); }
-export async function disputeStageAction(_: State, f: FormData) { return run(async () => { await st.disputeStage(await me(), s(f, "stageId"), s(f, "reason")); return "Dispute raised. A different inspector will re-check the work."; }); }
+export async function disputeStageAction(_: State, f: FormData) { return run(async () => { await st.disputeStage(await me(), s(f, "stageId"), s(f, "reason"), s(f, "card")); return "Dispute raised and re-inspection fee paid. A different inspector will re-check the work."; }); }
+
+export async function requestSpotCheckAction(_: State, f: FormData) {
+  return run(async () => { await spot.requestSpotCheck(await me(), s(f, "stageId"), s(f, "description"), s(f, "card")); return "Spot-check paid. SiteProof will send an inspector unannounced. Your contractor isn't told."; });
+}
+export async function closeSpotAction(_: State, f: FormData) { return run(async () => { await spot.ownerCloseSpot(await me(), s(f, "spotId")); return "Spot-check closed."; }); }
+export async function sendSpotIssuesAction(_: State, f: FormData) { return run(async () => { await spot.ownerSendIssues(await me(), s(f, "spotId"), s(f, "issues")); return "Issues sent to the contractor to fix. Work carries on unless you ask for a pause."; }); }
+export async function requestPauseAction(_: State, f: FormData) { return run(async () => { await spot.requestPause(await me(), s(f, "spotId")); return "Pause requested. A SiteProof admin will confirm it. Everyone has been told."; }); }
 
 /* ---------- Contractor ---------- */
+export async function confirmSpotFixedAction(_: State, f: FormData) { return run(async () => { await spot.contractorConfirmFixed(await me(), s(f, "spotId"), s(f, "note")); return "Closure confirmed. The owner and SiteProof have been told."; }); }
 export async function submitScheduleAction(_: State, f: FormData) {
   return run(async () => {
     const stages: Record<string, { start: string; end: string }> = {};
@@ -281,8 +291,28 @@ export async function assignInspectorAction(_: State, f: FormData) {
     return "Inspector assigned and notified.";
   });
 }
+export async function assignSpotAction(_: State, f: FormData) { return run(async () => { await spot.assignSpotCheck(await me(), s(f, "spotId"), s(f, "inspectorId")); return "Inspector assigned. The contractor isn't told."; }); }
+export async function publishSpotAction(_: State, f: FormData) { return run(async () => { await spot.publishSpotCheck(await me(), s(f, "spotId")); return "Spot-check report published to the owner."; }); }
+export async function pauseProjectAction(_: State, f: FormData) { return run(async () => { await spot.pauseProject(await me(), s(f, "spotId")); return "Work paused. Everyone has been told."; }); }
+export async function resumeProjectAction(_: State, f: FormData) { return run(async () => { await spot.resumeProject(await me(), s(f, "projectId")); return "Work resumed. Everyone has been told."; }); }
+export async function liftHoldAction(_: State, f: FormData) { return run(async () => { await st.liftHold(await me(), s(f, "stageId")); return "Hold lifted. The contractor can request a new inspection."; }); }
+export async function setPricingAction(_: State, f: FormData) {
+  return run(async () => {
+    const changes: Record<string, { setupNaira: number; perInspectionNaira: number }> = {};
+    const num = (k: string) => Number(s(f, k).replace(/[^\d.]/g, ""));
+    for (const k of s(f, "plans").split(",").filter(Boolean)) changes[k] = { setupNaira: num(`setup:${k}`), perInspectionNaira: num(`per:${k}`) };
+    const n = await cfg.setPricing(await me(), changes, f.get("ack") === "on");
+    return `Pricing changed for ${n} plan${n === 1 ? "" : "s"}. New projects use it from now; existing projects keep their pricing.`;
+  });
+}
+export async function setGeoRadiusAction(_: State, f: FormData) {
+  return run(async () => {
+    const r = await cfg.setGeoRadius(await me(), { metres: Number(s(f, "metres")), scope: s(f, "scope") as "all", projectId: s(f, "projectId") || undefined });
+    return r.scope === "all" ? `New projects now use ${r.to} m. Existing projects keep their radius.` : `${r.code} now uses ${r.to} m (was ${r.from} m).`;
+  });
+}
 export async function publishReportAction(_: State, f: FormData) { return run(async () => { await st.publishReport(await me(), s(f, "inspectionId")); return "Report published to the owner."; }); }
-export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as "release", s(f, "note")); return "Decision recorded and shared."; }); }
+export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as st.Decision, s(f, "note")); return "Decision recorded and shared."; }); }
 export async function inviteInspectorAction(_: State, f: FormData) {
   return run(async () => {
     await acc.inviteInspector(await me(), { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), inspectorType: s(f, "type"), corenNumber: s(f, "coren") || undefined, certName: s(f, "certName"), guarantorName: s(f, "gname"), guarantorPhone: s(f, "gphone") });

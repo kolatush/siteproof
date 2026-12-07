@@ -2,7 +2,8 @@ import { and, asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema, type Tx } from "@/db";
 import type { ProposedStage } from "@/db/schema";
-import { ADVANCE_MAX, advanceKobo, capText, milestoneCap, planOf } from "@/lib/config";
+import { ADVANCE_MAX, REPORTING, advanceKobo, capText, milestoneCap, planOf, projectPrices } from "@/lib/config";
+import { services } from "@/lib/services";
 import { fail } from "@/lib/errors";
 import { fd, ngn } from "@/lib/format";
 import { audit, notify, type Executor, type User } from "./common";
@@ -95,14 +96,24 @@ export async function requestProposalChanges(actor: User | null, projectId: stri
   });
 }
 
-/** The owner agrees the proposal. Its stages become the project's milestones, with their advance %, and the dates are fixed. */
-export async function acceptProposal(actor: User | null, projectId: string) {
+/** The owner agrees the proposal. Its stages become the project's milestones, with their advance %, and the dates are fixed.
+    The owner prepays one inspection per stage (stages × the project's per-inspection fee) by card at the same time. */
+export async function acceptProposal(actor: User | null, projectId: string, cardToken = "") {
   const o = requireKind(actor, "owner");
+  const pre = await getProject(db, projectId);
+  if (pre.ownerId !== o.id || pre.paymentModel !== "advance") fail("Project not found");
+  const waiting = await latest(db, pre.id);
+  if (!waiting || waiting.decision) fail("There's no proposal waiting for your review");
+  if (!cardToken.trim()) fail("Add a card to prepay the inspection fees");
+  const per = projectPrices(pre).perInspectionKobo, nInsp = waiting!.stages.length, inspTotal = nInsp * per;
+  const charge = await services.card.charge({ amountKobo: inspTotal, description: `${nInsp} prepaid inspection${nInsp === 1 ? "" : "s"}`, cardToken });
+  if (!charge.ok) fail("Payment failed: " + charge.reason);
   const res = await db.transaction(async (tx) => {
     const p = await getProject(tx, projectId);
     if (p.ownerId !== o.id || p.paymentModel !== "advance") fail("Project not found");
     const last = await latest(tx, p.id);
     if (!last || last.decision) fail("There's no proposal waiting for your review");
+    if (last!.id !== waiting!.id) fail("The contractor changed the stages while you were paying. Refresh and review them again.");
     const existing = await tx.select({ id: schema.stages.id }).from(schema.stages).where(eq(schema.stages.projectId, p.id));
     if (existing.length) fail("This project already has agreed stages");
     const ss = last!.stages;
@@ -113,6 +124,10 @@ export async function acceptProposal(actor: User | null, projectId: string) {
     const start = ss[0].start, end = ss.reduce((m, s) => (s.end > m ? s.end : m), ss[0].end);
     await tx.update(schema.projects).set({ scheduleStatus: "approved", scheduleApprovedAt: new Date(), scheduleNote: null, startDate: start, endDate: end }).where(eq(schema.projects.id, p.id));
     const total = ss.reduce((t, s) => t + s.amount, 0);
+    await tx.insert(schema.fees).values({
+      projectId: p.id, kind: "inspection", label: `Inspection fees prepaid, ${nInsp} stage${nInsp === 1 ? "" : "s"} × ${ngn(per)}`, amount: inspTotal, currency: "NGN", ref: charge.ref,
+      cardCost: Math.round(inspTotal * REPORTING.cardPct / 100 + REPORTING.cardFixedKobo),
+    });
     await audit(tx, o, "Stages agreed, project started", `${p.code} · round ${last!.round} · ${ss.length} stages · ${ngn(total)} · ${fd(start)} – ${fd(end)}`, p.id);
     if (p.contractorId) await notify(tx, p.contractorId, `${o.name} agreed your stages for ${p.name}. The project has started. You'll get an alert when stage 1 is funded and its advance is on the way.`, ["WhatsApp", "Email"]);
     await notify(tx, o.id, `You agreed the stages for ${p.name}. Fund stage 1 to get work started.`, ["Email"]);

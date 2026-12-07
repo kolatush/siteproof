@@ -44,7 +44,7 @@ export async function currentTerms(x: Executor, p: Project): Promise<Terms> {
   const dated = p.scheduleStatus === "approved";
   return {
     model, code: p.code, ref: agreementRef(p.code), name: p.name, address: p.address, pin: p.lat != null && p.lng != null ? [p.lat, p.lng] : null,
-    plan: p.plan, escrow: p.escrow, extraMilestones: p.extraMilestones,
+    plan: p.plan, escrow: p.escrow, extraMilestones: p.extraMilestones, setupKobo: p.setupKobo ?? undefined, perInspectionKobo: p.perInspectionKobo ?? undefined, geoRadiusM: p.geoRadiusM,
     start: dated ? p.startDate : null, end: dated ? p.endDate : null,
     owner: { name: o?.name ?? "", email: o?.email ?? "", phone: o?.phone ?? "", country: o?.country ?? "", idv: `NIN ${o?.ninVerified ? "verified" : "pending"}, BVN ${o?.bvnVerified ? "verified" : "pending"}` },
     contractor: {

@@ -9,20 +9,21 @@ export const PLANS = {
   premium: { name: "Engineer-grade", setupKobo: 100_000_000, perInspectionKobo: 18_000_000, maxMilestones: null, extraDivisor: null, who: "COREN-registered engineer does every inspection", hidden: true },
 } as const;
 export type PlanKey = keyof typeof PLANS;
+export type PlanLike = { name: string; setupKobo: number; perInspectionKobo: number; maxMilestones: number | null; extraDivisor: number | null };
 type PlanDef = (typeof PLANS)[PlanKey];
 
 /** Milestone limits. Each plan covers one project. Starter covers 5 milestones, Standard 10, Engineer-grade is unlimited.
  *  An extra milestone costs the plan's setup fee divided by 5 (Starter) or 10 (Standard). */
 export const planOf = (k: string): PlanDef => PLANS[(k in PLANS ? k : "standard") as PlanKey];
-export const extraMilestoneKobo = (p: PlanDef) => (p.extraDivisor ? Math.round(p.setupKobo / p.extraDivisor) : 0);
+export const extraMilestoneKobo = (p: PlanLike) => (p.extraDivisor ? Math.round(p.setupKobo / p.extraDivisor) : 0);
 /** How many milestones a project may have: the plan's allowance plus any extra milestones paid for. Infinity when unlimited. */
-export const milestoneCap = (p: PlanDef, extra = 0) => (p.maxMilestones == null ? Infinity : p.maxMilestones + extra);
-export const capText = (p: PlanDef, extra = 0) => p.maxMilestones == null ? "unlimited project milestones"
+export const milestoneCap = (p: PlanLike, extra = 0) => (p.maxMilestones == null ? Infinity : p.maxMilestones + extra);
+export const capText = (p: PlanLike, extra = 0) => p.maxMilestones == null ? "unlimited project milestones"
   : `up to ${p.maxMilestones + extra} project milestones${extra ? ` (${p.maxMilestones} in the plan + ${extra} extra)` : ""}`;
 /** The plan setup fee row (extra-milestone add-ons are also "setup" fees but are labelled separately). */
 export const isPlanSetupFee = (f: { kind: string; label: string }) => f.kind === "setup" && !f.label.startsWith("Extra project milestones");
 /** Extra milestones needed for a number of stages (0 when the plan covers them). */
-export const extraNeeded = (p: PlanDef, stages: number) => (p.maxMilestones == null ? 0 : Math.max(0, stages - p.maxMilestones));
+export const extraNeeded = (p: PlanLike, stages: number) => (p.maxMilestones == null ? 0 : Math.max(0, stages - p.maxMilestones));
 
 /** Escrow handling, in percent of each stage funded. The partner's share is a placeholder until a partner is signed. */
 /* Payment models the owner picks when submitting a project. */
@@ -95,5 +96,14 @@ export const STAGE_TEMPLATES: Record<string, { name: string; means: string; days
 /* Nigerian banks offered when a contractor adds the account for stage payments. */
 export const BANKS = ["Access Bank", "First Bank of Nigeria", "GTBank", "Zenith Bank", "UBA", "Fidelity Bank", "Stanbic IBTC", "Sterling Bank", "Wema Bank", "Opay", "Kuda", "Moniepoint"];
 
-/** Photos must be taken within this distance of the site pin (metres). */
+/** Default geo-tag radius: photos must be taken within this distance of the site pin (metres).
+ *  The Super admin can change it for new projects, or for one project (src/domain/settings.ts). */
 export const SITE_RADIUS_M = 50;
+export const GEO_RADIUS_MIN = 10, GEO_RADIUS_MAX = 1000;
+/** A dispute re-inspection costs the owner half the project's per-inspection fee. */
+export const reinspectionKobo = (perInspectionKobo: number) => Math.round(perInspectionKobo / 2);
+/** The prices a project is charged: frozen on the project when it was created, else the plan's config price. */
+export const projectPrices = (p: { plan: string; setupKobo?: number | null; perInspectionKobo?: number | null }) => {
+  const pl = planOf(p.plan);
+  return { name: pl.name, setupKobo: p.setupKobo ?? pl.setupKobo, perInspectionKobo: p.perInspectionKobo ?? pl.perInspectionKobo };
+};
