@@ -83,6 +83,23 @@ How a change moves: work branch → pull request into `dev` → check on dev.sit
 
 Every build runs database migrations against the `DATABASE_URL` it is given. The Neon integration's "Create Database Branch For Deployment: Preview" option gives each Preview build its own copy-on-write branch of the live database, so test builds never change live data. The free Neon plan allows 10 branches and preview branches are only removed when their Vercel deployments expire, so delete old `preview/...` branches in the Neon console (Branches) when a preview fails with a branch-limit error. Keep `preview/dev`. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
 
+## Google Maps
+
+The site pin picker (new project), the site maps on owner and admin project pages and the inspector app's on-site map use **Google Maps** when `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is set, and **OpenStreetMap** when it isn't (or when Google refuses the key, for example on a domain the key doesn't allow). "Find the address on the map" uses Google's Geocoding with a key and OpenStreetMap's search without one. Code: `src/components/MapView.tsx`, `src/lib/maps.ts`.
+
+Set it up once:
+
+1. Google Cloud console (console.cloud.google.com): create a project, e.g. `siteproof-maps`, and link a billing account (a card is required; Google gives a free monthly allowance per API, see [pricing](https://developers.google.com/maps/billing-and-pricing/pricing)).
+2. APIs & Services > Library: enable **Maps JavaScript API** and **Geocoding API**.
+3. APIs & Services > Credentials > Create credentials > API key. Edit the key:
+   - Application restrictions: **Websites**, add `https://www.siteproofsolutions.com/*`, `https://siteproofsolutions.com/*`, `https://dev.siteproofsolutions.com/*`, `https://sandbox.siteproofsolutions.com/*` (and `http://localhost:3000/*` for local work).
+   - API restrictions: **Restrict key** to Maps JavaScript API and Geocoding API.
+4. Optional: Google Maps Platform > Quotas, cap Maps JavaScript API map loads per day so a traffic spike can't run up a bill; Billing > Budgets & alerts, add an alert.
+5. Vercel > `siteproof` (and `siteproof-sandbox` if wanted) > Settings > Environment Variables: add `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` for the environments that should use Google, then **redeploy** (the key is built into the pages).
+6. Optional: Google Maps Platform > Map management > Create Map ID (JavaScript, Vector) and set `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`. Without it the maps use Google's demo Map ID, which works but can't be styled.
+
+The key is visible in the browser by design; the website and API restrictions are what protect it. Never paste it in chats or commit it.
+
 ## Test site on Vercel
 
 1. Import the GitHub repo in Vercel, and add a Neon Postgres database from the project's **Storage** tab (this sets `DATABASE_URL`).
