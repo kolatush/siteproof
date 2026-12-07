@@ -18,11 +18,12 @@ export async function AdminShell({ a, title, current, children }: { a: User; tit
   const r = a.adminRole!, n = await adminCounts(a);
   const OWNER: Row[] = [["/admin/relationships", "Owners and contractors", null], ["/admin/owners", "Owner approvals", "kyc", n.owners, true]];
   const INSPECTORS: Row[] = [["/admin/inspectors", "All inspectors", "inspectors", n.allInspectors, true], ["/admin/inspectors/onboard", "Onboard inspectors", "onboard", n.onboarding, true], ["/admin/inspectors/quality", "Inspectors and payouts", "inspectors"]];
+  const CONFIG: Row[] = [["/admin/config", "Sign-in and timeouts", "settings"], ["/admin/settings", "Geo-tag settings", "settings"], ["/admin/pricing", "Plan pricing", "settings"], ["/admin/storage", "Document storage", "storage"], ["/admin/accounts", "Accounts and admins", "admins"]];
   const MENU: Row[] = [
     ["/admin", "Dashboard", null], ["/admin/queue", "Work queue", null, n.queue], ["/admin/projects", "Projects", "project", n.projects, true],
     ["/admin/inspections", "Inspections", "project", n.inspections, true], ["group:Owner", "Owner", null, n.owners], ["/admin/payments", "Payments", null, n.payments], ["/admin/support", "Support tickets", "support", n.support],
     ["/admin/earnings", "Earnings", "earnings"], ["/admin/reports", "Financial reports", "reports"], ["group:Inspectors", "Inspectors", null, n.inspectors],
-    ["/admin/audit", "Audit log", "audit"], ["/admin/storage", "Document storage", "storage"], ["/admin/settings", "Pricing and geo-tag", "settings"], ["/admin/accounts", "Accounts and admins", "admins"],
+    ["/admin/audit", "Audit log", "audit"], ["group:Configuration", "Configuration", null],
   ];
   const show = ([href, , cap]: Row) =>
     href === "/admin/payments" ? can(r, "verify") || can(r, "confirm")
@@ -30,7 +31,7 @@ export async function AdminShell({ a, title, current, children }: { a: User; tit
       : href === "/admin/projects" ? can(r, "project") || can(r, "accept")
       : !cap || can(r, cap);
   const item = ([h, l, , c, m]: Row): MenuItem => [h, l, c || undefined, m];
-  const groups: Record<string, MenuItem[]> = { "group:Owner": OWNER.filter(show).map(item), "group:Inspectors": INSPECTORS.filter(show).map(item) };
+  const groups: Record<string, MenuItem[]> = { "group:Owner": OWNER.filter(show).map(item), "group:Inspectors": INSPECTORS.filter(show).map(item), "group:Configuration": CONFIG.filter(show).map(item) };
   const menu: MenuEntry[] = MENU.flatMap((row): MenuEntry[] => {
     const [h, l, , c] = row;
     return groups[h] ? (groups[h].length ? [{ group: l, items: groups[h], n: c || undefined }] : []) : show(row) ? [item(row)] : [];

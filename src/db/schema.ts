@@ -64,7 +64,7 @@ export const sessions = pgTable("sessions", {
   createdAt: ts("created_at").notNull().defaultNow(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
   expiresAt: ts("expires_at").notNull(),
-  idleSeconds: integer("idle_seconds"), // inspectors: 60
+  idleSeconds: integer("idle_seconds"), // inspectors: the Super admin's setting, 300 by default
 }, (t) => [index("sessions_user").on(t.userId)]);
 
 export const passwordResets = pgTable("password_resets", {
