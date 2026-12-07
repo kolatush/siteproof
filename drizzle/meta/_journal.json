@@ -148,6 +148,13 @@
       "when": 1796660900000,
       "tag": "0021_super_admin_account_again",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796673000000,
+      "tag": "0022_reset_live_data",
+      "breakpoints": true
     }
   ]
 }
