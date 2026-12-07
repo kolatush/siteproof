@@ -63,22 +63,22 @@ Read mock emails and messages (reset links, admin sign-in codes, invites) in the
 
 ## Environments: Production, Dev and Sandbox
 
-One Vercel project, one GitHub repo, three branches, three separate databases.
+Three copies of the app, each with its own database.
 
 | | Production | Dev | Sandbox |
 |---|---|---|---|
-| Branch | `main` | `dev` | `sandbox` |
 | Address | www.siteproofsolutions.com | dev.siteproofsolutions.com | sandbox.siteproofsolutions.com |
-| Vercel environment | Production | Preview, `dev` branch | Preview, `sandbox` branch |
-| Database | Live database | Dev database (own copy) | Sandbox database (own copy) |
+| Vercel project | `siteproof`, Production | `siteproof`, Preview (domain tied to the `dev` branch) | `siteproof-sandbox`, Production (builds production only) |
+| Branch | `main` | `dev` (other pull requests also build here) | `main` |
+| Database | Live database, Production only | Dev database, Preview only | Sandbox database |
 | `APP_ENV` | `production` | `dev` | `sandbox` |
-| `DEMO_MODE` / `SEED_DEMO` | never | optional | `1` / `1` (demo data reset on each deploy) |
+| `DEMO_MODE` / `SEED_DEMO` | never | `1` / `1` | `1` / `1` (demo data reset on each deploy) |
 | Payments, ID checks, messages | real providers when connected | mock or provider test keys | always mock or provider test keys |
-| Who uses it | customers | the team, to check changes before they go live | demos, training, anyone trying the app |
+| Who can open it | anyone | Vercel sign-in (Preview protection) | anyone |
 
-How a change moves: work branch → pull request into `dev` → check on dev.siteproofsolutions.com → pull request from `dev` into `main` (only with Kolawole's go-ahead) → live. Sandbox is updated by merging `main` into `sandbox` whenever the demo should show the latest live version.
+How a change moves: work branch → pull request into `dev` → check on dev.siteproofsolutions.com → pull request from `dev` into `main` (only with Kolawole's go-ahead) → live, and Sandbox redeploys with fresh demo data.
 
-Every build runs database migrations against the `DATABASE_URL` it is given, so each Preview build must point at the Dev database, never the live one. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
+Every build runs database migrations against the `DATABASE_URL` it is given, so the live database's variables must be scoped to Production only. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
 
 ## Test site on Vercel
 
