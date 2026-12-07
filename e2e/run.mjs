@@ -270,11 +270,11 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4699, longitude: 3.5853 } });
   await signIn(p, "inspector", "bayo.ogun", "Inspect#2026");
-  await db.query("update sessions set last_seen_at = now() - interval '61 seconds'");
+  await db.query("update sessions set last_seen_at = now() - interval '301 seconds'");
   // The app may already be redirecting itself to sign-in, which can abort this navigation; either way it must end on sign-in.
   await p.goto(`${BASE}/inspector`).catch(() => {});
   await p.waitForURL(/signin/, { timeout: 5000 });
-  ok(/signin/.test(p.url()), "inspector signed out after a minute without activity");
+  ok(/signin/.test(p.url()), "inspector signed out after 5 minutes without activity");
   await c.close();
 }
 // Password reset by a one-time emailed link

@@ -64,13 +64,20 @@ async function failedSignIn(u: Row): Promise<string> {
   return lockMessage({ locked: true, by: "fails", until });
 }
 
+/** Inspector app inactivity limit in seconds: the Super admin's setting, or the default. */
+export async function inspectorIdleSeconds() {
+  const [r] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, INSPECTOR_IDLE_KEY));
+  return typeof r?.value === "number" ? r.value : INSPECTOR_IDLE_SECONDS;
+}
+export const INSPECTOR_IDLE_KEY = "inspector_idle_seconds";
+
 async function startSession(user: Row, how: string) {
   const token = randomBytes(32).toString("base64url");
   await db.insert(schema.sessions).values({
     id: sha(token),
     userId: user.id,
     expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000),
-    idleSeconds: user.kind === "inspector" ? INSPECTOR_IDLE_SECONDS : null,
+    idleSeconds: user.kind === "inspector" ? await inspectorIdleSeconds() : null,
   });
   await db.update(schema.users).set({ lastSignInAt: new Date(), failedSignIns: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
   await audit(db, user, "Signed in", how);
@@ -78,7 +85,7 @@ async function startSession(user: Row, how: string) {
 }
 
 /** Accounts that sign in on the website use two steps: password, then a 6-digit emailed code.
- *  Inspectors use the phone app, which signs them out after a minute without activity, and skip the code. */
+ *  Inspectors use the phone app, which signs them out after a few minutes without activity (set by the Super admin), and skip the code. */
 export const usesLoginCode = (kind: Kind) => kind !== "inspector";
 
 /** Check the password. Inspectors get a session token. Owners, contractors and admins get a pending token
@@ -142,7 +149,7 @@ export async function verifyLoginCode(pending: string | undefined, code: string)
   return { token: await startSession(u, "Password and two-step code"), kind: u.kind };
 }
 
-/** Resolve a session token. Inspector sessions end after a minute without activity. */
+/** Resolve a session token. Inspector sessions end after the inactivity limit stored on the session. */
 export async function userForToken(token: string | undefined, touch = true): Promise<User | null> {
   if (!token) return null;
   const id = sha(token);
