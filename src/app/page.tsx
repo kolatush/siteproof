@@ -84,7 +84,7 @@ export default async function Home() {
 
       <section className="lpsec" id="contact"><div className="center-col"><p className="kick">Contact</p><h2>Talk to us</h2><p className="mute">Questions before you start? We reply immediately.</p>
         <ContactSupport categories={sup.PUBLIC_CATEGORIES.map((k) => [k, sup.CATEGORIES[k]])}>
-          <a className="contactcard" href="mailto:hello@siteproof.ng"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><small>Email</small><b>hello@siteproof.ng</b></span></a>
+          <a className="contactcard" href="mailto:hello@siteproofsolutions.com"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><small>Email</small><b>hello@siteproofsolutions.com</b></span></a>
         </ContactSupport></div></section>
 
       <SiteFooter />
