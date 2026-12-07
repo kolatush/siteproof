@@ -156,6 +156,8 @@ tr.tot td{font-weight:800;border-top:2px solid var(--ink)}
 .faqlist summary i{flex:none;position:relative;width:14px;height:14px}.faqlist summary i::before,.faqlist summary i::after{content:'';position:absolute;left:0;top:6px;width:14px;height:2px;background:var(--pin);border-radius:2px;transition:transform .2s}
 .faqlist summary i::after{transform:rotate(90deg)}.faqlist details[open] summary i::after{transform:rotate(0)}
 .faqlist details p{margin:0;padding:0 18px 14px;font-size:.95rem;color:var(--mute)}
+.pubsup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:16px;margin-top:22px;text-align:left;align-items:start}.pubsup h3{margin-top:0}.pubsup .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}.pubres{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+button.contactcard{font:inherit;cursor:pointer}.contactcard.on{border-color:var(--pin)}
 .contactrow{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin-top:18px}
 .contactcard{display:flex;gap:12px;align-items:center;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 20px;text-decoration:none;color:var(--ink);min-width:min(260px,100%)}
 .contactcard:hover{border-color:var(--pin)}.contactcard small{display:block;color:var(--mute);font-size:.8rem}.contactcard b{font-size:1.05rem}

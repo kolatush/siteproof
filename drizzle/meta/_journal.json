@@ -106,6 +106,20 @@
       "when": 1796594886639,
       "tag": "0015_fees_spots_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796636100086,
+      "tag": "0016_support_tickets",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796637358209,
+      "tag": "0017_public_support_form",
+      "breakpoints": true
     }
   ]
 }

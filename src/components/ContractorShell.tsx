@@ -20,7 +20,7 @@ export async function ContractorShell({ title, current, children, need }: { titl
     <BgRot imgs={AREA_BG.contractor} cls="areabg" />
     <Shell title={title} label={u.company || u.name} kind="contractor" current={current}
       bell={<Bell userId={u.id} projectIds={ids} who="contractor" allHref="/contractor/alerts" />}
-      menu={[["/contractor", "Dashboard", n || undefined], ["/contractor/projects", "My projects", ps.length || undefined, true], ...(advs.length ? [["/contractor/proposal", "Stages to agree", deals || undefined, true] as [string, string, number | undefined, boolean]] : []), ["/contractor/dates", "Project dates", dates || undefined, true], ["/contractor/payments", "Payments"], ["/contractor/inspections", "Inspections"], ["/contractor/alerts", "Alerts", alerts || undefined, true], ["/contractor/profile", "My profile"]]}>
+      menu={[["/contractor", "Dashboard", n || undefined], ["/contractor/projects", "My projects", ps.length || undefined, true], ...(advs.length ? [["/contractor/proposal", "Stages to agree", deals || undefined, true] as [string, string, number | undefined, boolean]] : []), ["/contractor/dates", "Project dates", dates || undefined, true], ["/contractor/payments", "Payments"], ["/contractor/inspections", "Inspections"], ["/contractor/alerts", "Alerts", alerts || undefined, true], ["/contractor/support", "Support"], ["/contractor/profile", "My profile"]]}>
       {children}
     </Shell>
     </>

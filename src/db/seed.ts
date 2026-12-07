@@ -33,7 +33,7 @@ const demoPhoto = async () => {
   return key;
 };
 await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
-  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, spot_checks, app_settings restart identity cascade`);
+  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, spot_checks, app_settings, tickets, ticket_messages restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>
   (await db.insert(schema.users).values({ kind: "admin", adminRole: role, name, email, status: "active", passwordHash: await hashPassword("Admin#2026") }).returning())[0];
@@ -122,6 +122,11 @@ await adv.submitProposal(ca, pa.id, dealStages(12_000_000, 50));
 await adv.requestProposalChanges(owner, pa.id, { "0": "50% is high for the foundation. Can we do 30%?" }, "");
 await adv.submitProposal(ca, pa.id, dealStages(11_500_000, 40));
 
+// Support tickets: one raised in the app by the owner, one phone call from someone without an account.
+const support = await import("@/domain/support");
+await support.raiseTicket(owner, { subject: "When is stage 2 funding confirmed?", category: "payments", priority: "normal", projectId: p.id, body: "I paid stage 2 to the escrow partner this morning. How long before SiteProof confirms it?" });
+const call = await support.logTicket(proj, { channel: "phone", requesterKind: "external", name: "Chief Bello", contact: "+234 802 555 0199", category: "project", priority: "low", subject: "Engineer-grade plan for a duplex in Abuja", body: "Called to ask whether we cover Abuja and what Engineer-grade includes. Wants a call back after 4 pm.", assignToMe: true });
+await support.adminReply(proj, call.id, "Called back. We cover Lagos and Ogun today; Abuja is planned. Sent the plan sheet by WhatsApp.", { wait: true });
 await pool.end();
 console.log(`Seeded.
 Admins (password Admin#2026): ngozi@siteproof.ng (Super), tayo@siteproof.ng (Project), amaka@siteproof.ng (Finance)
