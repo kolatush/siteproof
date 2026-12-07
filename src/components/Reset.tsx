@@ -31,6 +31,16 @@ export function Reset({ kind }: { kind: string }) {
 }
 
 /** Step 2: the page the emailed link opens. */
+export function PasswordChanged({ kind }: { kind: string }) {
+  return (
+    <section className="card">
+      <h1 style={{ marginBottom: 6 }}>Password changed</h1>
+      <div className="alert okb" role="status">Your new password is set. Sign in with it now.</div>
+      <Link className="btn act" href={signInFor(kind)}>Sign in</Link>
+    </section>
+  );
+}
+
 export function NewPassword({ token, forName, kind, error }: { token: string; forName?: string; kind?: string; error?: string }) {
   if (error) return (
     <section className="card">

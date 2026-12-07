@@ -116,7 +116,8 @@ export async function sendResetAction(_: State, f: FormData) {
 export async function resetWithLinkAction(_: State, f: FormData) {
   return run(async () => {
     const kind = await auth.resetWithLink(s(f, "t"), raw(f, "password"), raw(f, "password2"));
-    return { ok: "Password changed. Sign in with your new password.", data: { done: "1", kind } };
+    /* Go to a done page: the link is used now, so re-rendering /reset/new?t=... would show "This link can't be used". */
+    return { ok: "Password changed. Sign in with your new password.", go: `/reset/new?done=${kind}` };
   });
 }
 
