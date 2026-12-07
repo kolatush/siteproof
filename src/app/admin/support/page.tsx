@@ -8,7 +8,7 @@ import { StatusChip, TicketThread } from "@/components/Support";
 import { Chip, Pid, pidHref } from "@/components/ui";
 import { adminReplyAction } from "@/app/actions";
 import { TicketProps } from "@/components/TicketProps";
-import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, REQUESTER_KINDS, STATUSES, allTickets, isOpen, raisedHow, replyBy, late, targets, ticketFor, ticketNo, type Category, type Ticket } from "@/domain/support";
+import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, REQUESTER_KINDS, STATUSES, allTickets, isOpen, raisedHow, replyBy, ticketEmails, late, targets, ticketFor, ticketNo, type Category, type Ticket } from "@/domain/support";
 import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES, can } from "@/lib/rbac";
 import { allProjects } from "@/lib/queries";
@@ -83,14 +83,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Q> 
         </tbody></table></div> : <p className="mute">No tickets match.</p>}
         <p className="sm mute" style={{ marginTop: 8 }}>Targets by priority. First reply: {Object.values(PRIORITIES).map(([l, r]) => `${l.toLowerCase()} ${r} h`).join(", ")}. Resolution: {Object.values(PRIORITIES).map(([l, , d]) => `${l.toLowerCase()} ${d < 48 ? d + " h" : d / 24 + " days"}`).join(", ")}. Resolved tickets close after {REOPEN_DAYS} days unless the requester replies.</p>
       </section>
-      {open ? <TicketAdmin a={a} open={open} admins={admins} project={P(open.t.projectId)} people={people} /> : null}
+      {open ? <TicketAdmin a={a} open={open} admins={admins} project={P(open.t.projectId)} people={people} emails={await ticketEmails(open.t)} /> : null}
     </AdminShell>
   );
 }
 
-function TicketAdmin({ a, open, admins, project, people }: {
+function TicketAdmin({ a, open, admins, project, people, emails }: {
   a: { id: string }; open: NonNullable<Awaited<ReturnType<typeof ticketFor>>>; admins: { id: string; name: string; adminRole: string | null }[];
   project?: { id: string; code: string; name: string }; people: { id: string; name: string }[];
+  emails: { id: string; to: string; subject: string | null; createdAt: Date }[] | null;
 }) {
   const t = open.t, g = targets(t), l = late(t), logged = people.find((u) => u.id === t.loggedBy);
   return (
@@ -107,9 +108,13 @@ function TicketAdmin({ a, open, admins, project, people }: {
         statuses={(["open", "progress", "waiting"] as const).map((k) => [k, STATUSES[k]])} />
       <h3 style={{ margin: "14px 0 0" }}>Conversation</h3>
       <TicketThread messages={open.messages} />
+      <details className="sm" style={{ marginTop: 10 }}><summary>Automatic emails to the requester ({emails?.length ?? 0})</summary>
+        {emails ? (emails.length ? <div className="list">{emails.map((m) => <div className="kv" key={m.id}><span>{m.subject}<div className="mute">to {m.to}</div></span><span className="mute num">{when(m.createdAt)}</span></div>)}</div> : <p className="mute">None yet.</p>)
+          : <p className="mute">No email address on file, so no automatic emails are sent. Reply by {replyBy(t)}.</p>}
+      </details>
       {t.status === "closed" ? <p className="sm mute" style={{ marginTop: 12 }}>Closed {when(t.closedAt)}. Reopen it to reply.</p> : (
         <ActionForm action={adminReplyAction} hidden={{ ticketId: t.id }}>
-          <div className="field" style={{ marginTop: 12 }}><label htmlFor="tk-body">{t.requesterKind === "external" ? `Reply to ${t.requesterName}: send it by ${replyBy(t)} to ${t.requesterContact} and keep a copy here` : `Reply to ${t.requesterName} (shown in the app and sent ${t.requesterKind === "inspector" ? "by push" : "by WhatsApp and email"})`}, or an internal note</label><textarea id="tk-body" name="body" /></div>
+          <div className="field" style={{ marginTop: 12 }}><label htmlFor="tk-body">{t.requesterKind === "external" ? (emails ? `Reply to ${t.requesterName} (emailed to ${t.requesterContact} automatically)` : `Reply to ${t.requesterName}: send it by ${replyBy(t)} to ${t.requesterContact} and keep a copy here`) : `Reply to ${t.requesterName} (shown in the app and sent ${t.requesterKind === "inspector" ? "by push" : "by WhatsApp and email"})`}, or an internal note</label><textarea id="tk-body" name="body" /></div>
           <label className="check"><input type="checkbox" name="internal" /><span>Internal note (only admins see it)</span></label>
           <div className="row">
             <Submit name="op" value="reply">Send</Submit>

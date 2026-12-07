@@ -1,4 +1,5 @@
-import { and, asc, desc, eq, gt, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gt, like, lt } from "drizzle-orm";
+import { services } from "@/lib/services";
 import { db, schema, type Tx } from "@/db";
 import { fail } from "@/lib/errors";
 import { audit, notify, notifyAdmins, type User } from "./common";
@@ -64,7 +65,41 @@ async function msg(tx: Tx, t: Ticket, m: { author?: User | null; label?: string;
 }
 async function tellRequester(tx: Tx, t: Ticket, text: string) {
   if (t.requesterKind === "external" || !t.requesterId) return;
-  await notify(tx, t.requesterId, text, t.requesterKind === "inspector" ? ["Push", "Email"] : ["WhatsApp", "Email"]);
+  await notify(tx, t.requesterId, text, t.requesterKind === "inspector" ? ["Push"] : ["WhatsApp"]); // email goes by mailRequester
+}
+
+/* Automatic emails to the person who raised the ticket: when it is created, when its status changes, and when it is
+   resolved, closed or reopened. Someone without an account gets them only if we have an email address for them. */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+export const MAIL_SUBJECTS = {
+  created: "We've received your support ticket", status: "Status update on your support ticket", reply: "New reply on your support ticket",
+  resolved: "Your support ticket is resolved", closed: "Your support ticket is closed", reopened: "Your support ticket is reopened",
+} as const;
+export async function requesterEmail(x: Tx | typeof db, t: Pick<Ticket, "requesterKind" | "requesterId" | "requesterContact">) {
+  if (t.requesterKind === "external") return t.requesterContact && EMAIL.test(t.requesterContact) ? t.requesterContact : null;
+  if (!t.requesterId) return null;
+  const [u] = await x.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, t.requesterId));
+  return u?.email ?? null;
+}
+async function mailRequester(tx: Tx, t: Ticket, ev: keyof typeof MAIL_SUBJECTS, lead: string) {
+  const to = await requesterEmail(tx, t);
+  if (!to) return;
+  const no = ticketNo(t);
+  const follow = t.requesterKind !== "external" ? "You can follow it in the SiteProof app under Support."
+    : t.channel === "web" ? "Check its status any time on the SiteProof website: go to Talk to us, choose Submit support ticket, and use Check a ticket with your ticket number and this email address."
+    : `Quote ${no} whenever you contact us about it.`;
+  const body = `Hello ${t.requesterName.split(" ")[0]},\n\n${lead}\n\nTicket: ${no}\nSubject: ${t.subject}\nStatus: ${STATUSES[t.status]}\n\n${follow}\n\nSiteProof support`;
+  await services.messages.send("Email", to, body, `[${no}] ${MAIL_SUBJECTS[ev]}: ${t.subject}`);
+}
+const changed = (from: Status, to: Status) => `The status of your ticket changed from ${STATUSES[from]} to ${STATUSES[to]}.${to === "waiting" ? " We need something from you before we can go on. Please see our last message." : ""}`;
+async function mailStatus(tx: Tx, t: Ticket, to: Status) {
+  if (t.status !== to) await mailRequester(tx, { ...t, status: to }, "status", changed(t.status, to));
+}
+/** The automatic emails sent to a ticket's requester, newest first (for the admin view). */
+export async function ticketEmails(t: Ticket) {
+  const to = await requesterEmail(db, t);
+  if (!to) return null;
+  return db.select().from(schema.outbox).where(and(eq(schema.outbox.to, to), eq(schema.outbox.channel, "Email"), like(schema.outbox.subject, `[${ticketNo(t)}]%`))).orderBy(desc(schema.outbox.createdAt));
 }
 async function tellSupport(tx: Tx, t: Ticket, text: string) {
   if (t.assigneeId) {
@@ -110,6 +145,7 @@ export async function raiseTicket(actor: User | null, input: { subject: string; 
     await audit(tx, u, "Support ticket raised", `${no} · ${CATEGORIES[input.category as Category]} · ${pl} · ${t.subject}`, p?.id);
     await notifyAdmins(tx, "any", `New support ticket ${no} from ${reqName(t)}: ${t.subject} (${pl}). Reply within ${h} h.`);
     await tellRequester(tx, t, `We got your support ticket ${no}: ${t.subject}. We'll reply within ${h} hours.`);
+    await mailRequester(tx, t, "created", `Thanks for contacting SiteProof support. We've received your ticket and will reply within ${h} hours.`);
     return t;
   });
 }
@@ -126,6 +162,8 @@ export async function requesterReply(actor: User | null, ticketId: string, body:
     if (reopen || t.status === "waiting") {
       await tx.update(schema.tickets).set({ status: "progress", resolvedAt: null }).where(eq(schema.tickets.id, t.id));
       if (reopen) await msg(tx, t, { label: u.name, kind: "system", body: "Reopened by the requester." });
+      if (reopen) await mailRequester(tx, { ...t, status: "progress" }, "reopened", "Thanks for your reply. Your ticket is open again and SiteProof support has been told.");
+      else await mailStatus(tx, t, "progress");
     }
     await audit(tx, u, reopen ? "Support ticket reopened" : "Support reply from requester", ticketNo(t), t.projectId);
     await tellSupport(tx, t, `${u.name} replied on ${ticketNo(t)} (${t.subject})${reopen ? " and reopened it" : ""}: ${clean(body)}`);
@@ -142,14 +180,13 @@ export async function requesterClose(actor: User | null, ticketId: string) {
     await tx.update(schema.tickets).set({ status: "closed", closedAt: new Date() }).where(eq(schema.tickets.id, t.id));
     await msg(tx, t, { label: u.name, kind: "system", body: "Closed by the requester." });
     await audit(tx, u, "Support ticket closed", ticketNo(t), t.projectId);
+    await mailRequester(tx, { ...t, status: "closed" }, "closed", "Thanks for confirming. Your ticket is now closed.");
   });
 }
 
 /* ---------- Website visitors (no account) ---------- */
 export const PUBLIC_CATEGORIES: Category[] = ["payments", "inspections", "account", "project", "technical", "complaint", "other"];
 export const PUBLIC_HOURLY_LIMIT = 3;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
 /** A visitor sends a request from the public contact form. `trap` is a hidden field that people leave empty. */
 export async function submitPublicTicket(input: { name: string; email: string; phone?: string; category: string; subject: string; body: string; trap?: string }) {
   if (input.trap) return null; // a bot filled the hidden field: accept quietly, store nothing
@@ -174,6 +211,7 @@ export async function submitPublicTicket(input: { name: string; email: string; p
     await msg(tx, t, { label: name, kind: "public", body: clean(input.body), fromRequester: true });
     const no = ticketNo(t);
     await audit(tx, null, "Support ticket raised", `${no} · ${CHANNELS.web} · ${name} · ${t.subject}`);
+    await mailRequester(tx, t, "created", `Thanks for contacting SiteProof support. We've received your request and will reply to this email address within ${PRIORITIES[priority][1]} hours.`);
     await notifyAdmins(tx, "any", `New support ticket ${no} from the website: ${name} <${email}> · ${t.subject} (${PRIORITIES[priority][0]}). Reply by email within ${PRIORITIES[priority][1]} h.`);
     return t;
   });
@@ -226,6 +264,7 @@ export async function logTicket(actor: User | null, input: {
     const no = ticketNo(t);
     await audit(tx, a, "Support case logged", `${no} · ${CHANNELS[t.channel]} · ${reqName(t)} · ${t.subject}`, p?.id);
     await tellRequester(tx, t, `SiteProof logged your ${how} about "${t.subject}" as ticket ${no}. You can follow it in the app under Support.`);
+    await mailRequester(tx, t, "created", `We've logged your ${how} as a support ticket so we can track it until it's sorted.`);
     if (!input.assignToMe) await notifyAdmins(tx, "any", `Support case ${no} logged from ${how} by ${a.name}: ${t.subject}. Nobody is assigned yet.`);
     return t;
   });
@@ -266,6 +305,7 @@ export async function updateTicket(actor: User | null, ticketId: string, change:
     }
     if (!notes.length) fail("Nothing changed");
     await tx.update(schema.tickets).set(set).where(eq(schema.tickets.id, t.id));
+    if (set.status) await mailStatus(tx, t, set.status);
     for (const n of notes) await msg(tx, t, { author: a, kind: "system", body: n });
     await audit(tx, a, "Support ticket updated", `${ticketNo(t)} · ${notes.join(" ")}`, t.projectId);
   });
@@ -289,6 +329,8 @@ export async function adminReply(actor: User | null, ticketId: string, body: str
     }).where(eq(schema.tickets.id, t.id));
     await audit(tx, a, "Support reply sent", `${ticketNo(t)}${opts.wait ? " · waiting on requester" : ""}`, t.projectId);
     await tellRequester(tx, t, `SiteProof support replied on ${ticketNo(t)} (${t.subject}): ${clean(body)}`);
+    const to: Status = opts.wait ? "waiting" : "progress";
+    await mailRequester(tx, { ...t, status: to }, to !== t.status ? "status" : "reply", `SiteProof support replied:\n\n"${clean(body)}"${to !== t.status ? `\n\n${changed(t.status, to)}` : ""}`);
   });
 }
 
@@ -305,6 +347,8 @@ export async function resolveTicket(actor: User | null, ticketId: string, resolu
       .where(eq(schema.tickets.id, t.id));
     await audit(tx, a, "Support ticket resolved", `${ticketNo(t)} · ${clean(resolution)}`, t.projectId);
     await tellRequester(tx, t, `SiteProof resolved your ticket ${ticketNo(t)} (${t.subject}): ${clean(resolution)} Not fixed? Reply in the app within ${REOPEN_DAYS} days to reopen it.`);
+    const again = t.requesterKind === "external" ? `Not fixed? Contact us within ${REOPEN_DAYS} days quoting ${ticketNo(t)} and we'll reopen it.` : `Not fixed? Reply on the ticket in the app within ${REOPEN_DAYS} days and it reopens.`;
+    await mailRequester(tx, { ...t, status: "resolved" }, "resolved", `We've resolved your ticket:\n\n"${clean(resolution)}"\n\n${again} Otherwise it closes by itself after ${REOPEN_DAYS} days.`);
   });
 }
 
@@ -316,6 +360,7 @@ export async function closeTicket(actor: User | null, ticketId: string) {
     await tx.update(schema.tickets).set({ status: "closed", closedAt: new Date() }).where(eq(schema.tickets.id, t.id));
     await msg(tx, t, { author: a, kind: "system", body: "Closed." });
     await audit(tx, a, "Support ticket closed", ticketNo(t), t.projectId);
+    await mailRequester(tx, { ...t, status: "closed" }, "closed", "We have closed your ticket. If you still need help, raise a new ticket and quote this number.");
   });
 }
 
@@ -327,6 +372,7 @@ export async function reopenTicket(actor: User | null, ticketId: string) {
     await tx.update(schema.tickets).set({ status: "progress", resolvedAt: null, closedAt: null }).where(eq(schema.tickets.id, t.id));
     await msg(tx, t, { author: a, kind: "system", body: "Reopened." });
     await audit(tx, a, "Support ticket reopened", ticketNo(t), t.projectId);
+    await mailRequester(tx, { ...t, status: "progress" }, "reopened", "We have reopened your ticket and are looking at it again.");
   });
 }
 
@@ -338,6 +384,7 @@ export async function closeStale(now = new Date()) {
     for (const t of ts) {
       await tx.update(schema.tickets).set({ status: "closed", closedAt: now }).where(eq(schema.tickets.id, t.id));
       await msg(tx, t, { kind: "system", body: `Closed automatically ${REOPEN_DAYS} days after it was resolved.` });
+      await mailRequester(tx, { ...t, status: "closed" }, "closed", `Your ticket was resolved ${REOPEN_DAYS} days ago, so we've closed it. If you still need help, raise a new ticket and quote this number.`);
     }
     return ts.length;
   });

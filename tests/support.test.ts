@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import * as acc from "@/domain/accounts";
 import * as sup from "@/domain/support";
@@ -104,5 +104,33 @@ describe("Support tickets", () => {
     await expect(sup.logTicket(superA, { channel: "web", requesterKind: "external", name: "X Y", contact: "x@y.test", category: "other", priority: "normal", subject: "Typed in", body: "Logged by hand from the site" })).rejects.toThrow("channel");
     await sup.submitPublicTicket(base); await sup.submitPublicTicket(base);
     await expect(sup.submitPublicTicket(base)).rejects.toThrow("several requests");
+  });
+  it("emails the requester when the ticket is created, when its status changes, and when it is resolved or closed", async () => {
+    const mails = async (to: string, no: string) => (await db.select().from(schema.outbox).where(eq(schema.outbox.to, to)).orderBy(asc(schema.outbox.createdAt)))
+      .filter((m) => m.channel === "Email" && m.subject?.startsWith(`[${no}]`)).map((m) => m.subject!.replace(`[${no}] `, "").split(":")[0]);
+    const t = await sup.raiseTicket(other, { subject: "Report missing", category: "inspections", body: "I can't see the stage 1 report." });
+    const no = sup.ticketNo(t);
+    await sup.updateTicket(projA, t.id, { assigneeId: projA.id }); // open -> in progress
+    await sup.adminReply(projA, t.id, "Which project is it?", { wait: true }); // in progress -> waiting
+    await sup.adminReply(projA, t.id, "Checking now.", { internal: true }); // internal: no email
+    await sup.requesterReply(other, t.id, "The Lekki one."); // waiting -> in progress
+    await sup.resolveTicket(projA, t.id, "The report is now visible under Reports.");
+    await sup.requesterClose(other, t.id);
+    expect(await mails("tunde@x.test", no)).toEqual([
+      "We've received your support ticket", "Status update on your support ticket", "Status update on your support ticket",
+      "Status update on your support ticket", "Your support ticket is resolved", "Your support ticket is closed",
+    ]);
+    const [last] = (await db.select().from(schema.outbox).where(eq(schema.outbox.to, "tunde@x.test")).orderBy(desc(schema.outbox.createdAt)).limit(1));
+    expect(last.body).toMatch(/Hello Tunde,[\s\S]*Ticket: TKT-\d+[\s\S]*Status: Closed[\s\S]*under Support/);
+    // Account holders get the email once, not also through the in-app notification.
+    expect((await db.select().from(schema.notifications).where(eq(schema.notifications.userId, other.id))).filter((n) => n.text.includes(no)).every((n) => !n.channels.includes("Email"))).toBe(true);
+
+    // Website visitors get them at the email they gave; someone logged with only a phone number gets none.
+    const w = await sup.submitPublicTicket({ name: "Bisi Ade", email: "bisi@example.com", category: "account", subject: "Can't sign up", body: "The sign-up page keeps failing." });
+    await sup.closeTicket(superA, w!.id);
+    expect(await mails("bisi@example.com", sup.ticketNo(w!))).toEqual(["We've received your support ticket", "Your support ticket is closed"]);
+    const ph = await sup.logTicket(superA, { channel: "phone", requesterKind: "external", name: "Kunle", contact: "+2348000000000", category: "other", priority: "normal", subject: "Phone query", body: "Called about prices" });
+    expect(await sup.ticketEmails(ph)).toBeNull();
+    expect((await sup.ticketEmails(w!))!.length).toBe(2);
   });
 });
