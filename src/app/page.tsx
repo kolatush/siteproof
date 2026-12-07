@@ -4,7 +4,7 @@ import { currentPrices } from "@/domain/settings";
 import { ApplyToInspect, FromPrice, HowModels, SignInMenu, SiteFooter, SiteNavLinks, Slides } from "@/components/Landing";
 import { QrPlaceholder, StepIcon } from "@/components/LandingArt";
 import { HeroStrip } from "@/components/HeroStrip";
-import { PublicSupport } from "@/components/PublicSupport";
+import { ContactSupport } from "@/components/PublicSupport";
 import * as sup from "@/domain/support";
 
 export const dynamic = "force-dynamic";
@@ -83,11 +83,9 @@ export default async function Home() {
         <div className="faqlist">{FAQ.map(([q, a]) => <details key={q}><summary><span>{q}</span><i aria-hidden="true" /></summary><p>{a}</p></details>)}</div></div></section>
 
       <section className="lpsec" id="contact"><div className="center-col"><p className="kick">Contact</p><h2>Talk to us</h2><p className="mute">Questions before you start? We reply immediately.</p>
-        <div className="contactrow">
+        <ContactSupport categories={sup.PUBLIC_CATEGORIES.map((k) => [k, sup.CATEGORIES[k]])}>
           <a className="contactcard" href="mailto:hello@siteproof.ng"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg></span><span><small>Email</small><b>hello@siteproof.ng</b></span></a>
-          <a className="contactcard" href="tel:+2348123233332"><span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg></span><span><small>Phone or WhatsApp</small><b>+234 812 323 3332</b></span></a>
-        </div>
-        <PublicSupport categories={sup.PUBLIC_CATEGORIES.map((k) => [k, sup.CATEGORIES[k]])} /></div></section>
+        </ContactSupport></div></section>
 
       <SiteFooter />
     </div>

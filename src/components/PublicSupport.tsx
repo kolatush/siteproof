@@ -1,16 +1,37 @@
 "use client";
 /* Public site: a visitor without an account sends a support request, and checks a ticket by number and email. */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ActionForm, Submit } from "./ActionForm";
 import { publicTicketAction, publicTicketStatusAction } from "@/app/actions";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
+/* The contact cards, with "Submit support ticket" opening the request form below them. */
+export function ContactSupport({ categories, children }: { categories: [string, string][]; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const show = () => {
+    setOpen(true);
+    setTimeout(() => { document.getElementById("pubsup")?.scrollIntoView({ behavior: "smooth", block: "start" }); document.getElementById("pt-name")?.focus({ preventScroll: true }); }, 40);
+  };
+  return (
+    <>
+      <div className="contactrow">
+        {children}
+        <button type="button" className={`contactcard${open ? " on" : ""}`} aria-expanded={open} aria-controls="pubsup" onClick={show}>
+          <span className="ci" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-3a2 2 0 0 0 0-4z" /><path d="M14 5v14" strokeDasharray="2 2" /></svg></span>
+          <span><small>Need help?</small><b>Submit support ticket</b></span>
+        </button>
+      </div>
+      {open ? <PublicSupport categories={categories} /> : null}
+    </>
+  );
+}
+
 export function PublicSupport({ categories }: { categories: [string, string][] }) {
   const [round, setRound] = useState(0); // remounts the form for "Send another request"
   const [q, setQ] = useState({ no: "", email: "" }); // kept after each check, so a typo can be fixed without retyping
   return (
-    <div className="pubsup">
+    <div className="pubsup" id="pubsup">
       <ActionForm key={round} action={publicTicketAction} className="card" render={(st) => st?.data ? (
         <div role="status">
           {st.data.no ? <>
