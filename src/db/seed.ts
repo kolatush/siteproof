@@ -9,6 +9,8 @@ import * as adv from "@/domain/advance";
 
 import { deflateSync } from "node:zlib";
 if (process.env.NODE_ENV === "production" && process.env.SEED_DEMO !== "1") throw new Error("Refusing to seed: set SEED_DEMO=1 on a demo deployment only");
+// Seeding wipes every table. Never on a site marked as the live one.
+if ((process.env.APP_ENV ?? "").trim().toLowerCase() === "production") throw new Error("Refusing to seed: APP_ENV=production is the live site. Remove SEED_DEMO from Production.");
 
 /** A plain placeholder site photo (PNG), so seeded reports have pictures without any files on disk. */
 function png(w: number, h: number, rgb: [number, number, number], band: [number, number, number]) {

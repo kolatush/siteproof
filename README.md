@@ -61,6 +61,25 @@ npm run dev                   # http://localhost:3000
 
 Read mock emails and messages (reset links, admin sign-in codes, invites) in the `outbox` table.
 
+## Environments: Production, Dev and Sandbox
+
+One Vercel project, one GitHub repo, three branches, three separate databases.
+
+| | Production | Dev | Sandbox |
+|---|---|---|---|
+| Branch | `main` | `dev` | `sandbox` |
+| Address | www.siteproofsolutions.com | dev.siteproofsolutions.com | sandbox.siteproofsolutions.com |
+| Vercel environment | Production | Preview, `dev` branch | Preview, `sandbox` branch |
+| Database | Live database | Dev database (own copy) | Sandbox database (own copy) |
+| `APP_ENV` | `production` | `dev` | `sandbox` |
+| `DEMO_MODE` / `SEED_DEMO` | never | optional | `1` / `1` (demo data reset on each deploy) |
+| Payments, ID checks, messages | real providers when connected | mock or provider test keys | always mock or provider test keys |
+| Who uses it | customers | the team, to check changes before they go live | demos, training, anyone trying the app |
+
+How a change moves: work branch → pull request into `dev` → check on dev.siteproofsolutions.com → pull request from `dev` into `main` (only with Kolawole's go-ahead) → live. Sandbox is updated by merging `main` into `sandbox` whenever the demo should show the latest live version.
+
+Every build runs database migrations against the `DATABASE_URL` it is given, so each Preview build must point at the Dev database, never the live one. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
+
 ## Test site on Vercel
 
 1. Import the GitHub repo in Vercel, and add a Neon Postgres database from the project's **Storage** tab (this sets `DATABASE_URL`).
