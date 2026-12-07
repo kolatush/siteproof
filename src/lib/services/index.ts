@@ -64,9 +64,11 @@ const mockMessages: MessageProvider = {
   },
 };
 
-/* Real email through Resend (https://resend.com), selected with EMAIL_PROVIDER=resend. Every message is still written to the
-   outbox, now with its delivery status, so admins can see what went out. Older rows stay "logged": they are never re-sent.
-   WhatsApp, SMS and Push stay on the mock until those providers are signed.
+/* Real email through the SiteProof Google Workspace account (Gmail SMTP), selected with EMAIL_PROVIDER=gmail.
+   SMTP_USER is the Workspace mailbox that signs in (e.g. kolawole@siteproofsolutions.com) and SMTP_PASS is an app password
+   for it (Google Account > Security > 2-Step Verification > App passwords). EMAIL_FROM may use one of that mailbox's
+   aliases, such as noreply@. Every message is still written to the outbox with its delivery status; older rows stay
+   "logged" and are never re-sent. WhatsApp, SMS and Push stay on the mock until those providers are signed.
    EMAIL_ALLOWLIST (optional, comma-separated addresses or @domains): when set, only matching recipients are emailed and the
    rest are logged as "blocked". Use it on test deployments so seeded demo addresses are never emailed. */
 export function allowedRecipient(to: string, list = process.env.EMAIL_ALLOWLIST ?? ""): boolean {
@@ -76,44 +78,53 @@ export function allowedRecipient(to: string, list = process.env.EMAIL_ALLOWLIST 
   return items.some((i) => (i.startsWith("@") ? addr.endsWith(i) : addr === i));
 }
 
-export function resendPayload(to: string, body: string, subject: string | undefined, attachments: Attachment[] | undefined) {
+export function mailOptions(to: string, body: string, subject: string | undefined, attachments: Attachment[] | undefined) {
   return {
     from: process.env.EMAIL_FROM || "SiteProof <noreply@siteproofsolutions.com>",
-    to: [to],
+    to,
     subject: subject || "SiteProof update",
     text: body,
-    ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
-    ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content.toString("base64"), content_type: a.mime })) } : {}),
+    ...(process.env.EMAIL_REPLY_TO ? { replyTo: process.env.EMAIL_REPLY_TO } : {}),
+    ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.mime })) } : {}),
   };
 }
 
-export const resendMessages: MessageProvider = {
-  async send(channel, to, body, subject, attachments) {
-    if (channel !== "Email") return mockMessages.send(channel, to, body, subject, attachments);
-    const row = { channel, to, body, subject, attachments: attachments?.length ? attachments.map((a) => a.filename) : null };
-    if (!allowedRecipient(to)) {
-      await db.insert(schema.outbox).values({ ...row, status: "blocked" });
-      return;
-    }
-    let status = "failed", providerId: string | null = null, error: string | null = null;
-    try {
-      const res = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-        body: JSON.stringify(resendPayload(to, body, subject, attachments)),
-        signal: AbortSignal.timeout(15000),
-      });
-      const j = (await res.json().catch(() => ({}))) as { id?: string; message?: string };
-      if (res.ok && j.id) { status = "sent"; providerId = j.id; }
-      else error = `${res.status} ${j.message ?? res.statusText}`.slice(0, 500);
-    } catch (e) {
-      error = String((e as Error)?.message ?? e).slice(0, 500);
-    }
-    /* A failed email never breaks the action that caused it (sign-up, payment, ticket reply); it is logged for an admin to see. */
-    await db.insert(schema.outbox).values({ ...row, status, providerId, error, sentAt: status === "sent" ? new Date() : null });
-    if (status !== "sent") console.error(`[email] to ${to} failed: ${error}`);
-  },
-};
+type Transport = { sendMail(o: ReturnType<typeof mailOptions>): Promise<{ messageId?: string }> };
+let gmailTransport: Transport | undefined;
+async function defaultTransport(): Promise<Transport> {
+  if (!gmailTransport) {
+    const nodemailer = (await import("nodemailer")).default;
+    gmailTransport = nodemailer.createTransport({
+      host: "smtp.gmail.com", port: 465, secure: true,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
+    });
+  }
+  return gmailTransport;
+}
+
+export function gmailMessages(getTransport: () => Promise<Transport> = defaultTransport): MessageProvider {
+  return {
+    async send(channel, to, body, subject, attachments) {
+      if (channel !== "Email") return mockMessages.send(channel, to, body, subject, attachments);
+      const row = { channel, to, body, subject, attachments: attachments?.length ? attachments.map((a) => a.filename) : null };
+      if (!allowedRecipient(to)) {
+        await db.insert(schema.outbox).values({ ...row, status: "blocked" });
+        return;
+      }
+      let status = "failed", providerId: string | null = null, error: string | null = null;
+      try {
+        const info = await (await getTransport()).sendMail(mailOptions(to, body, subject, attachments));
+        status = "sent"; providerId = info.messageId ?? null;
+      } catch (e) {
+        error = String((e as Error)?.message ?? e).slice(0, 500);
+      }
+      /* A failed email never breaks the action that caused it (sign-up, payment, ticket reply); it is logged for an admin to see. */
+      await db.insert(schema.outbox).values({ ...row, status, providerId, error, sentAt: status === "sent" ? new Date() : null });
+      if (status !== "sent") console.error(`[email] to ${to} failed: ${error}`);
+    },
+  };
+}
 
 /* Mock rule: any account email connects; uploads only record a reference (see archive_files). */
 const mockArchive: ArchiveProvider = {
@@ -129,6 +140,6 @@ export const services = {
   escrow: mockEscrow,
   identity: mockIdentity,
   card: mockCard,
-  messages: process.env.EMAIL_PROVIDER === "resend" && process.env.RESEND_API_KEY ? resendMessages : mockMessages,
+  messages: process.env.EMAIL_PROVIDER === "gmail" && process.env.SMTP_USER && process.env.SMTP_PASS ? gmailMessages() : mockMessages,
   archive: mockArchive,
 };

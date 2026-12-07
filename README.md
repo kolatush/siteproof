@@ -40,10 +40,10 @@ All outside services sit behind small interfaces in `src/lib/services/index.ts`,
 | Escrow partner | Returns made-up references | The licensed partner's API |
 | NIN and BVN | Any 11 digits pass, ending in `000` fails | e.g. Smile ID, Dojah, Prembly |
 | Card payments (owner fees in naira) | Token `decline` is declined | e.g. Stripe |
-| Email | Written to the `outbox` table | Done: Resend, set `EMAIL_PROVIDER=resend` and `RESEND_API_KEY` (see `.env.example`). Each email is still logged in `outbox` with its delivery status |
+| Email | Written to the `outbox` table | Done: Google Workspace (Gmail SMTP), set `EMAIL_PROVIDER=gmail`, `SMTP_USER` and `SMTP_PASS` (see `.env.example`). Gmail allows about 2,000 emails a day per mailbox. Each email is still logged in `outbox` with its delivery status |
 | WhatsApp, SMS, Push | Written to the `outbox` table | e.g. WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
 | File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
-| Email attachments | Agreement PDFs are generated, the file name is recorded in `outbox.attachments` | Sent as real attachments when Resend is on |
+| Email attachments | Agreement PDFs are generated, the file name is recorded in `outbox.attachments` | Sent as real attachments when Gmail sending is on |
 | Google Drive archive | `mockArchive` records file names, nothing leaves the server | Google Drive API with a service account and domain-wide delegation, Shared drive recommended (`src/lib/services/index.ts`) |
 
 Rates and fees (plans, escrow percentages, inspector pay, reporting costs, exchange rate) are in `src/lib/config.ts`.

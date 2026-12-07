@@ -350,7 +350,7 @@ export const outbox = pgTable("outbox", {
   attachments: text("attachments").array(), // file names attached (the real provider sends the files)
   /* Delivery: logged (mock provider, nothing leaves the server) | sent | failed | blocked (not on EMAIL_ALLOWLIST) */
   status: text("status").notNull().default("logged"),
-  providerId: text("provider_id"), // e.g. the Resend email id
+  providerId: text("provider_id"), // the SMTP message id
   error: text("error"),
   sentAt: ts("sent_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
