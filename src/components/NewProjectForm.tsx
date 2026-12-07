@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { ActionForm, Submit } from "./ActionForm";
 import { MapView } from "./MapView";
 import { createProjectAction } from "@/app/actions";
+import { findAddress } from "@/lib/maps";
 
 type Row = { name: string; means: string; amount: string };
 /** A plan as the form needs it. max is null when the plan has no milestone limit. Amounts in kobo. */
@@ -22,6 +23,16 @@ export function NewProjectForm({ templates, plans, models }: { templates: Record
   const plan = plans.find((p) => p.key === planKey)!;
   const [ll, setLl] = useState({ lat: "", lng: "" });
   const [locMsg, setLocMsg] = useState("");
+  const [address, setAddress] = useState("");
+  const find = async () => {
+    if (!address.trim()) { setLocMsg("Type the site address first."); return; }
+    setLocMsg("Finding the address…");
+    try {
+      const r = await findAddress(address);
+      if (!r) { setLocMsg("Couldn't find that address. Tap the map instead."); return; }
+      setLl({ lat: String(r.lat), lng: String(r.lng) }); setLocMsg(`Pin dropped at ${r.label}. Drag it to the exact spot.`);
+    } catch { setLocMsg("Address search isn't working right now. Tap the map instead."); }
+  };
   const pin = ll.lat && ll.lng && isFinite(+ll.lat) && isFinite(+ll.lng) ? { lat: +ll.lat, lng: +ll.lng } : null;
   const here = () => { setLocMsg("Finding your location…"); navigator.geolocation?.getCurrentPosition((p) => { setLl({ lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) }); setLocMsg(""); }, () => setLocMsg("Couldn't get your location. Tap the map instead."), { enableHighAccuracy: true, timeout: 10_000 }); };
   const [rows, setRows] = useState<Row[]>(templates.bungalow.map((t) => ({ name: t.name, means: t.means, amount: "" })));
@@ -74,10 +85,10 @@ export function NewProjectForm({ templates, plans, models }: { templates: Record
         </section>
         <section className="card"><h2>The project</h2>
           <div className="field"><label htmlFor="name">Project name</label><input id="name" name="name" placeholder="4-bed bungalow, Ajah" required /></div>
-          <div className="field"><label htmlFor="address">Site address</label><input id="address" name="address" required /></div>
+          <div className="field"><label htmlFor="address">Site address</label><input id="address" name="address" required value={address} onChange={(e) => setAddress(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); find(); } }} /></div>
           <div className="field"><label>Site pin: click or tap the map, then drag the pin to the exact spot</label>
             <MapView className="pick" pin={pin} onPick={(p) => setLl({ lat: String(p.lat), lng: String(p.lng) })} />
-            <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn alt small" onClick={here}>Use my current location</button>{locMsg ? <span className="sm mute">{locMsg}</span> : null}</div>
+            <div className="row" style={{ marginTop: 8 }}><button type="button" className="btn alt small" onClick={find}>Find the address on the map</button><button type="button" className="btn alt small" onClick={here}>Use my current location</button>{locMsg ? <span className="sm mute">{locMsg}</span> : null}</div>
           </div>
           <div className="row" style={{ gap: 12 }}>
             <div className="field" style={{ flex: 1 }}><label htmlFor="lat">Site latitude</label><input id="lat" name="lat" inputMode="decimal" placeholder="6.4698" value={ll.lat} onChange={(e) => setLl({ ...ll, lat: e.target.value })} /></div>

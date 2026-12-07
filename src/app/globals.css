@@ -381,7 +381,7 @@ html:has(.wrap.adm) .bgrot.areabg i{filter:saturate(1.15)}
 .lmap{height:320px;border-radius:12px;border:1px solid var(--line);overflow:hidden;background:#eef0e4;z-index:0}
 .lmap.pick{height:360px}.lmap.pick.leaflet-container{cursor:crosshair}.lmap.small{height:240px}
 .lmap .leaflet-control-attribution{font-size:11px}
-.lmap .pinic{background:none;border:0}.lmap .pinic svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.lmap .pinic{background:none;border:0;line-height:0}.lmap .pinic svg{display:block;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
 .maplinks{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:.875rem}
 /* Hero: one text column, then a strip of sample stage cards scrolling across the screen (same as the prototype). */
 .hero:has(.herostrip){grid-template-columns:minmax(0,1fr)}
