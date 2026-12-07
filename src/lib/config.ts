@@ -64,7 +64,7 @@ export const RESET_LINK_MINUTES = 30;
 /** Any account locks after this many wrong passwords in a row, and unlocks itself after LOCK_MINUTES. */
 export const MAX_FAILED_SIGN_INS = 3;
 export const LOCK_MINUTES = 10;
-/** Admin sign-in: second step, a 6-digit code emailed to the admin. */
+/** Sign-in second step for owners, contractors and admins: a 6-digit code emailed to them. */
 export const LOGIN_CODE_MINUTES = 10;
 export const LOGIN_CODE_TRIES = 5;
 

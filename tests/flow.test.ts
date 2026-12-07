@@ -9,6 +9,13 @@ import { resetWithLink, sendResetLink, signIn, userForToken, verifyLoginCode } f
 import * as sec from "@/domain/security";
 import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
 
+/** Password, then the emailed code (owners, contractors and admins). */
+async function fullSignIn(kind: "owner" | "contractor" | "admin", email: string, password: string) {
+  const r = await signIn(kind, email, password);
+  if (r.token) return r.token;
+  return (await verifyLoginCode(r.pending, codeIn((await lastEmail(email))!.body))).token;
+}
+
 const site = { lat: 6.4698, lng: 3.5852 };
 const creds = [{ label: acc.CRED_ID, file: { size: 10 } }, { label: acc.CRED_CERT, file: { size: 10 } }, { label: acc.CRED_COREN, file: { size: 10 } }];
 const photo = { label: "Profile photo", file: { size: 10 } };
@@ -169,7 +176,7 @@ describe("SiteProof end-to-end workflow", () => {
     await resetWithLink(t, "Newpass#1", "Newpass#1");
     await expect(resetWithLink(t, "Newpass#3", "Newpass#3")).rejects.toThrow("already been used");
     await expect(signIn("owner", "adaeze@x.test", "Owner#2026")).rejects.toThrow("don't match");
-    await signIn("owner", "adaeze@x.test", "Newpass#1");
+    await fullSignIn("owner", "adaeze@x.test", "Newpass#1");
   });
 
   it("locks an account after 3 wrong passwords, then unlocks after 10 minutes", async () => {
@@ -178,7 +185,7 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(signIn("owner", "adaeze@x.test", "wrong3")).rejects.toThrow("locked after 3 failed");
     await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked"); // even the right password
     await db.update(schema.users).set({ lockedUntil: new Date(Date.now() - 1000) }).where(eq(schema.users.email, "adaeze@x.test"));
-    await signIn("owner", "adaeze@x.test", "Newpass#1");
+    await fullSignIn("owner", "adaeze@x.test", "Newpass#1");
   });
 
   it("asks admins for an emailed code at sign-in", async () => {
@@ -187,9 +194,39 @@ describe("SiteProof end-to-end workflow", () => {
     expect(r.token).toBeUndefined();
     const code = (await lastEmail(superA.email))!.body.match(/code is (\d{6})/)![1];
     await expect(verifyLoginCode(r.pending, code === "000000" ? "111111" : "000000")).rejects.toThrow("not right");
-    const token = await verifyLoginCode(r.pending, code);
+    const { token, kind } = await verifyLoginCode(r.pending, code);
+    expect(kind).toBe("admin");
     expect((await userForToken(token))?.id).toBe(superA.id);
     await expect(verifyLoginCode(r.pending, code)).rejects.toThrow("Start again");
+  });
+
+  it("asks owners and contractors for an emailed code too, but not inspectors", async () => {
+    const r = await signIn("owner", "adaeze@x.test", "Newpass#1");
+    expect(r.token).toBeUndefined();
+    const mail = (await lastEmail("adaeze@x.test"))!;
+    expect(mail.subject).toBe("Your SiteProof sign-in code");
+    expect(mail.body).not.toContain("admin");
+    const code = mail.body.match(/code is (\d{6})/)![1];
+    const { token, kind } = await verifyLoginCode(r.pending, code);
+    expect(kind).toBe("owner");
+    expect((await userForToken(token))?.email).toBe("adaeze@x.test");
+    // A returning owner can't skip the code by calling the sign-up path.
+    expect((await signIn("owner", "adaeze@x.test", "Newpass#1", { newAccount: true })).token).toBeUndefined();
+    const c = await signIn("contractor", "emeka@builders.test", "Build#2026");
+    expect(c.token).toBeUndefined();
+    const wrong = (await lastEmail("emeka@builders.test"))!.body.match(/code is (\d{6})/)![1] === "000000" ? "111111" : "000000";
+    await expect(verifyLoginCode(c.pending, wrong)).rejects.toThrow("2 tries left");
+    await expect(verifyLoginCode(c.pending, wrong)).rejects.toThrow("1 try left");
+    await expect(verifyLoginCode(c.pending, wrong)).rejects.toThrow("Too many wrong codes");
+    await expect(verifyLoginCode(c.pending, wrong)).rejects.toThrow("Start again");
+    expect((await signIn("inspector", "ada.nwankwo", "Ada#2026x")).token).toBeTruthy();
+  });
+
+  it("lets a brand-new account in without a code straight after sign-up", async () => {
+    await acc.registerOwner({ name: "New Owner", email: "new.owner@x.test", phone: "+447700900009", password: "Owner#2026", nin: "12345678909", bvn: "22345678909" });
+    const r = await signIn("owner", "new.owner@x.test", "Owner#2026", { newAccount: true });
+    expect(r.token).toBeTruthy();
+    expect((await signIn("owner", "new.owner@x.test", "Owner#2026", { newAccount: true })).token).toBeUndefined();
   });
 
   it("lets the Super admin lock, unlock and send reset links, but never for Super admins", async () => {
@@ -200,7 +237,7 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(signIn("owner", "adaeze@x.test", "Newpass#1")).rejects.toThrow("locked by SiteProof");
     await expect(sec.adminSendResetLink(superA, owner.id, "https://x")).resolves.toBe("adaeze@x.test");
     await sec.unlockAll(superA);
-    await signIn("owner", "adaeze@x.test", "Newpass#1");
+    await fullSignIn("owner", "adaeze@x.test", "Newpass#1");
   });
 
   it("lets any account change its own password from its profile", async () => {
@@ -209,7 +246,7 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(changePassword(owner2, "nope", "Better#2027", "Better#2027")).rejects.toThrow("current password is not right");
     await expect(changePassword(owner2, "Newpass#1", "short", "short")).rejects.toThrow("at least 8");
     await changePassword(owner2, "Newpass#1", "Better#2027", "Better#2027");
-    await signIn("owner", "adaeze@x.test", "Better#2027");
+    await fullSignIn("owner", "adaeze@x.test", "Better#2027");
     await db.update(schema.users).set({ passwordHash: await (await import("@/lib/auth")).hashPassword("Newpass#1") }).where(eq(schema.users.id, owner2.id));
   });
 

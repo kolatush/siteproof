@@ -24,7 +24,7 @@ const signIn = async (p, kind, id, pw) => {
   await p.goto(`${BASE}${kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin" : "/signin/" + kind}`);
   await p.fill("#id", id); await p.fill("#password", pw);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  if (kind === "admin") {
+  if (kind !== "inspector") {
     await p.waitForURL(/step=code/);
     const code = (await lastBody(id)).match(/code is (\d{6})/)[1];
     await p.fill("#code", code);
@@ -55,6 +55,28 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const u = (await db.query("select country, privacy_consent_at from users where email = 'chioma.signup@x.test'")).rows[0];
   ok(u?.country === "Canada" && !!u?.privacy_consent_at, "account created with country and privacy consent recorded");
   await c.close();
+}
+// Owner and contractor two-step sign-in: password, then a 6-digit emailed code
+{
+  const { c, p } = await ctx();
+  await p.goto(`${BASE}/signin/owner`);
+  ok(await p.getByText("Owner account · two-step verification").isVisible(), "owner sign-in says it uses two-step verification");
+  await p.fill("#id", "adaeze@example.com"); await p.fill("#password", "Owner#2026"); await click(p, "Sign in");
+  await p.waitForURL(/\/signin\/owner\?step=code/);
+  ok(await p.getByRole("heading", { name: "Two-step verification" }).isVisible(), "owner is asked for the emailed code after the password");
+  const mail = await lastBody("adaeze@example.com");
+  ok(/^Your SiteProof sign-in code is \d{6}\./.test(mail), "owner gets the sign-in code by email");
+  await p.fill("#code", "000000" === mail.match(/code is (\d{6})/)[1] ? "111111" : "000000"); await click(p, "Verify and sign in");
+  ok(await p.getByText("That code is not right. 2 tries left.").isVisible(), "a wrong code is refused with tries left");
+  await click(p, "Back to sign in"); await p.waitForURL(/\/signin\/owner$/);
+  ok(await p.locator("#password").isVisible(), "Back to sign in returns to the owner password step");
+  await p.goto(`${BASE}/owner`);
+  ok(/signin|\/$/.test(new URL(p.url()).pathname) || !(await p.locator(".bell").count()), "no session without the code");
+  await c.close();
+  const k = await ctx();
+  await signIn(k.p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
+  ok(/\/contractor/.test(k.p.url()), "contractor signs in with password and emailed code");
+  await k.c.close();
 }
 // Owner
 {
