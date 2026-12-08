@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
-import { Chip, Pid, pidHref } from "@/components/ui";
+import { Chip, Clip, Pid, pidHref } from "@/components/ui";
 import { Score } from "@/components/InspectorBits";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
@@ -18,10 +18,11 @@ export default async function Page() {
   return (
     <AdminShell a={a} title="Inspectors and payouts" current="/admin/inspectors/quality">
       <section className="card"><h2>Inspector quality</h2>
-        <div className="scroll"><table className="stack"><thead><tr><th>Inspector</th><th>Status</th><th className="r">Jobs</th><th className="r">On time</th><th className="r">Disputes</th><th className="r">Spot-check mismatches</th><th>Score</th></tr></thead><tbody>
+        <div className="scroll"><table className="stack list"><thead><tr><th>Inspector</th><th>Type</th><th>Status</th><th className="r">Jobs</th><th className="r">On time</th><th className="r">Disputes</th><th className="r">Spot-check mismatches</th><th>Score</th></tr></thead><tbody>
           {list.map(({ u, p, stats }) => (
             <tr key={u.id}>
-              <td data-l="Inspector"><Link href={`/admin/inspectors/${u.id}`}>{u.name}</Link><div className="sm mute">{p?.inspectorType}</div></td>
+              <td data-l="Inspector" className="g"><Link className="rowgo" href={`/admin/inspectors/${u.id}`}><Clip t={u.name} w="n" /></Link></td>
+              <td data-l="Type" className="sm g"><Clip t={p?.inspectorType} w="n" /></td>
               <td data-l="Status"><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></td>
               <td data-l="Jobs" className="r num">{stats.jobs}</td>
               <td data-l="On time" className="r num">{stats.jobs ? Math.round(stats.rate * 100) + "%" : "–"}</td>
@@ -34,14 +35,15 @@ export default async function Page() {
         <p className="sm mute" style={{ marginTop: 8 }}>Score = on-time rate, minus 8 per dispute, minus 25 per spot-check mismatch. Best inspectors get more jobs.</p>
       </section>
       <section className="card"><div className="row between"><h2>Inspector payouts</h2>{payLink ? <Link className="btn small alt" href="/admin/payments">Verify or confirm in Payments</Link> : null}</div>
-        {payouts.length ? <div className="scroll"><table className="stack"><thead><tr><th>Inspector</th><th>Job</th><th className="r">Amount</th><th>Status</th></tr></thead><tbody>
+        {payouts.length ? <div className="scroll"><table className="stack list"><thead><tr><th>Inspector</th><th>Job</th><th>Date</th><th className="r">Amount</th><th>Status</th></tr></thead><tbody>
           {payouts.sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime()).map((x) => {
             const u = users.find((v) => v.id === x.payeeId), p = list.find((v) => v.u.id === x.payeeId)?.p;
             const pr = projects.find((v) => v.id === x.projectId), st = stages.find((v) => v.id === x.stageId);
             return (
               <tr key={x.id}>
-                <td data-l="Inspector">{u?.name}{seeBank && p?.bankName ? <div className="sm mute">{p.bankName} {mask(p.bankAccount)}</div> : null}</td>
-                <td data-l="Job" className="sm">{pr ? <><Pid code={pr.code} href={pidHref("admin", pr.id)} /> {pr.name}</> : null}{st ? `, stage ${st.idx + 1}` : ""}<div className="mute">{when(x.createdAt)}</div></td>
+                <td data-l="Inspector" className="g"><Clip t={u?.name} w="n" title={seeBank && p?.bankName ? `${u?.name} · ${p.bankName} ${mask(p.bankAccount)}` : undefined} /></td>
+                <td data-l="Job" className="sm">{pr ? <Pid code={pr.code} href={pidHref("admin", pr.id)} /> : null}{st ? ` stage ${st.idx + 1}` : ""}</td>
+                <td data-l="Date" className="sm num">{when(x.createdAt)}</td>
                 <td data-l="Amount" className="r num">{ngn(x.amount)}</td>
                 <td data-l="Status"><Chip c={PST[x.status]?.[1] ?? ""}>{PST[x.status]?.[0] ?? x.status}</Chip></td>
               </tr>

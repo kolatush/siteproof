@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
-import { Chip, Due, PROJ, Pid, pidHref, SCHED, STAGE, Tile } from "@/components/ui";
+import type { ReactNode } from "react";
+import { Chip, Clip, PROJ, Pid, pidHref, Tile } from "@/components/ui";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { feeKobo, ngn } from "@/lib/format";
@@ -92,40 +93,40 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
               <span className="chip">{g.rows.length} project{g.rows.length === 1 ? "" : "s"}</span>
               <span className="chip">{new Set(g.rows.map((r) => (byContractor ? r.p.ownerId : r.p.contractorId ?? r.p.contractorInviteEmail))).size} {byContractor ? "owner" : "contractor"}{new Set(g.rows.map((r) => (byContractor ? r.p.ownerId : r.p.contractorId ?? r.p.contractorInviteEmail))).size === 1 ? "" : "s"}</span></div>
           </div>
-          <div className="scroll" style={{ marginTop: 10 }}><table className="stack"><thead><tr>
-            <th style={{ width: "26%" }}>Project</th><th style={{ width: "20%" }}>{byContractor ? "Owner" : "Contractor"}</th><th style={{ width: "22%" }}>Status</th><th style={{ width: "26%" }}>Payments</th><th />
+          <div className="scroll" style={{ marginTop: 10 }}><table className="stack list"><thead><tr>
+            <th>Project ID</th><th>Project</th><th>{byContractor ? "Owner" : "Contractor"}</th><th>Status</th><th title="Stages paid">Paid</th><th className="r">Budget</th><th className="r">Released</th><th className="r" title="Funding or release payments waiting for the two-admin check">Waiting</th><th />
           </tr></thead><tbody>
             {g.rows.map((r) => {
               const other = byContractor ? r.owner : r.contractor;
               return (
                 <tr key={r.p.id}>
-                  <td data-l="Project"><Pid code={r.p.code} href={pidHref("admin", r.p.id)} /><div>{r.p.name}</div>{r.p.scheduleStatus === "approved" ? <Due end={r.p.endDate} done={r.p.status === "complete"} label="Due" /> : <div><Chip c={SCHED[r.p.scheduleStatus][1]}>{SCHED[r.p.scheduleStatus][0]}</Chip></div>}</td>
-                  <td data-l={byContractor ? "Owner" : "Contractor"}>{other ? <>{other.name}{other.company ? <div className="sm mute">{other.company}</div> : null}<div><Chip c={USER_ST[other.status][1]}>{USER_ST[other.status][0]}</Chip></div></> : <>{r.p.contractorInviteName}<div className="sm mute">Invited after SiteProof accepts</div></>}</td>
-                  <td data-l="Status"><Chip c={PROJ[r.p.status][1]}>{PROJ[r.p.status][0]}</Chip>{r.cur && r.p.status === "active" ? <div className="sm" style={{ marginTop: 4 }}>Stage {r.cur.idx + 1}: {STAGE[r.cur.status][0]}</div> : null}
-                    <div className="sm num" style={{ marginTop: 6 }}>{r.paidN} of {r.stagesN} stages paid</div><div className="tr" style={{ marginTop: 4, maxWidth: 140 }}><i style={{ width: `${r.stagesN ? (r.paidN / r.stagesN) * 100 : 0}%` }} /></div></td>
-                  <td data-l="Payments"><Money r={r} /></td>
-                  <td>{linkable ? <Link className="btn alt small" href={`/admin/projects/${r.p.id}`}>View</Link> : null}</td>
+                  <td data-l="Project ID"><Pid code={r.p.code} href={pidHref("admin", r.p.id)} /></td>
+                  <td data-l="Project" className="g"><Clip t={r.p.name} /></td>
+                  <td data-l={byContractor ? "Owner" : "Contractor"} className="g">{other ? <Clip t={other.company ? `${other.name} · ${other.company}` : other.name} w="n" /> : <Clip t={`${r.p.contractorInviteName ?? ""} (not joined)`} title="Invited after SiteProof accepts" />}</td>
+                  <td data-l="Status"><Chip c={PROJ[r.p.status][1]}>{PROJ[r.p.status][0]}</Chip></td>
+                  <td data-l="Stages paid" className="num">{r.paidN}/{r.stagesN}</td>
+                  <Money r={r} />
+                  <td>{linkable ? <Link className="btn alt small rowgo" href={`/admin/projects/${r.p.id}`}>View</Link> : null}</td>
                 </tr>
               );
             })}
-            {g.rows.length > 1 ? <tr className="tot"><td data-l="Total" colSpan={3}>Total for {g.label.split(" (")[0]}</td><td data-l="Payments"><Money r={{ budget: sum(g.rows, "budget"), held: sum(g.rows, "held"), released: sum(g.rows, "released"), waiting: sum(g.rows, "waiting"), waitingN: g.rows.reduce((t, x) => t + x.waitingN, 0) }} /></td><td /></tr> : null}
+            {g.rows.length > 1 ? <tr className="tot"><td data-l="Total" colSpan={5}>Total for {g.label.split(" (")[0]}</td><Money r={{ budget: sum(g.rows, "budget"), held: sum(g.rows, "held"), released: sum(g.rows, "released"), waiting: sum(g.rows, "waiting"), waitingN: g.rows.reduce((t, x) => t + x.waitingN, 0) }} /><td /></tr> : null}
           </tbody></table></div>
           {!byContractor && g.rows.some((r) => r.fees) ? <p className="sm mute" style={{ marginTop: 8 }}>SiteProof fees paid by this owner: {ngn(g.rows.reduce((t, r) => t + r.fees, 0))}</p> : null}
         </section>
       )) : <section className="card"><p className="mute">No owners or contractors match.</p></section>}
-      <p className="sm mute">"With escrow" is held by the escrow partner, not SiteProof. "Waiting approval" is funding or release payments still waiting for the two-admin check.</p>
+      <p className="sm mute">"Waiting" is funding or release payments still waiting for the two-admin check.</p>
     </AdminShell>
   );
 }
 
 function Money({ r }: { r: Pick<Row, "budget" | "held" | "released" | "waiting" | "waitingN"> }) {
-  const line = (k: string, v: number, cls = "") => <div className="row between sm" style={{ gap: 8, flexWrap: "nowrap" }}><span className="mute" style={{ fontWeight: 400 }}>{k}</span><span className={`num ${cls}`}>{ngn(v)}</span></div>;
+  const cell = (k: string, v: ReactNode, cls = "") => <td data-l={k} className={`r num ${cls}`}>{v}</td>;
   return (
-    <div style={{ display: "grid", gap: 2, minWidth: 190 }}>
-      {line("Budget", r.budget)}
-      {line("With escrow", r.held)}
-      {line("Released", r.released, "ok")}
-      {r.waitingN ? line(`Waiting approval (${r.waitingN})`, r.waiting, "bad") : null}
-    </div>
+    <>
+      {cell("Budget", ngn(r.budget))}
+      {cell("Released", ngn(r.released), "ok")}
+      {cell("Waiting approval", r.waitingN ? <span title={`${r.waitingN} payment${r.waitingN === 1 ? "" : "s"}`}>{ngn(r.waiting)}</span> : "–", r.waitingN ? "bad" : "")}
+    </>
   );
 }

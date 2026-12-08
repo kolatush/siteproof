@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { Chip } from "@/components/ui";
+import { Chip, Clip } from "@/components/ui";
 import { adminResetLinkAction, lockAccountAction, lockAllAction, unlockAccountAction, unlockAllAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES } from "@/lib/rbac";
@@ -52,13 +52,14 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
           <form method="get" action="/admin/accounts" className="row" style={{ gap: 6 }}><input type="hidden" name="f" value={f} /><input id="acq" type="search" name="q" aria-label="Search accounts" placeholder="Name or email" defaultValue={q} style={{ maxWidth: 260 }} /><button type="submit" className="btn alt small">Search</button></form>
         </div>
         {shown.length ? (
-          <div className="scroll" style={{ marginTop: 12 }}><table className="stack"><thead><tr><th>Account</th><th>Type</th><th>Status</th><th className="r">Failed tries</th><th>Actions</th></tr></thead><tbody>
+          <div className="scroll" style={{ marginTop: 12 }}><table className="stack list"><thead><tr><th>Account</th><th>Email or username</th><th>Type</th><th>Status</th><th className="r">Failed tries</th><th>Actions</th></tr></thead><tbody>
             {shown.map((r) => {
               const self = r.id === a.id, sup = r.kind === "admin" && r.adminRole === "super";
               return (
                 <tr key={r.id}>
-                  <td data-l="Account"><b>{r.name}</b><div className="sm mute">{r.email}{r.username ? ` · ${r.username}` : ""}</div></td>
-                  <td data-l="Type">{TY[r.kind]}{r.adminRole ? <div className="sm mute">{ADMIN_ROLES[r.adminRole].title}</div> : null}</td>
+                  <td data-l="Account" className="g" style={{ fontWeight: 700 }}><Clip t={r.name} /></td>
+                  <td data-l="Email or username" className="sm g"><Clip t={`${r.email}${r.username ? ` · ${r.username}` : ""}`} /></td>
+                  <td data-l="Type">{TY[r.kind]}{r.adminRole ? <span className="sm mute"> · {ADMIN_ROLES[r.adminRole].title}</span> : null}</td>
                   <td data-l="Status">{r.lock.locked ? <Chip c="hold">{r.lock.by === "admin" ? "Locked by admin" : `Locked until ${hhmm(r.lock.until!)}`}</Chip> : r.status === "disabled" ? <Chip c="hold">Disabled</Chip> : <Chip c="done">Active</Chip>}</td>
                   <td data-l="Failed tries" className="r num">{r.lock.locked ? 0 : r.failedSignIns}</td>
                   <td data-l="Actions"><div className="row" style={{ gap: 6 }}>

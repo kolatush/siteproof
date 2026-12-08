@@ -117,3 +117,6 @@ export const cStage = (s: { status: keyof typeof STAGE; decisionNote?: string | 
   s.status === "funded" ? [s.decisionNote ? "Funded, redo the work" : "Funded, start work", "done"]
     : s.status === "funding" ? ["Owner paid in, being confirmed", "act"]
     : s.status === "advance" ? ["Funded, your advance is on the way", "act"] : [STAGE[s.status][0], STAGE[s.status][1]];
+
+/** One-line text for list rows: cut with "…" when too long, full text on hover. w = wide, n = narrow. */
+export const Clip = ({ t, w, title }: { t?: string | null; w?: "w" | "n"; title?: string }) => t ? <span className={`clip${w ? " " + w : ""}`} title={title ?? t}>{t}</span> : null;
