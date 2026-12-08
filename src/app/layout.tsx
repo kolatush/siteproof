@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { Flash } from "@/components/Flash";
 import { Inter, Overpass } from "next/font/google";
 import "./globals.css";
+import { APP_ENV, envBanner, indexable } from "@/lib/env";
 
 /* Same fonts as the prototype, self-hosted at build time: Overpass on the public site, Inter in the signed-in areas. */
 const inter = Inter({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-inter", display: "swap" });
@@ -18,13 +19,16 @@ export const metadata: Metadata = {
     apple: "/siteproof-app-icon-180.png",
   },
   manifest: "/manifest.webmanifest",
+  ...(indexable(APP_ENV) ? {} : { robots: { index: false, follow: false } }),
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#13242e" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  const banner = envBanner(APP_ENV);
   return (
     <html lang="en-GB" className={`${inter.variable} ${overpass.variable}`}>
       <body>
+        {banner && <div className={`envbar envbar-${APP_ENV}`} role="note">{banner}</div>}
         <header className="top">
           <Link href="/" className="brand"><img src="/siteproof-app-icon.svg" alt="" />SiteProof</Link>
         </header>

@@ -1,4 +1,12 @@
 {
   "buildCommand": "npm run vercel-build",
-  "crons": [{ "path": "/api/cron/due", "schedule": "0 7 * * *" }]
+  "crons": [{ "path": "/api/cron/due", "schedule": "0 7 * * *" }],
+  "redirects": [
+    {
+      "source": "/((?!api/).*)",
+      "has": [{ "type": "host", "value": "siteproof-pi.vercel.app" }],
+      "destination": "https://www.siteproofsolutions.com/$1",
+      "permanent": true
+    }
+  ]
 }

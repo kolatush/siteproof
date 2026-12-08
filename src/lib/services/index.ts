@@ -3,6 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { DriveError, findSharedDrive, resetDriveCache, serviceKey, uploadToDrive } from "./gdrive";
 import { db, schema } from "@/db";
+import { LOGO_CID, LOGO_PNG_BASE64 } from "@/lib/notices/logo";
 
 const ref = (p: string) => `${p}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
@@ -21,8 +22,8 @@ export interface CardProvider {
 }
 export type Attachment = { filename: string; mime: string; content: Buffer };
 export interface MessageProvider {
-  /** Attachments are sent with emails only (e.g. the project agreement PDF). */
-  send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string, attachments?: Attachment[]): Promise<void>;
+  /** Attachments and html are sent with emails only (the project agreement PDF; the branded design from src/lib/notices). */
+  send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string, attachments?: Attachment[], html?: string): Promise<void>;
 }
 /** External archive for project files (Google Drive: a folder per project, a subfolder per type).
  *  The real adapter uses the Drive API with a service account added to a Shared drive (or OAuth as the archive account). */
@@ -60,10 +61,76 @@ const mockCard: CardProvider = {
 };
 
 const mockMessages: MessageProvider = {
-  async send(channel, to, body, subject, attachments) {
-    await db.insert(schema.outbox).values({ channel, to, body, subject, attachments: channel === "Email" && attachments?.length ? attachments.map((a) => a.filename) : null });
+  async send(channel, to, body, subject, attachments, html) {
+    await db.insert(schema.outbox).values({ channel, to, body, subject, html: channel === "Email" ? html ?? null : null, attachments: channel === "Email" && attachments?.length ? attachments.map((a) => a.filename) : null });
   },
 };
+
+/* Real email through the SiteProof Google Workspace account (Gmail SMTP), selected with EMAIL_PROVIDER=gmail.
+   SMTP_USER is the Workspace mailbox that signs in (e.g. kolawole@siteproofsolutions.com) and SMTP_PASS is an app password
+   for it (Google Account > Security > 2-Step Verification > App passwords). EMAIL_FROM may use one of that mailbox's
+   aliases, such as noreply@. Every message is still written to the outbox with its delivery status; older rows stay
+   "logged" and are never re-sent. WhatsApp, SMS and Push stay on the mock until those providers are signed.
+   EMAIL_ALLOWLIST (optional, comma-separated addresses or @domains): when set, only matching recipients are emailed and the
+   rest are logged as "blocked". Use it on test deployments so seeded demo addresses are never emailed. */
+export function allowedRecipient(to: string, list = process.env.EMAIL_ALLOWLIST ?? ""): boolean {
+  const items = list.split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+  if (!items.length) return true;
+  const addr = to.trim().toLowerCase();
+  return items.some((i) => (i.startsWith("@") ? addr.endsWith(i) : addr === i));
+}
+
+export function mailOptions(to: string, body: string, subject: string | undefined, attachments: Attachment[] | undefined, html?: string) {
+  const files: { filename: string; content: Buffer; contentType: string; cid?: string }[] = (attachments ?? []).map((a) => ({ filename: a.filename, content: a.content, contentType: a.mime }));
+  /* The branded email shows the logo from an inline attachment (cid), so it appears without "load images". */
+  if (html?.includes(`cid:${LOGO_CID}`)) files.push({ filename: "siteproof.png", content: Buffer.from(LOGO_PNG_BASE64, "base64"), contentType: "image/png", cid: LOGO_CID });
+  return {
+    from: process.env.EMAIL_FROM || "SiteProof <info@siteproofsolutions.com>",
+    to,
+    subject: subject || "SiteProof update",
+    text: body,
+    ...(html ? { html } : {}),
+    ...(process.env.EMAIL_REPLY_TO ? { replyTo: process.env.EMAIL_REPLY_TO } : {}),
+    ...(files.length ? { attachments: files } : {}),
+  };
+}
+
+type Transport = { sendMail(o: ReturnType<typeof mailOptions>): Promise<{ messageId?: string }> };
+let gmailTransport: Transport | undefined;
+async function defaultTransport(): Promise<Transport> {
+  if (!gmailTransport) {
+    const nodemailer = (await import("nodemailer")).default;
+    gmailTransport = nodemailer.createTransport({
+      host: "smtp.gmail.com", port: 465, secure: true,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+      connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 20000,
+    });
+  }
+  return gmailTransport;
+}
+
+export function gmailMessages(getTransport: () => Promise<Transport> = defaultTransport): MessageProvider {
+  return {
+    async send(channel, to, body, subject, attachments, html) {
+      if (channel !== "Email") return mockMessages.send(channel, to, body, subject, attachments);
+      const row = { channel, to, body, subject, html: html ?? null, attachments: attachments?.length ? attachments.map((a) => a.filename) : null };
+      if (!allowedRecipient(to)) {
+        await db.insert(schema.outbox).values({ ...row, status: "blocked" });
+        return;
+      }
+      let status = "failed", providerId: string | null = null, error: string | null = null;
+      try {
+        const info = await (await getTransport()).sendMail(mailOptions(to, body, subject, attachments, html));
+        status = "sent"; providerId = info.messageId ?? null;
+      } catch (e) {
+        error = String((e as Error)?.message ?? e).slice(0, 500);
+      }
+      /* A failed email never breaks the action that caused it (sign-up, payment, ticket reply); it is logged for an admin to see. */
+      await db.insert(schema.outbox).values({ ...row, status, providerId, error, sentAt: status === "sent" ? new Date() : null });
+      if (status !== "sent") console.error(`[email] to ${to} failed: ${error}`);
+    },
+  };
+}
 
 /* Mock rule: any account email connects; uploads only record a reference (see archive_files). */
 const mockArchive: ArchiveProvider = {
@@ -102,6 +169,6 @@ export const services = {
   escrow: mockEscrow,
   identity: mockIdentity,
   card: mockCard,
-  messages: mockMessages,
+  messages: process.env.EMAIL_PROVIDER === "gmail" && process.env.SMTP_USER && process.env.SMTP_PASS ? gmailMessages() : mockMessages,
   get archive(): ArchiveProvider { const k = serviceKey(); return k ? googleArchive(k) : mockArchive; },
 };

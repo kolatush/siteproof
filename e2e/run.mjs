@@ -24,7 +24,7 @@ const signIn = async (p, kind, id, pw) => {
   await p.goto(`${BASE}${kind === "inspector" ? "/inspector/signin" : kind === "admin" ? "/admin" : "/signin/" + kind}`);
   await p.fill("#id", id); await p.fill("#password", pw);
   await p.getByRole("button", { name: "Sign in", exact: true }).click();
-  if (kind === "admin") {
+  if (kind !== "inspector") {
     await p.waitForURL(/step=code/);
     const code = (await lastBody(id)).match(/code is (\d{6})/)[1];
     await p.fill("#code", code);
@@ -55,6 +55,28 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const u = (await db.query("select country, privacy_consent_at from users where email = 'chioma.signup@x.test'")).rows[0];
   ok(u?.country === "Canada" && !!u?.privacy_consent_at, "account created with country and privacy consent recorded");
   await c.close();
+}
+// Owner and contractor two-step sign-in: password, then a 6-digit emailed code
+{
+  const { c, p } = await ctx();
+  await p.goto(`${BASE}/signin/owner`);
+  ok(await p.getByText("Owner account · two-step verification").isVisible(), "owner sign-in says it uses two-step verification");
+  await p.fill("#id", "adaeze@example.com"); await p.fill("#password", "Owner#2026"); await click(p, "Sign in");
+  await p.waitForURL(/\/signin\/owner\?step=code/);
+  ok(await p.getByRole("heading", { name: "Two-step verification" }).isVisible(), "owner is asked for the emailed code after the password");
+  const mail = await lastBody("adaeze@example.com");
+  ok(/^Your SiteProof sign-in code is \d{6}\./.test(mail), "owner gets the sign-in code by email");
+  await p.fill("#code", "000000" === mail.match(/code is (\d{6})/)[1] ? "111111" : "000000"); await click(p, "Verify and sign in");
+  ok(await p.getByText("That code is not right. 2 tries left.").isVisible(), "a wrong code is refused with tries left");
+  await click(p, "Back to sign in"); await p.waitForURL(/\/signin\/owner$/);
+  ok(await p.locator("#password").isVisible(), "Back to sign in returns to the owner password step");
+  await p.goto(`${BASE}/owner`);
+  ok(/signin|\/$/.test(new URL(p.url()).pathname) || !(await p.locator(".bell").count()), "no session without the code");
+  await c.close();
+  const k = await ctx();
+  await signIn(k.p, "contractor", "emeka@emekabuilders.ng", "Build#2026");
+  ok(/\/contractor/.test(k.p.url()), "contractor signs in with password and emailed code");
+  await k.c.close();
 }
 // Owner
 {
@@ -155,7 +177,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok(await p.getByRole("heading", { name: "Sign in" }).isVisible() && await p.getByText("Contractor account").isVisible() && await p.locator(".appicon").isVisible(), "contractor sign-in card matches the prototype");
   await p.fill("input[name=pid]", "SP-LAG-2026-0002"); await p.fill("input[name=code]", "000000"); await click(p, "Open invite");
   ok(await p.getByText("don't match an open invite").isVisible(), "a wrong invite code is refused");
-  const code = (await lastBody("sola@solabuild.ng")).match(/code (\d{6})/)[1];
+  const code = (await lastBody("sola@solabuild.ng")).match(/code(?: is)? (\d{6})/)[1];
   await p.fill("input[name=code]", code); await click(p, "Open invite"); await p.waitForURL(/\/join\//);
   ok((await p.inputValue("#code")) === code, "Open invite goes to the join page with the code filled in");
   await p.goto(`${BASE}/reset/owner`);
@@ -248,11 +270,11 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
 {
   const { c, p } = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4699, longitude: 3.5853 } });
   await signIn(p, "inspector", "bayo.ogun", "Inspect#2026");
-  await db.query("update sessions set last_seen_at = now() - interval '61 seconds'");
+  await db.query("update sessions set last_seen_at = now() - interval '301 seconds'");
   // The app may already be redirecting itself to sign-in, which can abort this navigation; either way it must end on sign-in.
   await p.goto(`${BASE}/inspector`).catch(() => {});
   await p.waitForURL(/signin/, { timeout: 5000 });
-  ok(/signin/.test(p.url()), "inspector signed out after a minute without activity");
+  ok(/signin/.test(p.url()), "inspector signed out after 5 minutes without activity");
   await c.close();
 }
 // Password reset by a one-time emailed link
@@ -378,7 +400,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await a.p.fill("#iname", "Seyi Ade"); await a.p.fill("#iemail", "seyi@example.com"); await a.p.fill("#iphone", "+2348050000000");
   await a.p.selectOption("#itype", "Quantity surveyor"); await a.p.fill("#icertName", "NIQS membership"); await a.p.fill("#igname", "G Ade"); await a.p.fill("#igphone", "+2348060000000");
   await click(a.p, "Create profile and email invite");
-  const code = (await lastBody("seyi@example.com")).match(/code (\d{6})/)[1];
+  const code = (await lastBody("seyi@example.com")).match(/code(?: is)? (\d{6})/)[1];
   const m = await ctx(390);
   await m.p.goto(`${BASE}/inspector/accept`);
   ok(await m.p.getByRole("button", { name: "Open camera and take photo" }).isVisible() && await m.p.locator("#photo[capture=user]").count() === 1, "invite form asks for a profile photo from the app camera");

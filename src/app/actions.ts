@@ -12,6 +12,9 @@ import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 import * as adv from "@/domain/advance";
 import * as ag from "@/domain/agreements";
+import * as spot from "@/domain/spots";
+import * as cfg from "@/domain/settings";
+import * as sup from "@/domain/support";
 import { dueScan } from "@/domain/reports";
 import { saveUpload } from "@/lib/storage";
 import type { AdminRole } from "@/lib/rbac";
@@ -48,7 +51,18 @@ const kindOf = (f: FormData) => {
 const home = (k: Kind) => (k === "inspector" ? "/inspector" : `/${k}`);
 
 /* ---------- Sign-in and passwords ---------- */
-const PENDING = "sp_pending"; // admin sign-in between the password and the emailed code
+const PENDING = "sp_pending"; // sign-in between the password and the emailed code (owners, contractors, admins)
+const codePage = (k: Kind) => (k === "admin" ? "/admin/signin?step=code" : `/signin/${k}?step=code`);
+const signInPage = (k: string) => (k === "admin" ? "/admin/signin" : k === "owner" || k === "contractor" ? `/signin/${k}` : "/");
+/** After the password: either a session, or the pending cookie and the code page. */
+async function afterPassword(kind: Kind, r: Awaited<ReturnType<typeof auth.signIn>>, next: string) {
+  if (r.pending) {
+    (await cookies()).set(PENDING, r.pending, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 15 * 60 });
+    return { go: codePage(kind) };
+  }
+  await setSessionCookie(r.token!, kind === "inspector");
+  return { go: next };
+}
 
 /** The site's own address, for links in emails. */
 async function origin() {
@@ -61,26 +75,20 @@ async function origin() {
 export async function signInAction(_: State, f: FormData) {
   return run(async () => {
     const kind = kindOf(f);
-    const r = await auth.signIn(kind, s(f, "id"), raw(f, "password"));
-    if (r.pending) {
-      (await cookies()).set(PENDING, r.pending, { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 15 * 60 });
-      return { go: "/admin/signin?step=code" };
-    }
-    await setSessionCookie(r.token!, kind === "inspector");
-    return { go: home(kind) };
+    return afterPassword(kind, await auth.signIn(kind, s(f, "id"), raw(f, "password")), home(kind));
   });
 }
 export async function verifyLoginCodeAction(_: State, f: FormData) {
   return run(async () => {
     const jar = await cookies();
-    let token: string;
-    try { token = await auth.verifyLoginCode(jar.get(PENDING)?.value, s(f, "code")); } catch (e) {
+    let r: { token: string; kind: Kind };
+    try { r = await auth.verifyLoginCode(jar.get(PENDING)?.value, s(f, "code")); } catch (e) {
       if (e instanceof UserError && !/not right|expired. Send/.test(e.message)) jar.delete(PENDING);
       throw e;
     }
     jar.delete(PENDING);
-    await setSessionCookie(token, false);
-    return { go: "/admin" };
+    await setSessionCookie(r.token, false);
+    return { go: home(r.kind) };
   });
 }
 export async function resendLoginCodeAction(_: State) {
@@ -91,9 +99,9 @@ export async function resendLoginCodeAction(_: State) {
     return { ok: "New code sent. Check your email." };
   });
 }
-export async function cancelLoginCodeAction() {
+export async function cancelLoginCodeAction(f: FormData) {
   (await cookies()).delete(PENDING);
-  redirect("/admin/signin");
+  redirect(signInPage(s(f, "kind")));
 }
 export async function signOutAction(f: FormData) {
   const jar = await cookies();
@@ -113,7 +121,8 @@ export async function sendResetAction(_: State, f: FormData) {
 export async function resetWithLinkAction(_: State, f: FormData) {
   return run(async () => {
     const kind = await auth.resetWithLink(s(f, "t"), raw(f, "password"), raw(f, "password2"));
-    return { ok: "Password changed. Sign in with your new password.", data: { done: "1", kind } };
+    /* Go to a done page: the link is used now, so re-rendering /reset/new?t=... would show "This link can't be used". */
+    return { ok: "Password changed. Sign in with your new password.", go: `/reset/new?done=${kind}` };
   });
 }
 
@@ -149,6 +158,20 @@ export async function lockAllAction(_: State, f: FormData) {
 export async function adminResetLinkAction(_: State, f: FormData) { return run(async () => `Reset link emailed to ${await sec.adminSendResetLink(await me(), s(f, "id"), await origin())}.`); }
 
 /* ---------- Public site ---------- */
+export async function publicTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const t = await sup.submitPublicTicket({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), category: s(f, "category"), subject: s(f, "subject"), body: raw(f, "body"), trap: s(f, "website") });
+    if (!t) return { ok: "Done", data: { no: "" } as Record<string, string> }; // a bot filled the hidden field: thank it, store nothing
+    return { ok: "Done", data: { no: sup.ticketNo(t), email: t.requesterContact ?? "", hours: String(sup.PRIORITIES[t.priority][1]), name: t.requesterName.split(" ")[0] } };
+  });
+}
+export async function publicTicketStatusAction(_: State, f: FormData) {
+  return run(async () => {
+    const r = await sup.publicTicketStatus(s(f, "no"), s(f, "email"));
+    if (!r) throw new UserError("We couldn't find a ticket with that number and email.");
+    return { ok: "Done", data: { no: r.no, subject: r.subject, status: sup.STATUSES[r.status], sent: r.createdAt.toISOString(), reply: r.lastReply ?? "" } };
+  });
+}
 export async function applyToInspectAction(_: State, f: FormData) {
   return run(async () => {
     await sec.applyToInspect({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), background: s(f, "background"), zone: s(f, "zone"), coren: s(f, "coren"), certName: s(f, "certName") });
@@ -165,9 +188,7 @@ export async function registerOwnerAction(_: State, f: FormData) {
     if (f.has("password2") && raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
     if (f.get("consent") !== "on") throw new UserError("Please accept the privacy notice to continue.");
     await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn"), country: s(f, "country"), consent: true });
-    const { token } = await auth.signIn("owner", s(f, "email"), raw(f, "password")) as { token: string };
-    await setSessionCookie(token, false);
-    return { go: "/owner" };
+    return afterPassword("owner", await auth.signIn("owner", s(f, "email"), raw(f, "password"), { newAccount: true }), "/owner");
   });
 }
 export async function checkOwnerIdentityAction(_: State, f: FormData) {
@@ -183,10 +204,10 @@ export async function contractorJoinAction(_: State, f: FormData) {
   return run(async () => {
     if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
     await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin"), bank: s(f, "bank"), account: s(f, "account"), accountName: s(f, "accountName") });
-    const { token } = await auth.signIn("contractor", s(f, "email"), raw(f, "password")) as { token: string };
-    await setSessionCookie(token, false);
+    // A brand-new contractor goes straight on. One who already had an account and has signed in before gets the emailed code.
     const p = await pr.projectModel(s(f, "projectId"));
-    return { go: (p === "advance" ? "/contractor/proposal?p=" : "/contractor/dates?p=") + s(f, "projectId") };
+    return afterPassword("contractor", await auth.signIn("contractor", s(f, "email"), raw(f, "password"), { newAccount: true }),
+      (p === "advance" ? "/contractor/proposal?p=" : "/contractor/dates?p=") + s(f, "projectId"));
   });
 }
 export async function inspectorAcceptAction(_: State, f: FormData) {
@@ -220,7 +241,7 @@ export async function createProjectAction(_: State, f: FormData) {
 export async function approveScheduleAction(_: State, f: FormData) { return run(async () => { await pr.approveSchedule(await me(), s(f, "projectId")); return "Dates approved. You can now fund the first stage."; }); }
 export async function scheduleChangesAction(_: State, f: FormData) { return run(async () => { await pr.requestScheduleChanges(await me(), s(f, "projectId"), s(f, "note")); return "Sent back to the contractor with your note."; }); }
 export async function acceptProposalAction(_: State, f: FormData) {
-  return run(async () => { await adv.acceptProposal(await me(), s(f, "projectId")); return "Stages agreed. The project has started. Fund stage 1 to get work going."; });
+  return run(async () => { await adv.acceptProposal(await me(), s(f, "projectId"), s(f, "card")); return "Stages agreed and inspection fees prepaid. The project has started. Fund stage 1 to get work going."; });
 }
 export async function proposalChangesAction(_: State, f: FormData) {
   return run(async () => {
@@ -234,9 +255,17 @@ export async function startFundingAction(_: State, f: FormData) {
   return run(async () => { const r = await st.startFunding(await me(), s(f, "stageId")); return { ok: `Funding started. Pay the stage amount to: ${r.payTo}, reference ${r.payment.externalRef}. SiteProof confirms it once the partner reports it held.`, go: `/owner/projects/${r.payment.projectId}` }; });
 }
 export async function approveStageAction(_: State, f: FormData) { return run(async () => { await st.approveStage(await me(), s(f, "stageId")); return "Approved. SiteProof will instruct the escrow partner to release payment."; }); }
-export async function disputeStageAction(_: State, f: FormData) { return run(async () => { await st.disputeStage(await me(), s(f, "stageId"), s(f, "reason")); return "Dispute raised. A different inspector will re-check the work."; }); }
+export async function disputeStageAction(_: State, f: FormData) { return run(async () => { await st.disputeStage(await me(), s(f, "stageId"), s(f, "reason"), s(f, "card")); return "Dispute raised and re-inspection fee paid. A different inspector will re-check the work."; }); }
+
+export async function requestSpotCheckAction(_: State, f: FormData) {
+  return run(async () => { await spot.requestSpotCheck(await me(), s(f, "stageId"), s(f, "description"), s(f, "card")); return "Spot-check paid. SiteProof will send an inspector unannounced. Your contractor isn't told."; });
+}
+export async function closeSpotAction(_: State, f: FormData) { return run(async () => { await spot.ownerCloseSpot(await me(), s(f, "spotId")); return "Spot-check closed."; }); }
+export async function sendSpotIssuesAction(_: State, f: FormData) { return run(async () => { await spot.ownerSendIssues(await me(), s(f, "spotId"), s(f, "issues")); return "Issues sent to the contractor to fix. Work carries on unless you ask for a pause."; }); }
+export async function requestPauseAction(_: State, f: FormData) { return run(async () => { await spot.requestPause(await me(), s(f, "spotId")); return "Pause requested. A SiteProof admin will confirm it. Everyone has been told."; }); }
 
 /* ---------- Contractor ---------- */
+export async function confirmSpotFixedAction(_: State, f: FormData) { return run(async () => { await spot.contractorConfirmFixed(await me(), s(f, "spotId"), s(f, "note")); return "Closure confirmed. The owner and SiteProof have been told."; }); }
 export async function submitScheduleAction(_: State, f: FormData) {
   return run(async () => {
     const stages: Record<string, { start: string; end: string }> = {};
@@ -281,8 +310,34 @@ export async function assignInspectorAction(_: State, f: FormData) {
     return "Inspector assigned and notified.";
   });
 }
+export async function assignSpotAction(_: State, f: FormData) { return run(async () => { await spot.assignSpotCheck(await me(), s(f, "spotId"), s(f, "inspectorId")); return "Inspector assigned. The contractor isn't told."; }); }
+export async function publishSpotAction(_: State, f: FormData) { return run(async () => { await spot.publishSpotCheck(await me(), s(f, "spotId")); return "Spot-check report published to the owner."; }); }
+export async function pauseProjectAction(_: State, f: FormData) { return run(async () => { await spot.pauseProject(await me(), s(f, "spotId")); return "Work paused. Everyone has been told."; }); }
+export async function resumeProjectAction(_: State, f: FormData) { return run(async () => { await spot.resumeProject(await me(), s(f, "projectId")); return "Work resumed. Everyone has been told."; }); }
+export async function liftHoldAction(_: State, f: FormData) { return run(async () => { await st.liftHold(await me(), s(f, "stageId")); return "Hold lifted. The contractor can request a new inspection."; }); }
+export async function setPricingAction(_: State, f: FormData) {
+  return run(async () => {
+    const changes: Record<string, { setupNaira: number; perInspectionNaira: number }> = {};
+    const num = (k: string) => Number(s(f, k).replace(/[^\d.]/g, ""));
+    for (const k of s(f, "plans").split(",").filter(Boolean)) changes[k] = { setupNaira: num(`setup:${k}`), perInspectionNaira: num(`per:${k}`) };
+    const n = await cfg.setPricing(await me(), changes, f.get("ack") === "on");
+    return `Pricing changed for ${n} plan${n === 1 ? "" : "s"}. New projects use it from now; existing projects keep their pricing.`;
+  });
+}
+export async function setGeoRadiusAction(_: State, f: FormData) {
+  return run(async () => {
+    const r = await cfg.setGeoRadius(await me(), { metres: Number(s(f, "metres")), scope: s(f, "scope") as "all", projectId: s(f, "projectId") || undefined });
+    return r.scope === "all" ? `New projects now use ${r.to} m. Existing projects keep their radius.` : `${r.code} now uses ${r.to} m (was ${r.from} m).`;
+  });
+}
+export async function setInspectorIdleAction(_: State, f: FormData) {
+  return run(async () => {
+    const r = await cfg.setInspectorIdle(await me(), Number(s(f, "minutes")));
+    return `The inspector app now signs out after ${cfg.mins(r.to)} without activity, including inspectors already signed in.`;
+  });
+}
 export async function publishReportAction(_: State, f: FormData) { return run(async () => { await st.publishReport(await me(), s(f, "inspectionId")); return "Report published to the owner."; }); }
-export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as "release", s(f, "note")); return "Decision recorded and shared."; }); }
+export async function decideDisputeAction(_: State, f: FormData) { return run(async () => { await st.decideDispute(await me(), s(f, "stageId"), s(f, "outcome") as st.Decision, s(f, "note")); return "Decision recorded and shared."; }); }
 export async function inviteInspectorAction(_: State, f: FormData) {
   return run(async () => {
     await acc.inviteInspector(await me(), { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), inspectorType: s(f, "type"), corenNumber: s(f, "coren") || undefined, certName: s(f, "certName"), guarantorName: s(f, "gname"), guarantorPhone: s(f, "gphone") });
@@ -320,3 +375,46 @@ export async function saveArchiveAction(_: State, f: FormData) {
 }
 export async function copyArchiveAction(_: State) { return run(async () => { const n = await ag.copyArchiveNow(await me()); return n ? `${n} file${n === 1 ? "" : "s"} copied to Google Drive` : "Everything is already in Google Drive"; }); }
 export async function disconnectArchiveAction(_: State) { return run(async () => { await ag.disconnectArchive(await me()); return "Disconnected. Files already in Drive were left in place."; }); }
+
+/* ---------- Support tickets ---------- */
+const supportHome = (k: string) => (k === "inspector" ? "/inspector/support" : `/${k}/support`);
+export async function raiseTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const u = await me();
+    const t = await sup.raiseTicket(u, { subject: s(f, "subject"), category: s(f, "category"), priority: s(f, "priority"), projectId: s(f, "projectId") || null, body: raw(f, "body") });
+    return { ok: `Ticket ${sup.ticketNo(t)} sent to SiteProof support.`, go: `${supportHome(u!.kind)}?t=${t.id}` };
+  });
+}
+export async function requesterReplyAction(_: State, f: FormData) {
+  return run(async () => {
+    if (s(f, "op") === "close") { await sup.requesterClose(await me(), s(f, "ticketId")); return "Ticket closed. Thank you."; }
+    return (await sup.requesterReply(await me(), s(f, "ticketId"), raw(f, "body"))) ? "Reopened. SiteProof support has been told." : "Reply sent.";
+  });
+}
+export async function logTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const t = await sup.logTicket(await me(), {
+      channel: s(f, "channel"), requesterKind: s(f, "requesterKind"), requesterId: s(f, "requesterId") || null, name: s(f, "name"), contact: s(f, "contact"),
+      projectId: s(f, "projectId") || null, category: s(f, "category"), priority: s(f, "priority"), subject: s(f, "subject"), body: raw(f, "body"), assignToMe: f.get("mine") === "on",
+    });
+    return { ok: `Logged as ${sup.ticketNo(t)}.`, go: `/admin/support?t=${t.id}` };
+  });
+}
+export async function updateTicketAction(_: State, f: FormData) {
+  return run(async () => {
+    const id = s(f, "ticketId"), u = await me();
+    if (s(f, "op") === "mine") { await sup.updateTicket(u, id, { assigneeId: u?.id ?? null }); return "Assigned to you."; }
+    if (s(f, "op") === "reopen") { await sup.reopenTicket(u, id); return "Reopened."; }
+    if (s(f, "op") === "close") { await sup.closeTicket(u, id); return "Closed."; }
+    await sup.updateTicket(u, id, { assigneeId: f.has("assigneeId") ? s(f, "assigneeId") || null : undefined, priority: s(f, "priority") || undefined, category: s(f, "category") || undefined, status: s(f, "status") || undefined });
+    return "Ticket updated.";
+  });
+}
+export async function adminReplyAction(_: State, f: FormData) {
+  return run(async () => {
+    const id = s(f, "ticketId"), op = s(f, "op"), body = raw(f, "body"), internal = f.get("internal") === "on";
+    if (op === "resolve") { if (internal) throw new UserError('Untick "Internal note": the resolution goes to the requester'); await sup.resolveTicket(await me(), id, body); return "Resolved. The requester has been told."; }
+    await sup.adminReply(await me(), id, body, { internal, wait: op === "wait" });
+    return internal ? "Note added." : "Reply sent.";
+  });
+}

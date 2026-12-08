@@ -20,7 +20,7 @@ export function ActionForm({ action, children, className, hidden, render, onSubm
   );
 }
 
-export function Submit({ children, cls = "act", small }: { children: ReactNode; cls?: string; small?: boolean }) {
+export function Submit({ children, cls = "act", small, name, value }: { children: ReactNode; cls?: string; small?: boolean; name?: string; value?: string }) {
   const { pending } = useFormStatus();
-  return <button type="submit" className={`btn ${cls}${small ? " small" : ""}`} disabled={pending}>{pending ? "Working…" : children}</button>;
+  return <button type="submit" name={name} value={value} className={`btn ${cls}${small ? " small" : ""}`} disabled={pending}>{pending ? "Working…" : children}</button>;
 }

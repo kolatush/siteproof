@@ -9,6 +9,8 @@ import * as adv from "@/domain/advance";
 
 import { deflateSync } from "node:zlib";
 if (process.env.NODE_ENV === "production" && process.env.SEED_DEMO !== "1") throw new Error("Refusing to seed: set SEED_DEMO=1 on a demo deployment only");
+// Seeding wipes every table. Never on a site marked as the live one.
+if ((process.env.APP_ENV ?? "").trim().toLowerCase() === "production") throw new Error("Refusing to seed: APP_ENV=production is the live site. Remove SEED_DEMO from Production.");
 
 /** A plain placeholder site photo (PNG), so seeded reports have pictures without any files on disk. */
 function png(w: number, h: number, rgb: [number, number, number], band: [number, number, number]) {
@@ -33,7 +35,7 @@ const demoPhoto = async () => {
   return key;
 };
 await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
-  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads restart identity cascade`);
+  inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, spot_checks, app_settings, tickets, ticket_messages restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>
   (await db.insert(schema.users).values({ kind: "admin", adminRole: role, name, email, status: "active", passwordHash: await hashPassword("Admin#2026") }).returning())[0];
@@ -111,7 +113,7 @@ const pa = await pr.createProject(owner, {
 });
 await pr.confirmSetupFee(fin, pa.id); // the advance plan needs no Super admin acceptance: this invites the contractor
 const [inviteMsg] = await db.select().from(schema.outbox).where(eq(schema.outbox.to, "bayo@alabiworks.ng")).orderBy(desc(schema.outbox.createdAt)).limit(1);
-const inviteA = inviteMsg.body.match(/code (\d{6})/)![1];
+const inviteA = inviteMsg.body.match(/code(?: is)?:? \*?(\d{6})/)![1];
 const ca = await acc.contractorJoin({ projectId: pa.id, code: inviteA, email: "bayo@alabiworks.ng", password: "Build#2026", password2: "Build#2026", nin: "82345678901", bank: "GTBank", account: "0234567891", accountName: "ALABI WORKS LTD" });
 const dealStages = (found: number, adv: number) => [
   { name: "Foundation", completeMeans: "Raft foundation cast to the engineer's drawing.", amountNaira: found, advancePct: adv, start: day(10), end: day(30) },
@@ -122,6 +124,11 @@ await adv.submitProposal(ca, pa.id, dealStages(12_000_000, 50));
 await adv.requestProposalChanges(owner, pa.id, { "0": "50% is high for the foundation. Can we do 30%?" }, "");
 await adv.submitProposal(ca, pa.id, dealStages(11_500_000, 40));
 
+// Support tickets: one raised in the app by the owner, one phone call from someone without an account.
+const support = await import("@/domain/support");
+await support.raiseTicket(owner, { subject: "When is stage 2 funding confirmed?", category: "payments", priority: "normal", projectId: p.id, body: "I paid stage 2 to the escrow partner this morning. How long before SiteProof confirms it?" });
+const call = await support.logTicket(proj, { channel: "phone", requesterKind: "external", name: "Chief Bello", contact: "+234 802 555 0199", category: "project", priority: "low", subject: "Engineer-grade plan for a duplex in Abuja", body: "Called to ask whether we cover Abuja and what Engineer-grade includes. Wants a call back after 4 pm.", assignToMe: true });
+await support.adminReply(proj, call.id, "Called back. We cover Lagos and Ogun today; Abuja is planned. Sent the plan sheet by WhatsApp.", { wait: true });
 await pool.end();
 console.log(`Seeded.
 Admins (password Admin#2026): ngozi@siteproof.ng (Super), tayo@siteproof.ng (Project), amaka@siteproof.ng (Finance)

@@ -14,7 +14,7 @@ export const scheduleStatus = pgEnum("schedule_status", ["draft", "submitted", "
 export const stageStatus = pgEnum("stage_status", [
   "unfunded", "funding", "advance", "funded", "requested", "inspecting", "review", "report", "approved", "paid", "disputed", "reinspect", "decision", "hold",
 ]);
-export const inspectionKind = pgEnum("inspection_kind", ["standard", "spot", "reinspect"]);
+export const inspectionKind = pgEnum("inspection_kind", ["standard", "spot", "reinspect", "owner_spot"]);
 export const inspectionStatus = pgEnum("inspection_status", ["assigned", "submitted", "published", "aborted"]);
 export const paymentKind = pgEnum("payment_kind", ["fund", "advance", "release", "payout"]);
 export const paymentStatus = pgEnum("payment_status", ["pending", "verified", "confirmed", "rejected"]);
@@ -64,7 +64,7 @@ export const sessions = pgTable("sessions", {
   createdAt: ts("created_at").notNull().defaultNow(),
   lastSeenAt: ts("last_seen_at").notNull().defaultNow(),
   expiresAt: ts("expires_at").notNull(),
-  idleSeconds: integer("idle_seconds"), // inspectors: 60
+  idleSeconds: integer("idle_seconds"), // inspectors: the Super admin's setting, 300 by default
 }, (t) => [index("sessions_user").on(t.userId)]);
 
 export const passwordResets = pgTable("password_resets", {
@@ -77,7 +77,7 @@ export const passwordResets = pgTable("password_resets", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
-/* Admin sign-in, second step: a 6-digit code emailed after the password is right. The pending token lives in a short cookie. */
+/* Sign-in second step (owners, contractors, admins): a 6-digit code emailed after the password is right. The pending token lives in a short cookie. */
 export const loginCodes = pgTable("login_codes", {
   id: text("id").primaryKey(), // sha-256 of the pending token
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -163,6 +163,14 @@ export const projects = pgTable("projects", {
   scheduleNote: text("schedule_note"),
   scheduleSubmittedAt: ts("schedule_submitted_at"),
   scheduleApprovedAt: ts("schedule_approved_at"),
+  // Prices and geo-tag radius frozen when the project was created. A Super admin price change applies to new projects only.
+  setupKobo: money("setup_kobo"),
+  perInspectionKobo: money("per_inspection_kobo"),
+  geoRadiusM: integer("geo_radius_m").notNull().default(50),
+  // Work paused by a Project or Super admin at the owner's request, until spot-check issues are fixed.
+  pausedAt: ts("paused_at"),
+  pausedBy: uuid("paused_by").references(() => users.id),
+  pauseSpotId: uuid("pause_spot_id"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [index("projects_owner").on(t.ownerId), index("projects_contractor").on(t.contractorId)]);
 
@@ -197,6 +205,7 @@ export const inspections = pgTable("inspections", {
   lat: doublePrecision("lat"),
   lng: doublePrecision("lng"),
   publishedBy: uuid("published_by").references(() => users.id),
+  spotId: uuid("spot_id"), // owner-requested spot-check this visit belongs to
   publishedAt: ts("published_at"),
 });
 
@@ -264,6 +273,34 @@ export const fees = pgTable("fees", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+/* Spot-checks the owner asks and pays for. The contractor isn't told unless the owner sends them issues to fix.
+   status: paid -> assigned -> review -> report -> clear | fixing -> closed */
+export const spotChecks = pgTable("spot_checks", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  projectId: uuid("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+  stageId: uuid("stage_id").notNull().references(() => stages.id),
+  requestedBy: uuid("requested_by").notNull().references(() => users.id),
+  description: text("description").notNull(),
+  amount: money("amount").notNull(),
+  ref: text("ref"),
+  status: text("status").notNull().default("paid"),
+  issues: text("issues"),
+  issuesAt: ts("issues_at"),
+  closureNote: text("closure_note"),
+  closedAt: ts("closed_at"),
+  pauseRequestedAt: ts("pause_requested_at"),
+  resumedAt: ts("resumed_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("spot_checks_project").on(t.projectId)]);
+
+/* Settings the Super admin changes from the admin portal (plan pricing, geo-tag radius for new projects). */
+export const appSettings = pgTable("app_settings", {
+  key: text("key").primaryKey(),
+  value: jsonb("value").notNull(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 export const disputes = pgTable("disputes", {
   id: uuid("id").primaryKey().defaultRandom(),
   stageId: uuid("stage_id").notNull().references(() => stages.id),
@@ -278,6 +315,7 @@ export const disputes = pgTable("disputes", {
 export const notifications = pgTable("notifications", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title"), // short headline (src/lib/notices); older alerts have none
   text: text("text").notNull(),
   channels: text("channels").array().notNull(),
   readAt: ts("read_at"),
@@ -310,7 +348,13 @@ export const outbox = pgTable("outbox", {
   to: text("to").notNull(),
   subject: text("subject"),
   body: text("body").notNull(),
+  html: text("html"), // the branded HTML version of an email (src/lib/notices/render.ts)
   attachments: text("attachments").array(), // file names attached (the real provider sends the files)
+  /* Delivery: logged (mock provider, nothing leaves the server) | sent | failed | blocked (not on EMAIL_ALLOWLIST) */
+  status: text("status").notNull().default("logged"),
+  providerId: text("provider_id"), // the SMTP message id
+  error: text("error"),
+  sentAt: ts("sent_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -365,3 +409,45 @@ export const archiveFiles = pgTable("archive_files", {
   externalRef: text("external_ref"),
   copiedAt: ts("copied_at").notNull().defaultNow(),
 }, (t) => [uniqueIndex("archive_files_item").on(t.itemKey)]);
+
+/* Support tickets: cases raised in the app by an owner, contractor or inspector, or logged by an admin from another channel. */
+export const ticketChannel = pgEnum("ticket_channel", ["platform", "email", "phone", "whatsapp", "walkin", "social", "web"]);
+export const ticketPriority = pgEnum("ticket_priority", ["urgent", "high", "normal", "low"]);
+export const ticketStatus = pgEnum("ticket_status", ["open", "progress", "waiting", "resolved", "closed"]);
+export const tickets = pgTable("tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seq: bigserial("seq", { mode: "number" }).notNull(),
+  channel: ticketChannel("channel").notNull(),
+  category: text("category").notNull(),
+  priority: ticketPriority("priority").notNull().default("normal"),
+  status: ticketStatus("status").notNull().default("open"),
+  // "owner" | "contractor" | "inspector" for SiteProof accounts, "external" for someone without one.
+  requesterKind: text("requester_kind").notNull(),
+  requesterId: uuid("requester_id").references(() => users.id),
+  requesterName: text("requester_name").notNull(),
+  requesterContact: text("requester_contact"),
+  // Website visitors give an email (kept in requester_contact, lowercased) and may add a phone number.
+  requesterPhone: text("requester_phone"),
+  projectId: uuid("project_id").references(() => projects.id),
+  subject: text("subject").notNull(),
+  assigneeId: uuid("assignee_id").references(() => users.id),
+  loggedBy: uuid("logged_by").references(() => users.id),
+  firstResponseAt: ts("first_response_at"),
+  resolvedAt: ts("resolved_at"),
+  closedAt: ts("closed_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+}, (t) => [uniqueIndex("tickets_seq").on(t.seq), index("tickets_requester").on(t.requesterId), index("tickets_status").on(t.status), index("tickets_contact").on(t.requesterContact)]);
+export const ticketMessages = pgTable("ticket_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  seq: bigserial("seq", { mode: "number" }).notNull(), // keeps messages written in one transaction in order
+  ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+  authorId: uuid("author_id").references(() => users.id),
+  authorLabel: text("author_label").notNull(),
+  // "public" (seen by the requester), "internal" (admins only) or "system" (status changes).
+  kind: text("kind").notNull(),
+  fromRequester: boolean("from_requester").notNull().default(false),
+  via: text("via"),
+  body: text("body").notNull(),
+  createdAt: ts("created_at").notNull().defaultNow(),
+}, (t) => [index("ticket_messages_ticket").on(t.ticketId)]);

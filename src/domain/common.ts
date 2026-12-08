@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
-import { services } from "@/lib/services";
+import { inAppText, type Notice } from "@/lib/notices/render";
+import { emailNotice, sendNotice, type Channel } from "@/lib/notices/send";
 import { ADMIN_ROLES } from "@/lib/rbac";
 
 export type User = typeof schema.users.$inferSelect;
@@ -21,23 +22,21 @@ export async function audit(x: Executor, actor: User | null, action: string, det
   });
 }
 
-type Channel = "Email" | "WhatsApp" | "SMS" | "Push";
-
-/** In-app notification plus delivery over the chosen channels. */
-export async function notify(x: Executor, userId: string, text: string, channels: Channel[] = ["WhatsApp", "Email"]) {
-  await x.insert(schema.notifications).values({ userId, text, channels });
+/** In-app alert plus delivery over the chosen channels, in the SiteProof design. Write the words in src/lib/notices/catalog.ts. */
+export async function notify(x: Executor, userId: string, n: Notice, channels: Channel[] = ["WhatsApp", "Email"]) {
+  await x.insert(schema.notifications).values({ userId, ...inAppText(n), channels });
   const [u] = await x.select().from(schema.users).where(eq(schema.users.id, userId));
   if (!u) return;
   for (const ch of channels) {
-    const to = ch === "Email" ? u.email : ch === "Push" ? `device:${u.id}` : (u.phone ?? u.email);
-    await services.messages.send(ch, to, text, ch === "Email" ? "SiteProof update" : undefined);
+    if (ch === "Email") await emailNotice(u, n);
+    else await sendNotice(ch, ch === "Push" ? `device:${u.id}` : (u.phone ?? u.email), n);
   }
 }
 
-export async function notifyAdmins(x: Executor, role: "super" | "project" | "finance" | "any", text: string) {
+export async function notifyAdmins(x: Executor, role: "super" | "project" | "finance" | "any", n: Notice) {
   const admins = await x.select().from(schema.users).where(eq(schema.users.kind, "admin"));
   for (const a of admins) {
     if (a.status !== "active") continue;
-    if (role === "any" || a.adminRole === role || a.adminRole === "super") await notify(x, a.id, text, ["Email"]);
+    if (role === "any" || a.adminRole === role || a.adminRole === "super") await notify(x, a.id, n, ["Email"]);
   }
 }

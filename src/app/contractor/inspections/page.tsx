@@ -13,7 +13,7 @@ export default async function Page() {
   const c = await requireUser("contractor");
   const ps = (await projectsForContractor(c.id)).filter((p) => p.status === "active" || p.status === "complete");
   const ss = await stagesFor(ps.map((p) => p.id));
-  const xs = ps.length ? (await db.select().from(schema.inspections).where(inArray(schema.inspections.projectId, ps.map((p) => p.id)))).filter((x) => x.kind !== "spot" || x.status === "published").sort((a, b) => b.assignedAt.getTime() - a.assignedAt.getTime()) : [];
+  const xs = ps.length ? (await db.select().from(schema.inspections).where(inArray(schema.inspections.projectId, ps.map((p) => p.id)))).filter((x) => x.kind !== "owner_spot" && (x.kind !== "spot" || x.status === "published")).sort((a, b) => b.assignedAt.getTime() - a.assignedAt.getTime()) : [];
   return (
     <ContractorShell title="Inspections" current="/contractor/inspections">
       <section className="card"><h2>Inspections on your sites</h2><p className="sm mute">SiteProof assigns inspectors within 72 hours of your request. Spot-checks are unannounced, so they appear here only after they&apos;re published.</p>

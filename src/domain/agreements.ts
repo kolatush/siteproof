@@ -11,6 +11,9 @@ import { fail } from "@/lib/errors";
 import { fd, ngn } from "@/lib/format";
 import { archiveMode, services } from "@/lib/services";
 import { DriveError } from "@/lib/services/gdrive";
+import { N } from "@/lib/notices/catalog";
+import { inAppText } from "@/lib/notices/render";
+import { emailNotice } from "@/lib/notices/send";
 import { audit, label, type Executor, type Project, type User } from "./common";
 import { getProject, requireCap } from "./guards";
 
@@ -45,7 +48,7 @@ export async function currentTerms(x: Executor, p: Project): Promise<Terms> {
   const dated = p.scheduleStatus === "approved";
   return {
     model, code: p.code, ref: agreementRef(p.code), name: p.name, address: p.address, pin: p.lat != null && p.lng != null ? [p.lat, p.lng] : null,
-    plan: p.plan, escrow: p.escrow, extraMilestones: p.extraMilestones,
+    plan: p.plan, escrow: p.escrow, extraMilestones: p.extraMilestones, setupKobo: p.setupKobo ?? undefined, perInspectionKobo: p.perInspectionKobo ?? undefined, geoRadiusM: p.geoRadiusM,
     start: dated ? p.startDate : null, end: dated ? p.endDate : null,
     owner: { name: o?.name ?? "", email: o?.email ?? "", phone: o?.phone ?? "", country: o?.country ?? "", idv: `NIN ${o?.ninVerified ? "verified" : "pending"}, BVN ${o?.bvnVerified ? "verified" : "pending"}` },
     contractor: {
@@ -90,17 +93,15 @@ export async function issueAgreement(projectId: string, reason?: string): Promis
       hash: createHash("sha256").update(JSON.stringify(t) + "#" + version).digest("hex"),
       emailedTo: to.map((r) => `${r.name} (${r.role}, ${r.email})`),
     }).returning();
-    const txt = version === 1 ? `Your three-party agreement for ${p.name} (${p.code}) is attached as a PDF. You can download it any time in SiteProof.`
-      : `The agreement for ${p.name} (${p.code}) was updated (${why.toLowerCase()}). Version ${version} is attached as a PDF and replaces version ${version - 1}. You can download every version in SiteProof.`;
-    for (const r of to) await tx.insert(schema.notifications).values({ userId: r.id, text: txt, channels: ["Email"] });
+    const note = (r: (typeof to)[number]) => N.agreementIssued({ p, version, why, role: r.role === "Owner" ? "owner" : "contractor" });
+    for (const r of to) await tx.insert(schema.notifications).values({ userId: r.id, ...inAppText(note(r)), channels: ["Email"] });
     await audit(tx, null, version === 1 ? "Project agreement issued" : "Project agreement updated", `${agreementRef(p.code)} v${version} · ${why} · PDF emailed to the owner and contractor`, p.id);
-    return { a, to, txt, p };
+    return { a, to, note, p };
   });
   if (!made) return null;
   const pdf = pdfOf(made.a), name = agreementName(made.p.code, made.a.version);
   for (const r of made.to)
-    await services.messages.send("Email", r.email, made.txt, `${made.p.code} ${made.p.name}: ${made.a.version === 1 ? "your signed project agreement" : `updated project agreement, version ${made.a.version}`}`,
-      [{ filename: name, mime: "application/pdf", content: pdf }]);
+    await emailNotice(r, made.note(r), [{ filename: name, mime: "application/pdf", content: pdf }]);
   await autoArchive(made.p.id);
   return made.a;
 }
@@ -131,8 +132,7 @@ export async function emailAgreementCopy(u: User | null, projectId: string) {
   if (!u || (u.kind !== "owner" && u.kind !== "contractor") || !canSee(u, p)) fail("Project not found");
   const [a] = await agreementsOf(p.id).limit(1);
   if (!a) fail("The agreement isn't final yet. Download the draft instead.");
-  await services.messages.send("Email", u!.email, `You asked for another copy of the agreement for ${p.name} (${p.code}). Version ${a!.version} is attached as a PDF.`,
-    `${p.code} ${p.name}: copy of your project agreement`, [{ filename: agreementName(p.code, a!.version), mime: "application/pdf", content: pdfOf(a!) }]);
+  await emailNotice(u!, N.agreementCopy({ p, version: a!.version, role: u!.kind === "owner" ? "owner" : "contractor" }), [{ filename: agreementName(p.code, a!.version), mime: "application/pdf", content: pdfOf(a!) }]);
   await audit(db, u, "Agreement copy emailed", `${agreementName(p.code, a!.version)} to ${u!.email}`, p.id);
   return u!.email;
 }

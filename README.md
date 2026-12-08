@@ -9,7 +9,9 @@ Independent stage inspections and escrow-backed stage payments for building proj
 | Area | What works |
 |---|---|
 | Accounts | Sign-in for owners, contractors, admins and inspectors. Any account locks for 10 minutes after 3 wrong passwords, then unlocks itself. Password reset by a one-time link emailed to the registered address (30 minutes). Owner sign-up with NIN and BVN checks. |
-| Admin sign-in | Unlisted at `/admin` (no link from the public site, not indexed). Two steps: password, then a 6-digit code emailed to the admin (10 minutes, 3 tries). |
+| Two-step sign-in | Owners, contractors and admins sign in with their password, then a 6-digit code emailed to them (2 minutes, 3 tries; 3 wrong codes count as a failed sign-in). The first sign-in straight after creating an account (owner sign-up, a new contractor joining) skips the code. Inspectors use the phone app, which signs them out after 5 minutes without activity (the Super admin can change this), and don't get a code. On Sandbox the codes are in `/demo/outbox`. |
+| Admin sign-in | Unlisted at `/admin` (no link from the public site, not indexed). |
+| Configuration (Super admin) | Menu group with Sign-in and timeouts (inspector app timeout, editable; emailed code expiry, fixed at 2 minutes), Geo-tag settings, Plan pricing, Document storage, and Accounts and admins. |
 | Accounts and admins (Super admin) | One page with two tabs. All accounts and sign-in: lock or unlock any account, Unlock all, Lock all (Super admins excluded), and email a reset link to anyone except a Super admin. Admins and roles: add admins, change roles, disable (was Control). |
 | My profile (every account) | Owners, contractors, admins and inspectors see their details and can change their password (current password needed; other devices are signed out) or email themselves a reset link. |
 | Financial reports (Finance and Super admin) | Profit and loss, cash flow by month, revenue register, profit by project, escrow statement (client money), stage payments register, inspector payouts and payments awaiting approval. Pick a period or the full pack, then export to Excel (one sheet per report) or PDF (`/api/reports`). Each export is recorded. The Finance admin has no audit log access. |
@@ -25,7 +27,7 @@ Independent stage inspections and escrow-backed stage payments for building proj
 | Owners and contractors | Admin page (all three roles) listing each owner and the contractors working for them, or grouped by contractor. Per project: due date, status, stages paid, budget, amount with escrow, released, and payments still waiting for the two-admin check. Search by name, company, email or project. The owner sign-up queue is now called **Owner approvals**. |
 | Inspectors (admin) | Menu group with All inspectors (filters and cards), Onboard inspectors (validation queue and invite, Super admin only), Inspectors and payouts (quality score: on-time rate minus 8 per dispute and 25 per spot-check mismatch, plus the payout list), and a profile page per inspector. Private details show to the Super admin only. |
 | Payments | Two-step control on escrow funding, stage releases and inspector payouts. The database itself refuses a confirmation by the admin who verified. |
-| Inspector app | Phone web app (installable). Sign-in every time, signed out after 60 seconds without activity (enforced on the server too), blocked until location is on, photos checked against the site's GPS (300 m), push notifications in the app. |
+| Inspector app | Phone web app (installable). Sign-in every time, signed out after 5 minutes without activity by default (enforced on the server too; the Super admin sets 1 to 60 minutes under Configuration > Sign-in and timeouts), blocked until location is on, photos checked against the site's GPS (300 m), push notifications in the app. |
 | Earnings | What SiteProof keeps after inspector pay and project costs, overall and per project. |
 | Audit | Append-only log; a database trigger blocks edits and deletes. |
 | Project agreement (PDF) | Drafted for every project from its build plan, between the owner, the contractor and SiteProof. Version 1 is issued when the contractor signs after the Super admin accepts the project, and a new version whenever stages, prices or agreed dates change. Each version is emailed as a PDF to the owner and the contractor (not to SiteProof). The owner, the contractor and any admin can download the current or any earlier version at any time from the project page (`/api/agreements`); a draft is available before acceptance. Every download is in the audit log. |
@@ -40,9 +42,10 @@ All outside services sit behind small interfaces in `src/lib/services/index.ts`,
 | Escrow partner | Returns made-up references | The licensed partner's API |
 | NIN and BVN | Any 11 digits pass, ending in `000` fails | e.g. Smile ID, Dojah, Prembly |
 | Card payments (owner fees in naira) | Token `decline` is declined | e.g. Stripe |
-| Email, WhatsApp, SMS, Push | Written to the `outbox` table | e.g. Postmark, WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
+| Email | Written to the `outbox` table | Done: Google Workspace (Gmail SMTP), set `EMAIL_PROVIDER=gmail`, `SMTP_USER` and `SMTP_PASS` (see `.env.example`). Gmail allows about 2,000 emails a day per mailbox. Each email is still logged in `outbox` with its delivery status |
+| WhatsApp, SMS, Push | Written to the `outbox` table | e.g. WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
 | File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
-| Email attachments | Agreement PDFs are generated, the file name is recorded in `outbox.attachments` | The email provider's attachment API |
+| Email attachments | Agreement PDFs are generated, the file name is recorded in `outbox.attachments` | Sent as real attachments when Gmail sending is on |
 | Google Drive archive | `mockArchive` records file names, nothing leaves the server | Google Drive API with a service account and domain-wide delegation, Shared drive recommended (`src/lib/services/index.ts`) |
 
 Rates and fees (plans, escrow percentages, inspector pay, reporting costs, exchange rate) are in `src/lib/config.ts`.
@@ -60,6 +63,42 @@ npm run dev                   # http://localhost:3000
 ```
 
 Read mock emails and messages (reset links, admin sign-in codes, invites) in the `outbox` table.
+
+## Environments: Production, Dev and Sandbox
+
+Three copies of the app, each with its own database.
+
+| | Production | Dev | Sandbox |
+|---|---|---|---|
+| Address | www.siteproofsolutions.com | dev.siteproofsolutions.com | sandbox.siteproofsolutions.com |
+| Vercel project | `siteproof`, Production | `siteproof`, Preview (domain tied to the `dev` branch) | `siteproof-sandbox`, Production (builds production only) |
+| Branch | `main` | `dev` (other pull requests also build here) | `main` |
+| Database | Live Neon branch | Own Neon branch per test build (`preview/<branch>`, made by the Neon integration) | Separate Sandbox database |
+| `APP_ENV` | `production` | `dev` | `sandbox` |
+| `DEMO_MODE` / `SEED_DEMO` | never | `1` / `1` | `1` / `1` (demo data reset on each deploy) |
+| Payments, ID checks, messages | real providers when connected | mock or provider test keys | always mock or provider test keys |
+| Who can open it | anyone | Vercel sign-in (Preview protection) | anyone |
+
+How a change moves: work branch → pull request into `dev` → check on dev.siteproofsolutions.com → pull request from `dev` into `main` (only with Kolawole's go-ahead) → live, and Sandbox redeploys with fresh demo data.
+
+Every build runs database migrations against the `DATABASE_URL` it is given. The Neon integration's "Create Database Branch For Deployment: Preview" option gives each Preview build its own copy-on-write branch of the live database, so test builds never change live data. The free Neon plan allows 10 branches and preview branches are only removed when their Vercel deployments expire, so delete old `preview/...` branches in the Neon console (Branches) when a preview fails with a branch-limit error. Keep `preview/dev`. `APP_ENV=production` makes the seed script refuse to run, so the live data can't be wiped by a stray `SEED_DEMO`.
+
+## Google Maps
+
+The site pin picker (new project), the site maps on owner and admin project pages and the inspector app's on-site map use **Google Maps** when `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is set, and **OpenStreetMap** when it isn't (or when Google refuses the key, for example on a domain the key doesn't allow). "Find the address on the map" uses Google's Geocoding with a key and OpenStreetMap's search without one. Code: `src/components/MapView.tsx`, `src/lib/maps.ts`.
+
+Set it up once:
+
+1. Google Cloud console (console.cloud.google.com): create a project, e.g. `siteproof-maps`, and link a billing account (a card is required; Google gives a free monthly allowance per API, see [pricing](https://developers.google.com/maps/billing-and-pricing/pricing)).
+2. APIs & Services > Library: enable **Maps JavaScript API** and **Geocoding API**.
+3. APIs & Services > Credentials > Create credentials > API key. Edit the key:
+   - Application restrictions: **Websites**, add `https://www.siteproofsolutions.com/*`, `https://siteproofsolutions.com/*`, `https://dev.siteproofsolutions.com/*`, `https://sandbox.siteproofsolutions.com/*` (and `http://localhost:3000/*` for local work).
+   - API restrictions: **Restrict key** to Maps JavaScript API and Geocoding API.
+4. Optional: Google Maps Platform > Quotas, cap Maps JavaScript API map loads per day so a traffic spike can't run up a bill; Billing > Budgets & alerts, add an alert.
+5. Vercel > `siteproof` (and `siteproof-sandbox` if wanted) > Settings > Environment Variables: add `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` for the environments that should use Google, then **redeploy** (the key is built into the pages).
+6. Optional: Google Maps Platform > Map management > Create Map ID (JavaScript, Vector) and set `NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID`. Without it the maps use Google's demo Map ID, which works but can't be styled.
+
+The key is visible in the browser by design; the website and API restrictions are what protect it. Never paste it in chats or commit it.
 
 ## Test site on Vercel
 
@@ -89,6 +128,17 @@ npm test                      # workflow tests against siteproof_test (see vites
 npm run build && npm start    # then, with seed data:
 node e2e/run.mjs              # browser walkthrough (needs Playwright)
 ```
+
+## Notifications
+
+Every email, WhatsApp, push and in-app alert uses one design (`src/lib/notices`):
+
+- `catalog.ts`: the words of every notification, in one file. Edit copy here.
+- `render.ts`: the design. A branded HTML email (logo, coloured band, title, short message, details, one button, footer) with a plain-text twin, plus the WhatsApp, push and in-app versions.
+- `whatsapp.ts`: the WhatsApp templates to submit to Meta once the WhatsApp Business account is connected.
+- On a test site, `/demo/notifications` shows every notification in every channel, and `/demo/outbox` shows each email as it was sent.
+
+Emails send from `EMAIL_FROM` (info@siteproofsolutions.com). The logo is attached inline, so it shows without "load images".
 
 ## Code map
 

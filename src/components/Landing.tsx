@@ -95,7 +95,7 @@ export function FromPrice({ naira, fx }: { naira: number; fx: Fx }) {
 }
 
 const FEAT: Record<string, string[]> = {
-  starter: ["Up to 5 project milestones", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments", "Due-date alerts for every stage", "Re-inspection if you dispute a report"],
+  starter: ["Up to 5 project milestones", "Independent inspection of every stage", "Geotagged photo and video reports", "Escrow-held stage payments", "Due-date alerts for every stage", "Order a spot-check any time, at the inspection fee", "Re-inspection at half the inspection fee if you dispute"],
   standard: ["Up to 10 project milestones", "Everything in Starter"],
   engineer: ["Unlimited project milestones", "A COREN-registered engineer on every visit", "Structural checks on every report", "Everything in Standard"],
 };
@@ -114,7 +114,7 @@ export function PricingPlans({ plans, fx }: { plans: Plan[]; fx: Fx }) {
             {p.key === "standard" ? <span className="popbadge">Most popular</span> : null}
             <h2>{p.name}</h2><p className="sm mute pwho">{p.who}</p>
             <div className="pprice"><span className="amt">{fmt(p.setup, cur, fx)}</span><span className="sm mute">one-off setup</span></div>
-            <div className="pper"><b>{fmt(p.per, cur, fx)}</b> <span className="sm mute">per inspection</span></div>
+            <div className="pper"><b>{fmt(p.per, cur, fx)}</b> <span className="sm mute">per stage inspection, prepaid</span></div>
             <ul className="pfeat">{(FEAT[p.key] ?? []).map((f) => <li key={f}>{f}</li>)}</ul>
             {p.extra ? <p className="sm mute">Need more? Extra milestones are {fmt(p.extra, cur, fx)} each.</p> : null}
             <Link className={"btn " + (p.key === "standard" ? "act" : "alt")} href="/register">Get started</Link>
@@ -195,7 +195,6 @@ export function HowModels() {
       <div className="row between" style={{ alignItems: "flex-end" }}>
         <div><h2>How it works</h2><p className="mute" style={{ margin: 0 }}>Two ways to pay your contractor. Both keep your money with a licensed escrow partner and check every stage before the final payment.</p></div>
         <div className="row howctl">
-          <div className="seg" role="tablist" aria-label="Payment models">{HOW.map((m, n) => <button type="button" role="tab" key={m.k} aria-selected={i === n} aria-pressed={i === n} onClick={() => to(n)}>{m.tag}: {m.name}</button>)}</div>
           <button type="button" className="howarr" aria-label="Previous model" onClick={() => to(i - 1)}>‹</button>
           <button type="button" className="howarr" aria-label="Next model" onClick={() => to(i + 1)}>›</button>
         </div>
@@ -203,7 +202,7 @@ export function HowModels() {
       <div className="howtrack" ref={ref} aria-live="polite">
         {HOW.map((m, n) => (
           <div className="howslide" key={m.k} role="tabpanel" aria-label={`${m.tag}: ${m.name}`} aria-hidden={i !== n}>
-            <div className="howhead"><span className="chip act">{m.tag}</span><h3>{m.name}</h3><p className="sm mute" style={{ margin: 0 }}>{m.lead}</p></div>
+            <div className="howhead"><h3>{m.name}</h3><p className="sm mute" style={{ margin: 0 }}>{m.lead}</p></div>
             <div className="steps">{m.steps.map(([ic, h, t]) => <div key={h}><StepIcon k={ic} /><h3>{h}</h3><p className="sm">{t}</p></div>)}</div>
           </div>
         ))}
