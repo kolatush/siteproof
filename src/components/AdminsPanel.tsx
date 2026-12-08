@@ -1,5 +1,5 @@
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { Chip } from "@/components/ui";
+import { Chip, Clip } from "@/components/ui";
 import { createAdminAction, setAdminDisabledAction, setAdminRoleAction } from "@/app/actions";
 import { ADMIN_ROLES } from "@/lib/rbac";
 import { usersOfKind } from "@/lib/queries";
@@ -13,10 +13,11 @@ export async function AdminsPanel({ a }: { a: User }) {
   return (
     <>
       <section className="card"><h2>Admins</h2>
-        <div className="scroll"><table className="stack"><thead><tr><th>Admin</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead><tbody>
+        <div className="scroll"><table className="stack list"><thead><tr><th>Admin</th><th>Email</th><th>Role</th><th>Last sign-in</th><th>Status</th><th /></tr></thead><tbody>
           {admins.map((u) => (
             <tr key={u.id}>
-              <td data-l="Admin">{u.name}{u.id === a.id ? <span className="mute"> (you)</span> : null}<div className="sm mute">{u.email}</div></td>
+              <td data-l="Admin">{u.name}{u.id === a.id ? <span className="mute"> (you)</span> : null}</td>
+              <td data-l="Email" className="sm g"><Clip t={u.email} /></td>
               <td data-l="Role">{u.id === a.id ? ADMIN_ROLES[u.adminRole!].title : (
                 <ActionForm action={setAdminRoleAction} hidden={{ id: u.id }}><div className="row"><select aria-label={`Role for ${u.name}`} name="role" defaultValue={u.adminRole!} style={{ width: "auto" }}>{roles.map(([k, r]) => <option key={k} value={k}>{r.title}</option>)}</select><Submit small cls="alt">Save</Submit></div></ActionForm>)}</td>
               <td data-l="Last sign-in" className="sm">{when(u.lastSignInAt) || "Never"}</td>

@@ -1,6 +1,7 @@
 import { desc, like } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
+import { Clip } from "@/components/ui";
 import { GeoForm } from "@/components/SettingsForms";
 import { geoDefault } from "@/domain/settings";
 import { requireAdmin } from "@/lib/adminGuard";
@@ -25,8 +26,8 @@ export default async function Page() {
         <GeoForm current={geo} projects={ps.map((p) => ({ id: p.id, code: p.code, name: p.name, geoRadiusM: p.geoRadiusM }))} />
       </section>
       <section className="card"><h2>Radius changes</h2>
-        {log.length ? <div className="scroll"><table><thead><tr><th>When</th><th>By</th><th>Change</th><th>Detail</th></tr></thead><tbody>
-          {log.map((l) => <tr key={l.id}><td data-l="When" className="sm num">{when(l.at)}</td><td data-l="By" className="sm">{l.actorLabel}</td><td data-l="Change">{l.action}</td><td data-l="Detail" className="sm">{l.detail}</td></tr>)}
+        {log.length ? <div className="scroll"><table className="list"><thead><tr><th>When</th><th>By</th><th>Change</th><th>Detail</th></tr></thead><tbody>
+          {log.map((l) => <tr key={l.id}><td data-l="When" className="sm num">{when(l.at)}</td><td data-l="By" className="sm">{l.actorLabel}</td><td data-l="Change">{l.action}</td><td data-l="Detail" className="sm g"><Clip t={l.detail} w="w" /></td></tr>)}
         </tbody></table></div> : <p className="sm mute">No changes yet. The {SITE_RADIUS_M} m radius is the default.</p>}
       </section>
     </AdminShell>

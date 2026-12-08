@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { Chip, Pid, pidHref } from "@/components/ui";
+import { Chip, Clip, Pid, pidHref } from "@/components/ui";
 import { Score } from "@/components/InspectorBits";
 import { validateInspectorAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
@@ -50,15 +50,15 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         </section>
       </div>
       <section className="card"><h2>Inspections</h2>
-        {inspections.length ? <div className="scroll"><table className="stack"><thead><tr><th>Project</th><th>Stage</th><th>Assigned</th><th>Submitted</th><th>Result</th></tr></thead><tbody>
+        {inspections.length ? <div className="scroll"><table className="stack list"><thead><tr><th>Project</th><th>Stage</th><th>Assigned</th><th>Submitted</th><th>Result</th></tr></thead><tbody>
           {inspections.sort((m, n) => n.assignedAt.getTime() - m.assignedAt.getTime()).map((i) => {
             const pr = projects.find((v) => v.id === i.projectId), st = stages.find((v) => v.id === i.stageId);
             return (
               <tr key={i.id}>
                 <td data-l="Project">{pr ? <Pid code={pr.code} href={pidHref("admin", pr.id)} /> : null}</td>
-                <td data-l="Stage">{st ? `${st.idx + 1}. ${st.name}` : ""}{i.kind !== "standard" ? <div className="sm mute">{i.kind === "spot" ? "Spot-check" : "Re-inspection"}</div> : null}</td>
+                <td data-l="Stage" className="g"><Clip t={`${st ? `${st.idx + 1}. ${st.name}` : ""}${i.kind !== "standard" ? (i.kind === "spot" ? " · Spot-check" : " · Re-inspection") : ""}`} /></td>
                 <td data-l="Assigned" className="sm">{when(i.assignedAt)}</td>
-                <td data-l="Submitted" className="sm">{i.submittedAt ? <>{when(i.submittedAt)}{i.submittedAt > i.deadline ? <div className="bad">Late</div> : null}</> : <span className="mute">Not yet</span>}</td>
+                <td data-l="Submitted" className="sm">{i.submittedAt ? <>{when(i.submittedAt)}{i.submittedAt > i.deadline ? <span className="bad"> · Late</span> : null}</> : <span className="mute">Not yet</span>}</td>
                 <td data-l="Result">{i.verdict ? <Chip c={i.verdict === "pass" ? "done" : "hold"}>{i.verdict === "pass" ? "Pass" : "Fail"}</Chip> : <span className="sm mute">{i.status}</span>}</td>
               </tr>
             );

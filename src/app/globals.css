@@ -439,3 +439,33 @@ tr.dealnote td{background:var(--pinbg);border-top:0}
 .envbar{position:sticky;top:0;z-index:1000;text-align:center;font:600 .8rem/1.3 var(--font-inter,system-ui),sans-serif;padding:6px 12px;color:#fff}
 .envbar-dev{background:#7c3aed}
 .envbar-sandbox{background:#b45309}
+
+/* List views: every row is one aligned line of brief details. Long text is cut with "…" (full text on hover),
+   and the whole row opens the full details through its .rowgo link. */
+table.list th,table.list td{vertical-align:middle}
+table.list td{white-space:nowrap}
+.clip{display:inline-block;max-width:var(--clip,16rem);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
+.clip.w{--clip:24rem}.clip.n{--clip:11rem}
+/* g = a text column that takes the spare width and is cut to fit, so the table never needs sideways scrolling */
+table.list td.g{max-width:0;min-width:5rem;width:18%}
+table.list td.g .clip{display:block;max-width:none}
+table.list td .row{flex-wrap:nowrap}
+table.list td .chip+.chip,table.list td .pid+.clip,table.list td .clip+.chip{margin-left:6px}
+table.list tr:has(.rowgo){position:relative;cursor:pointer}
+table.list tr:has(.rowgo):hover>td{background:var(--bg)}
+table.list .rowgo::after{content:"";position:absolute;inset:0}
+table.list td a:not(.rowgo),table.list td button:not(.rowgo),table.list td form,table.list td input,table.list td select,table.list td summary{position:relative;z-index:1}
+@media(max-width:600px){
+  table.list td{position:static;display:grid;grid-template-columns:8.5em minmax(0,1fr);column-gap:.5em;align-items:center;padding:4px 0;white-space:normal}
+  table.list td::before{position:static;width:auto}
+  table.list td:not([data-l]),table.list td[data-l=""]{display:block}
+  table.list td{justify-items:start}table.list td .chip{white-space:normal}
+  table.list td.r{text-align:left}
+  .clip{max-width:100%}
+  table.list td.g{max-width:none;min-width:0}
+  table.list td.g .clip{display:inline-block;max-width:100%}
+}
+/* Card lists (inspector visits): the whole item opens the job */
+.q:has(.rowgo){position:relative}.q .rowgo::after{content:"";position:absolute;inset:0}
+.q .clip{max-width:100%}
+@media(max-width:600px){.kv>.chip{justify-self:start}}

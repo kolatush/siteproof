@@ -1,7 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { ContractorShell } from "@/components/ContractorShell";
-import { Chip, Pid, pidHref } from "@/components/ui";
+import { Chip, Clip, Pid, pidHref } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { projectsForContractor, stagesFor } from "@/lib/queries";
 import { ngn, when } from "@/lib/format";
@@ -20,12 +20,12 @@ export default async function Page() {
   return (
     <ContractorShell title="Payments" current="/contractor/payments">
       <section className="card"><h2>Stage payments</h2><p className="sm mute">Paid by the escrow partner after the owner approves the inspection report. On agreed-advance projects, the advance is paid when the stage is funded and the rest after the report is approved.</p>
-        <div className="scroll"><table className="stack"><thead><tr><th>Project</th><th>Stage</th><th className="r">Amount</th><th>Status</th><th>Reference</th></tr></thead><tbody>
+        <div className="scroll"><table className="stack list"><thead><tr><th>Project</th><th>Stage</th><th className="r">Amount</th><th className="r">Advance</th><th>Status</th><th>Reference</th></tr></thead><tbody>
           {ss.map((s) => { const p = ps.find((x) => x.id === s.projectId)!, r = R(s.id); return (
-            <tr key={s.id}><td data-l="Project"><Pid code={p.code} href={pidHref("contractor", p.id)} /></td><td data-l="Stage">{s.idx + 1}. {s.name}</td><td data-l="Amount" className="r num">{ngn(s.amount)}{A(s.id) ? <div className="sm mute">Advance paid {ngn(A(s.id)!.amount)}</div> : s.advancePct ? <div className="sm mute">{s.advancePct}% advance when funded</div> : null}</td>
+            <tr key={s.id}><td data-l="Project"><Pid code={p.code} href={pidHref("contractor", p.id)} /></td><td data-l="Stage" className="g"><Clip t={`${s.idx + 1}. ${s.name}`} /></td><td data-l="Amount" className="r num">{ngn(s.amount)}</td><td data-l="Advance" className="r num sm">{A(s.id) ? <span title="Advance paid">{ngn(A(s.id)!.amount)}</span> : s.advancePct ? <span className="mute" title="Advance when funded">{s.advancePct}%</span> : "–"}</td>
               <td data-l="Status"><Chip c={s.status === "paid" || s.status === "funded" ? "done" : s.status === "approved" || s.status === "funding" ? "act" : s.status === "unfunded" ? "todo" : s.status === "hold" ? "hold" : ""}>{s.status === "paid" ? `Paid ${when(r?.confirmedAt)}` : s.status === "approved" ? "Approved, payment on the way" : s.status === "unfunded" ? "Not funded yet" : s.status === "funding" ? "Owner paid in, awaiting escrow confirmation" : s.status === "advance" ? "Funded, advance on the way" : s.status === "hold" ? "Held" : `Funded${F(s.id)?.confirmedAt ? " " + when(F(s.id)!.confirmedAt) : ""}, held by partner`}</Chip></td>
               <td data-l="Reference" className="sm num">{r?.externalRef ?? "–"}</td></tr>); })}
-          <tr><td data-l="Project"><b>Paid to you</b></td><td /><td data-l="Amount" className="r num"><b>{ngn(paidTotal)}</b></td><td data-l="Status" className="sm mute">of {ngn(ss.reduce((t, s) => t + s.amount, 0))} contract value</td><td /></tr>
+          <tr><td data-l="Project"><b>Paid to you</b></td><td /><td data-l="Amount" className="r num"><b>{ngn(paidTotal)}</b></td><td /><td data-l="Status" className="sm mute">of {ngn(ss.reduce((t, s) => t + s.amount, 0))} contract value</td><td /></tr>
         </tbody></table></div></section>
     </ContractorShell>
   );

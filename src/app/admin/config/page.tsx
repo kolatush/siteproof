@@ -1,6 +1,7 @@
 import { desc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
+import { Clip } from "@/components/ui";
 import { IdleForm } from "@/components/SettingsForms";
 import { IDLE_AUDIT, IDLE_AUDIT_OLD, mins } from "@/domain/settings";
 import { requireAdmin } from "@/lib/adminGuard";
@@ -24,8 +25,8 @@ export default async function Page() {
       <section className="card"><h2>Inactivity timeout</h2>
         <p className="sm mute">Every account (owners, contractors, admins and the inspector app) is signed out after this long without a tap, click, key press or scroll. A warning shows 30 seconds before. It is now <b>{mins(now)}</b>{now === def ? " (the default)" : ` (the default is ${mins(def)})`}. A change applies straight away, including to anyone already signed in.</p>
         <IdleForm current={now} min={INSPECTOR_IDLE_MIN_MINUTES} max={INSPECTOR_IDLE_MAX_MINUTES} def={def} />
-        {log.length ? <><h3 style={{ marginTop: 16 }}>Changes</h3><div className="scroll"><table><thead><tr><th>When</th><th>By</th><th>Detail</th></tr></thead><tbody>
-          {log.map((l) => <tr key={l.id}><td data-l="When" className="sm num">{when(l.at)}</td><td data-l="By" className="sm">{l.actorLabel}</td><td data-l="Detail" className="sm">{l.detail}</td></tr>)}
+        {log.length ? <><h3 style={{ marginTop: 16 }}>Changes</h3><div className="scroll"><table className="list"><thead><tr><th>When</th><th>By</th><th>Detail</th></tr></thead><tbody>
+          {log.map((l) => <tr key={l.id}><td data-l="When" className="sm num">{when(l.at)}</td><td data-l="By" className="sm">{l.actorLabel}</td><td data-l="Detail" className="sm g"><Clip t={l.detail} w="w" /></td></tr>)}
         </tbody></table></div></> : null}
       </section>
       <section className="card"><h2>Emailed sign-in codes</h2>

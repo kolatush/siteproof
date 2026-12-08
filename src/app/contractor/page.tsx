@@ -59,7 +59,7 @@ export default async function Page() {
             return (
               <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
                 <div className="row between"><span><Pid code={p.code} href={pidHref("contractor", p.id)} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/contractor/projects/${p.id}`}>Open</Link></div>
-                <div className="sm mute">{p.address} · Owner: {owners.find((u) => u.id === p.ownerId)?.name}</div>
+                <div className="sm mute">Owner: {owners.find((u) => u.id === p.ownerId)?.name}</div>
                 <div className="hb" style={{ marginTop: 6 }}><span>{n} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
                 <div className="sm">{cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
               </div>
