@@ -95,5 +95,17 @@ export async function uploadToDrive(k: Key, input: { path: string[]; name: strin
   return (await put.json()).id as string;
 }
 
+/** The file's bytes, read with the service account (the file stays private in the Shared drive). */
+export async function downloadFromDrive(k: Key, id: string): Promise<Buffer> {
+  const r = await call(k, `${API}/files/${encodeURIComponent(id)}?alt=media&supportsAllDrives=true`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+/** Drive's MD5 of the file, to confirm a copy matches before SiteProof deletes its own. */
+export async function driveMd5(k: Key, id: string): Promise<string | null> {
+  const r = await call(k, `${API}/files/${encodeURIComponent(id)}?supportsAllDrives=true&fields=md5Checksum`);
+  return ((await r.json()).md5Checksum as string | undefined) ?? null;
+}
+
 /** Forget cached ids (after settings change or in tests). */
 export function resetDriveCache() { driveIds.clear(); folderIds.clear(); cached = null; }

@@ -371,7 +371,7 @@ export async function connectArchiveAction(_: State, f: FormData) {
   return run(async () => { const n = await ag.connectArchive(await me(), { account: s(f, "account"), space: s(f, "space"), spaceName: s(f, "spaceName") }); return `Google Drive connected. ${n} file${n === 1 ? "" : "s"} copied.`; });
 }
 export async function saveArchiveAction(_: State, f: FormData) {
-  return run(async () => ag.saveArchiveSettings(await me(), { root: s(f, "root"), pattern: s(f, "pattern"), folders: f.getAll("folders").map(String), autoCopy: f.get("autoCopy") === "on", shareWithParties: f.get("share") === "on" }));
+  return run(async () => ag.saveArchiveSettings(await me(), { root: s(f, "root"), pattern: s(f, "pattern"), folders: f.getAll("folders").map(String), autoCopy: f.get("autoCopy") === "on", shareWithParties: f.get("share") === "on", offload: f.get("offload") === "on" }));
 }
 export async function copyArchiveAction(_: State) { return run(async () => { const n = await ag.copyArchiveNow(await me()); return n ? `${n} file${n === 1 ? "" : "s"} copied to Google Drive` : "Everything is already in Google Drive"; }); }
 export async function disconnectArchiveAction(_: State) { return run(async () => { await ag.disconnectArchive(await me()); return "Disconnected. Files already in Drive were left in place."; }); }
