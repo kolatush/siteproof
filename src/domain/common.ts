@@ -23,8 +23,12 @@ export async function audit(x: Executor, actor: User | null, action: string, det
 }
 
 /** In-app alert plus delivery over the chosen channels, in the SiteProof design. Write the words in src/lib/notices/catalog.ts. */
+/** Where an alert opens when clicked in the bell: the notice's button, when it is a plain path in the app.
+ *  Links that carry a one-time token (password reset, invites) are never stored. */
+export const inAppHref = (n: Notice) => (n.cta && /^\/[\w\-/#]*$/.test(n.cta.href) ? n.cta.href : null);
+
 export async function notify(x: Executor, userId: string, n: Notice, channels: Channel[] = ["WhatsApp", "Email"]) {
-  await x.insert(schema.notifications).values({ userId, ...inAppText(n), channels });
+  await x.insert(schema.notifications).values({ userId, ...inAppText(n), channels, href: inAppHref(n) });
   const [u] = await x.select().from(schema.users).where(eq(schema.users.id, userId));
   if (!u) return;
   for (const ch of channels) {

@@ -318,6 +318,7 @@ export const notifications = pgTable("notifications", {
   title: text("title"), // short headline (src/lib/notices); older alerts have none
   text: text("text").notNull(),
   channels: text("channels").array().notNull(),
+  href: text("href"), // where the alert opens in the app (the notice's button), if it has one
   readAt: ts("read_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 }, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);

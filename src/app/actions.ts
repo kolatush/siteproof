@@ -108,6 +108,8 @@ export async function signOutAction(f: FormData) {
   await auth.signOut(jar.get(COOKIE)?.value);
   jar.delete(COOKIE);
   const k = s(f, "kind");
+  /* Signed out by the inactivity timer: back to that account's sign-in page with a note saying why. */
+  if (s(f, "timeout")) redirect(k === "inspector" ? "/inspector/signin?timeout=1" : k === "admin" ? "/admin/signin?timeout=1" : `/signin/${k === "contractor" ? "contractor" : "owner"}?timeout=1`);
   redirect(k === "inspector" ? "/inspector/signin" : k === "admin" ? "/admin/signin" : "/");
 }
 export async function sendResetAction(_: State, f: FormData) {

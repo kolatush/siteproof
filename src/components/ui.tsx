@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { dueFlag } from "@/domain/reports";
 import { fd, when } from "@/lib/format";
 import { signOutAction } from "@/app/actions";
+import { IdleSignOut } from "./IdleSignOut";
 
 export const STAGE: Record<string, [string, string, string]> = {
   // status: [label, chip class, who acts next]
@@ -105,6 +106,7 @@ export function Shell({ title, label, menu, current, kind, children, right, bell
           {top}
           {children}
         </main>
+        {kind === "owner" || kind === "contractor" || kind === "admin" ? <IdleSignOut kind={kind} /> : null}
       </div>
     </div>
   );
