@@ -6,6 +6,7 @@ import { Chip, Pid, pidHref } from "@/components/ui";
 import { connectArchiveAction, copyArchiveAction, disconnectArchiveAction, saveArchiveAction } from "@/app/actions";
 import { ARCHIVE_FOLDERS, archiveBase, archiveItems, projectFolder, storageSettings } from "@/domain/agreements";
 import { requireAdmin } from "@/lib/adminGuard";
+import { archiveMode } from "@/lib/services";
 import { allProjects } from "@/lib/queries";
 import { when } from "@/lib/format";
 
@@ -17,6 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
   const a = await requireAdmin("storage");
   const open = (await searchParams).p;
   const [s, ps, copied] = await Promise.all([storageSettings(), allProjects(), db.select().from(schema.archiveFiles)]);
+  const mode = archiveMode(), emailLive = process.env.EMAIL_PROVIDER === "gmail" && !!process.env.SMTP_USER && !!process.env.SMTP_PASS;
   const on = s.provider === "gdrive", done = new Map(copied.map((f) => [f.itemKey, f]));
   const rows = await Promise.all(ps.map(async (p) => { const items = (await archiveItems(p)).filter((x) => s.folders.includes(x.folder)); return { p, items, n: items.filter((x) => done.has(x.key)).length }; }));
   const total = rows.reduce((t, r) => t + r.items.length, 0), have = rows.reduce((t, r) => t + r.n, 0), sel = rows.find((r) => r.p.id === open);
@@ -29,7 +31,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       <section className="card">
         <div className="row between" style={{ alignItems: "flex-start" }}>
           <div><h2>External archive</h2><p className="sm mute" style={{ margin: 0 }}>A copy of every project&apos;s agreements, inspection reports, photos and payment records, in one folder per project. SiteProof keeps its own copy as well.</p></div>
-          <Chip c={on ? "done" : "todo"}>{on ? "Connected" : "Not connected"}</Chip>
+          <Chip c={on ? "done" : "todo"}>{on ? (mode.live ? "Connected" : "Connected (simulated)") : "Not connected"}</Chip>
         </div>
         {on ? (
           <>
@@ -47,10 +49,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
         ) : (
           <ActionForm action={connectArchiveAction}>
             <h3 style={{ marginTop: 14 }}>Connect Google Drive</h3>
-            <p className="sm mute">A Shared drive is best: the files belong to the company, not to one person. Until the live Google connection is set up, this records the settings and simulates the copies.</p>
+            {mode.live
+              ? <p className="sm">First, in Google Drive, add <b>{mode.serviceEmail}</b> to the Shared drive as a <b>Content manager</b>. SiteProof then uploads every project&apos;s files there.</p>
+              : <p className="sm mute">A Shared drive is best: the files belong to the company, not to one person. The Google key isn&apos;t set up yet, so this records the settings and simulates the copies.</p>}
             <div className="two">
               <div className="field"><label htmlFor="st-acct">Google account that owns the archive</label><input id="st-acct" name="account" type="email" placeholder="records@stratvanta.com" required /></div>
-              <div className="field"><label htmlFor="st-space">Where to keep it</label><select id="st-space" name="space" defaultValue="shared"><option value="shared">A Shared drive (recommended)</option><option value="my">The account&apos;s My Drive</option></select></div>
+              <div className="field"><label htmlFor="st-space">Where to keep it</label><select id="st-space" name="space" defaultValue="shared"><option value="shared">A Shared drive (recommended)</option>{mode.live ? null : <option value="my">The account&apos;s My Drive</option>}</select></div>
               <div className="field"><label htmlFor="st-sname">Shared drive name</label><input id="st-sname" name="spaceName" defaultValue={s.spaceName} /></div>
             </div>
             <Submit>Connect Google Drive</Submit>
@@ -102,13 +106,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
       </section>
 
       <section className="card">
-        <h2>Before this goes live</h2>
-        <p className="sm mute">Google Drive and email are simulated until these are set up:</p>
-        <ul className="sm">
-          <li>A Google Cloud project with the Drive API on, and a service account added to the Shared drive as Content manager (or an OAuth client for the archive account).</li>
-          <li>The Shared drive created under the company&apos;s Google Workspace.</li>
-          <li>An email provider sending from a verified SiteProof domain, with PDF attachments.</li>
-        </ul>
+        <h2>Connection status</h2>
+        <div className="kv"><span>Google Drive uploads</span><span className="sm">{mode.live ? <Chip c="done">Live</Chip> : <Chip c="todo">Simulated</Chip>}</span></div>
+        <div className="kv"><span>Agreement emails</span><span className="sm">{emailLive ? <Chip c="done">Live</Chip> : <Chip c="todo">Simulated</Chip>}</span></div>
+        {mode.live ? null : <p className="sm mute" style={{ marginTop: 10 }}>To make Drive uploads live: create a Shared drive in the company&apos;s Google Workspace, add a Google Cloud service account to it as Content manager (with the Drive API on), and save its JSON key in Vercel as <code>GOOGLE_SERVICE_ACCOUNT_JSON</code>.</p>}
       </section>
     </AdminShell>
   );

@@ -46,7 +46,7 @@ All outside services sit behind small interfaces in `src/lib/services/index.ts`,
 | WhatsApp, SMS, Push | Written to the `outbox` table | e.g. WhatsApp Business API (via Twilio or 360dialog), Termii, Web Push |
 | File storage | Local `uploads/` folder | S3 or Cloudflare R2 (`src/lib/storage.ts`) |
 | Email attachments | Agreement PDFs are generated, the file name is recorded in `outbox.attachments` | Sent as real attachments when Gmail sending is on |
-| Google Drive archive | `mockArchive` records file names, nothing leaves the server | Google Drive API with a service account and domain-wide delegation, Shared drive recommended (`src/lib/services/index.ts`) |
+| Google Drive archive | Without `GOOGLE_SERVICE_ACCOUNT_JSON`, `mockArchive` records file names and nothing leaves the server | **Built** (`src/lib/services/gdrive.ts`): set `GOOGLE_SERVICE_ACCOUNT_JSON` to a service account's JSON key (raw or base64), and add that account's `client_email` to the Workspace Shared drive as Content manager. Copies recorded while simulated are then uploaded for real. |
 
 Rates and fees (plans, escrow percentages, inspector pay, reporting costs, exchange rate) are in `src/lib/config.ts`.
 
