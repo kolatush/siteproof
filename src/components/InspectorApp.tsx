@@ -8,7 +8,7 @@ export function InspectorApp({ children, idleSeconds }: { children: ReactNode; i
   const span = idleSeconds % 60 ? `${idleSeconds} seconds` : `${idleSeconds / 60} minute${idleSeconds === 60 ? "" : "s"}`;
   const [loc, setLoc] = useState<"checking" | "on" | "off">("checking");
   const [left, setLeft] = useState(IDLE_MS / 1000);
-  const [push, setPush] = useState<{ id: string; text: string } | null>(null);
+  const [push, setPush] = useState<{ id: string; title?: string; text: string } | null>(null);
   const last = useRef(Date.now()), beat = useRef(0), out = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -41,7 +41,7 @@ export function InspectorApp({ children, idleSeconds }: { children: ReactNode; i
       const j = r ? await r.json() : null;
       if (j?.notes?.[0]) {
         setPush(j.notes[0]);
-        if ("Notification" in window && Notification.permission === "granted") new Notification("SiteProof", { body: j.notes[0].text, icon: "/siteproof-app-icon-192.png" });
+        if ("Notification" in window && Notification.permission === "granted") new Notification(j.notes[0].title || "SiteProof", { body: j.notes[0].text, icon: "/siteproof-app-icon-192.png" });
       }
     };
     poll();
@@ -54,7 +54,7 @@ export function InspectorApp({ children, idleSeconds }: { children: ReactNode; i
   return (
     <div className="phone">
       <form ref={out} action={signOutAction} hidden><input type="hidden" name="kind" value="inspector" /></form>
-      {push ? <div className="banner" role="status"><div className="row between"><b>SiteProof</b><button type="button" className="btn alt small" style={{ color: "inherit" }} onClick={dismiss}>Dismiss</button></div>{push.text}</div> : null}
+      {push ? <div className="banner" role="status"><div className="row between"><b>{push.title || "SiteProof"}</b><button type="button" className="btn alt small" style={{ color: "inherit" }} onClick={dismiss}>Dismiss</button></div>{push.text}</div> : null}
       {loc === "off" ? (
         <section className="card gate">
           <h2>Turn on location</h2>

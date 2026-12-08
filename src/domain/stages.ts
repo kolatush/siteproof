@@ -4,6 +4,7 @@ import { ESCROW, INSPECTION_DEADLINE_HOURS, advanceKobo, PAYOUT, REPORTING, proj
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { ngn } from "@/lib/format";
+import { N } from "@/lib/notices/catalog";
 import { distanceM } from "@/lib/geo";
 import { DEMO } from "@/lib/demo";
 import { audit, notify, notifyAdmins, type Stage, type User } from "./common";
@@ -11,6 +12,7 @@ import { getProject, getStage, lockStage, requireCap, requireKind } from "./guar
 import { advancePaid } from "./advance";
 
 const n = (s: Stage) => s.idx + 1;
+const sg = (s: Stage) => ({ no: s.idx + 1, name: s.name });
 export const PAUSED = "Work on this project is paused by SiteProof until the spot-check issues are fixed.";
 async function stagesOf(x: Tx | typeof db, projectId: string) {
   return x.select().from(schema.stages).where(eq(schema.stages.projectId, projectId)).orderBy(asc(schema.stages.idx));
@@ -34,7 +36,7 @@ export async function startFunding(actor: User | null, stageId: string) {
     await tx.update(schema.stages).set({ status: "funding" }).where(eq(schema.stages.id, s.id));
     const [pay] = await tx.insert(schema.payments).values({ kind: "fund", projectId: p.id, stageId: s.id, amount: s.amount, externalRef: r.ref }).returning();
     await audit(tx, o, "Stage funding started", `${p.code} stage ${n(s)} · ${ngn(s.amount)} · ${r.ref}`, p.id);
-    await notifyAdmins(tx, "finance", `Funding for ${p.code} stage ${n(s)} (${ngn(s.amount)}): verify the escrow partner holds it. Verifying starts the stage.`);
+    await notifyAdmins(tx, "finance", N.adminFundingToVerify({ p, s: sg(s), amount: s.amount }));
     return { payment: pay, payTo: r.payTo };
   });
 }
@@ -54,7 +56,7 @@ export async function verifyPayment(actor: User | null, paymentId: string) {
     if (!pay) fail("This payment isn't waiting for verification");
     const p = await getProject(tx, pay.projectId);
     await audit(tx, a, "Payment verified", `${pay.kind} · ${p.code} · ${ngn(pay.amount)}`, p.id);
-    await notifyAdmins(tx, "finance", `A ${pay.kind} payment of ${ngn(pay.amount)} for ${p.code} is verified and waiting for confirmation.`);
+    await notifyAdmins(tx, "finance", N.adminPaymentToConfirm({ p, kind: pay.kind, amount: pay.amount }));
   });
 }
 
@@ -85,19 +87,19 @@ export async function confirmPayment(actor: User | null, paymentId: string) {
       const s = await lockStage(tx, pay.stageId!);
       await tx.update(schema.stages).set({ status: "funded" }).where(eq(schema.stages.id, s.id));
       await audit(tx, a, "Advance release instruction sent", `${p.code} stage ${n(s)} · ${s.advancePct}% · ${ngn(pay.amount)} · ${pay.externalRef}`, p.id);
-      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: the escrow partner is paying your ${s.advancePct}% advance of ${ngn(pay.amount)} for stage ${n(s)} (${s.name}). Ref ${pay.externalRef}. You can start work, then request an inspection when it's done.`, ["Push", "WhatsApp", "Email"]);
-      await notify(tx, p.ownerId, `The agreed advance of ${ngn(pay.amount)} for stage ${n(s)} of ${p.name} was released to your contractor. The rest is paid after the inspection passes.`);
+      if (p.contractorId) await notify(tx, p.contractorId, N.advancePaidContractor({ p, s: sg(s), pct: s.advancePct, amount: pay.amount, ref: pay.externalRef ?? "" }), ["Push", "WhatsApp", "Email"]);
+      await notify(tx, p.ownerId, N.advancePaidOwner({ p, s: sg(s), amount: pay.amount }));
     } else if (pay.kind === "release") {
       const s = await lockStage(tx, pay.stageId!);
       await tx.update(schema.stages).set({ status: "paid" }).where(eq(schema.stages.id, s.id));
       const all = await stagesOf(tx, p.id);
       if (all.every((x) => x.id === s.id || x.status === "paid")) await tx.update(schema.projects).set({ status: "complete" }).where(eq(schema.projects.id, p.id));
       await audit(tx, a, "Release instruction sent", `${p.code} stage ${n(s)} · ${pay.externalRef}`, p.id);
-      if (p.contractorId) await notify(tx, p.contractorId, `Stage ${n(s)} (${s.name}) has been paid by the escrow partner. Ref ${pay.externalRef}.`, ["WhatsApp"]);
-      await notify(tx, p.ownerId, `The escrow partner released stage ${n(s)} of ${p.name} to your contractor.`);
+      if (p.contractorId) await notify(tx, p.contractorId, N.stagePaidContractor({ p, s: sg(s), ref: pay.externalRef ?? "" }), ["WhatsApp"]);
+      await notify(tx, p.ownerId, N.stagePaidOwner({ p, s: sg(s) }));
     } else {
       await audit(tx, a, "Inspector paid", `${ngn(pay.amount)}`, p.id);
-      if (pay.payeeId) await notify(tx, pay.payeeId, `SiteProof paid you ${ngn(pay.amount)} for your inspection on ${p.code}.`, ["Push"]);
+      if (pay.payeeId) await notify(tx, pay.payeeId, N.inspectorPaid({ p, amount: pay.amount }), ["Push"]);
     }
   });
   return pre!.kind;
@@ -127,12 +129,12 @@ async function confirmFunding(a: User, pre: typeof schema.payments.$inferSelect)
     await audit(tx, a, "Funding verified, stage started", `${p.code} stage ${n(s)} · ${ngn(pay.amount)} · ${pay.externalRef}`, p.id);
     if (adv) {
       await tx.insert(schema.payments).values({ kind: "advance", projectId: p.id, stageId: s.id, payeeId: p.contractorId, amount: adv });
-      await notifyAdmins(tx, "project", `${p.code} stage ${n(s)} is funded. Verify the agreed ${s.advancePct}% advance of ${ngn(adv)} to the contractor.`);
-      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: stage ${n(s)} (${s.name}) is funded. The escrow partner holds ${ngn(s.amount)} for it. Your ${s.advancePct}% advance of ${ngn(adv)} is being released. You'll get an alert when it's paid.`, ["Push", "WhatsApp", "Email"]);
-      await notify(tx, p.ownerId, `Your funds for stage ${n(s)} of ${p.name} are verified as held by the escrow partner. The agreed advance of ${ngn(adv)} is being released to your contractor.`);
+      await notifyAdmins(tx, "project", N.adminAdvanceToVerify({ p, s: sg(s), pct: s.advancePct, amount: adv }));
+      if (p.contractorId) await notify(tx, p.contractorId, N.stageFundedContractor({ p, s: sg(s), held: s.amount, advance: { pct: s.advancePct, amount: adv } }), ["Push", "WhatsApp", "Email"]);
+      await notify(tx, p.ownerId, N.stageFundedOwner({ p, s: sg(s), advance: adv }));
     } else {
-      if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: stage ${n(s)} (${s.name}) is funded. The escrow partner holds ${ngn(s.amount)} for it. You can start work, then request an inspection when it's done.`, ["Push", "WhatsApp", "Email"]);
-      await notify(tx, p.ownerId, `Your funds for stage ${n(s)} of ${p.name} are confirmed as held by the escrow partner.`);
+      if (p.contractorId) await notify(tx, p.contractorId, N.stageFundedContractor({ p, s: sg(s), held: s.amount }), ["Push", "WhatsApp", "Email"]);
+      await notify(tx, p.ownerId, N.stageFundedOwner({ p, s: sg(s) }));
     }
   });
 }
@@ -148,8 +150,8 @@ export async function requestInspection(actor: User | null, stageId: string) {
     if (s.status !== "funded") fail("You can request an inspection once the stage is funded and the work is done");
     await tx.update(schema.stages).set({ status: "requested" }).where(eq(schema.stages.id, s.id));
     await audit(tx, c, "Inspection requested", `${p.code} stage ${n(s)}`, p.id);
-    await notifyAdmins(tx, "project", `${p.code} stage ${n(s)} is ready for inspection. Assign an inspector.`);
-    await notify(tx, p.ownerId, `${c.name} says stage ${n(s)} (${s.name}) is complete. SiteProof is sending an inspector.`);
+    await notifyAdmins(tx, "project", N.adminAssignInspector({ p, s: sg(s) }));
+    await notify(tx, p.ownerId, N.stageCompleteOwner({ p, s: sg(s), contractor: c.name }));
   });
 }
 
@@ -165,7 +167,7 @@ export async function assign(tx: Tx, a: User, s: Stage, inspectorId: string, kin
     projectId: p.id, stageId: s.id, inspectorId, kind, spotId: spotId ?? null, deadline: new Date(Date.now() + INSPECTION_DEADLINE_HOURS * 3_600_000),
   }).returning();
   await audit(tx, a, kind === "standard" ? "Inspector assigned" : kind === "spot" ? "Spot-check ordered" : kind === "owner_spot" ? "Owner spot-check assigned" : "Re-inspection assigned", `${p.code} stage ${n(s)} · ${i!.name}`, p.id);
-  await notify(tx, inspectorId, `New ${kind === "standard" ? "inspection" : kind === "spot" || kind === "owner_spot" ? "unannounced spot-check" : "re-inspection"}: ${p.name}, stage ${n(s)}. Visit within ${INSPECTION_DEADLINE_HOURS} hours.`, ["Push"]);
+  await notify(tx, inspectorId, N.inspectorJob({ p, s: sg(s), kind, hours: INSPECTION_DEADLINE_HOURS }), ["Push"]);
   return ins;
 }
 
@@ -216,7 +218,7 @@ export async function submitReport(actor: User | null, inspectionId: string, inp
       kind: "payout", projectId: p.id, stageId: s.id, inspectionId: ins!.id, payeeId: i.id, amount: PAYOUT.baseKobo + PAYOUT.transportKobo,
     });
     await audit(tx, i, "Report submitted", `${p.code} stage ${n(s)} · ${input.media.length} items · ${geo}`, p.id);
-    await notifyAdmins(tx, "project", `${i.name} submitted the ${ins!.kind} report for ${p.code} stage ${n(s)}.`);
+    await notifyAdmins(tx, "project", N.adminReportIn({ p, s: sg(s), inspector: i.name, kind: ins!.kind === "reinspect" ? "re-inspection" : ins!.kind === "standard" ? "inspection" : "spot-check" }));
   });
 }
 
@@ -232,7 +234,7 @@ export async function publishReport(actor: User | null, inspectionId: string) {
     await tx.update(schema.inspections).set({ status: "published", publishedBy: a.id, publishedAt: new Date() }).where(eq(schema.inspections.id, ins!.id));
     if (ins!.kind === "standard") await tx.update(schema.stages).set({ status: "report" }).where(eq(schema.stages.id, s.id));
     await audit(tx, a, "Report published", `${p.code} stage ${n(s)} · covered by the prepaid inspection fee`, p.id);
-    if (ins!.kind === "standard") await notify(tx, p.ownerId, `The inspection report for stage ${n(s)} of ${p.name} is ready. Approve it to release payment, or dispute it.`);
+    if (ins!.kind === "standard") await notify(tx, p.ownerId, N.reportReadyOwner({ p, s: sg(s) }));
   });
 }
 
@@ -248,7 +250,7 @@ export async function approveStage(actor: User | null, stageId: string) {
     const rest = s.amount - (await advancePaid(tx, s.id));
     await tx.insert(schema.payments).values({ kind: "release", projectId: p.id, stageId: s.id, amount: rest });
     await audit(tx, o, "Stage approved by owner", `${p.code} stage ${n(s)}`, p.id);
-    await notifyAdmins(tx, "project", `${o.name} approved ${p.code} stage ${n(s)}. Verify the release of ${ngn(rest)}${rest < s.amount ? " (the balance after the advance)" : ""}.`);
+    await notifyAdmins(tx, "project", N.adminReleaseToVerify({ p, s: sg(s), owner: o.name, amount: rest, balance: rest < s.amount }));
   });
 }
 
@@ -275,8 +277,8 @@ export async function disputeStage(actor: User | null, stageId: string, reason: 
       cardCost: Math.round(fee * REPORTING.cardPct / 100 + REPORTING.cardFixedKobo),
     });
     await audit(tx, o, "Stage disputed", `${p.code} stage ${n(s)} · ${reason.trim()} · re-inspection fee ${ngn(fee)} paid, ${charge.ref}`, p.id);
-    await notifyAdmins(tx, "project", `${o.name} disputed ${p.code} stage ${n(s)}. Assign a different inspector to re-check.`);
-    if (p.contractorId) await notify(tx, p.contractorId, `${o.name} disputed stage ${n(s)} of ${p.name}. Payment is frozen until SiteProof decides.`);
+    await notifyAdmins(tx, "project", N.adminDisputed({ p, s: sg(s), owner: o.name }));
+    if (p.contractorId) await notify(tx, p.contractorId, N.disputedContractor({ p, s: sg(s), owner: o.name }));
   });
 }
 
@@ -313,9 +315,9 @@ export async function decideDispute(actor: User | null, stageId: string, outcome
     const next = outcome === "confirm" ? "report" : outcome === "redo" ? "funded" : "hold";
     await tx.update(schema.stages).set({ status: next, decisionNote: `${DECISIONS[outcome]}: ${note.trim()}` }).where(eq(schema.stages.id, s.id));
     await audit(tx, a, "Dispute decided", `${p.code} stage ${n(s)} · ${DECISIONS[outcome]} · ${note.trim()}`, p.id);
-    const msg = `SiteProof's decision on the dispute for stage ${n(s)} of ${p.name}: ${DECISIONS[outcome]}. ${note.trim()}`;
-    await notify(tx, p.ownerId, outcome === "confirm" ? `${msg} Review the reports again, then approve the stage for payment or dispute it again.` : msg);
-    if (p.contractorId) await notify(tx, p.contractorId, outcome === "confirm" ? `${msg} The owner reviews the reports again before any payment.` : msg);
+    const d = { p, s: sg(s), decision: DECISIONS[outcome], note: note.trim(), confirm: outcome === "confirm" };
+    await notify(tx, p.ownerId, N.disputeDecided({ ...d, to: "owner" }));
+    if (p.contractorId) await notify(tx, p.contractorId, N.disputeDecided({ ...d, to: "contractor" }));
   });
 }
 
@@ -328,8 +330,8 @@ export async function liftHold(actor: User | null, stageId: string) {
     if (s.status !== "hold") fail("This stage isn't on hold");
     await tx.update(schema.stages).set({ status: "funded" }).where(eq(schema.stages.id, s.id));
     await audit(tx, a, "Hold lifted", `${p.code} stage ${n(s)}`, p.id);
-    if (p.contractorId) await notify(tx, p.contractorId, `SiteProof lifted the hold on stage ${n(s)} of ${p.name}. Finish the work, then request an inspection.`);
-    await notify(tx, p.ownerId, `SiteProof lifted the hold on stage ${n(s)} of ${p.name}. The contractor will request a new inspection.`);
+    if (p.contractorId) await notify(tx, p.contractorId, N.holdLifted({ p, s: sg(s), to: "contractor" }));
+    await notify(tx, p.ownerId, N.holdLifted({ p, s: sg(s), to: "owner" }));
   });
 }
 

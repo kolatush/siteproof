@@ -2,6 +2,7 @@
    To go live, add an adapter (e.g. escrow/partner.ts) and select it with the matching *_PROVIDER env var. */
 import { randomBytes } from "node:crypto";
 import { db, schema } from "@/db";
+import { LOGO_CID, LOGO_PNG_BASE64 } from "@/lib/notices/logo";
 
 const ref = (p: string) => `${p}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
@@ -20,8 +21,8 @@ export interface CardProvider {
 }
 export type Attachment = { filename: string; mime: string; content: Buffer };
 export interface MessageProvider {
-  /** Attachments are sent with emails only (e.g. the project agreement PDF). */
-  send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string, attachments?: Attachment[]): Promise<void>;
+  /** Attachments and html are sent with emails only (the project agreement PDF; the branded design from src/lib/notices). */
+  send(channel: "Email" | "WhatsApp" | "SMS" | "Push", to: string, body: string, subject?: string, attachments?: Attachment[], html?: string): Promise<void>;
 }
 /** External archive for project files (Google Drive: a folder per project, a subfolder per type).
  *  The real adapter uses the Drive API with a service account added to a Shared drive (or OAuth as the archive account). */
@@ -59,8 +60,8 @@ const mockCard: CardProvider = {
 };
 
 const mockMessages: MessageProvider = {
-  async send(channel, to, body, subject, attachments) {
-    await db.insert(schema.outbox).values({ channel, to, body, subject, attachments: channel === "Email" && attachments?.length ? attachments.map((a) => a.filename) : null });
+  async send(channel, to, body, subject, attachments, html) {
+    await db.insert(schema.outbox).values({ channel, to, body, subject, html: channel === "Email" ? html ?? null : null, attachments: channel === "Email" && attachments?.length ? attachments.map((a) => a.filename) : null });
   },
 };
 
@@ -78,14 +79,18 @@ export function allowedRecipient(to: string, list = process.env.EMAIL_ALLOWLIST 
   return items.some((i) => (i.startsWith("@") ? addr.endsWith(i) : addr === i));
 }
 
-export function mailOptions(to: string, body: string, subject: string | undefined, attachments: Attachment[] | undefined) {
+export function mailOptions(to: string, body: string, subject: string | undefined, attachments: Attachment[] | undefined, html?: string) {
+  const files: { filename: string; content: Buffer; contentType: string; cid?: string }[] = (attachments ?? []).map((a) => ({ filename: a.filename, content: a.content, contentType: a.mime }));
+  /* The branded email shows the logo from an inline attachment (cid), so it appears without "load images". */
+  if (html?.includes(`cid:${LOGO_CID}`)) files.push({ filename: "siteproof.png", content: Buffer.from(LOGO_PNG_BASE64, "base64"), contentType: "image/png", cid: LOGO_CID });
   return {
     from: process.env.EMAIL_FROM || "SiteProof <info@siteproofsolutions.com>",
     to,
     subject: subject || "SiteProof update",
     text: body,
+    ...(html ? { html } : {}),
     ...(process.env.EMAIL_REPLY_TO ? { replyTo: process.env.EMAIL_REPLY_TO } : {}),
-    ...(attachments?.length ? { attachments: attachments.map((a) => ({ filename: a.filename, content: a.content, contentType: a.mime })) } : {}),
+    ...(files.length ? { attachments: files } : {}),
   };
 }
 
@@ -105,16 +110,16 @@ async function defaultTransport(): Promise<Transport> {
 
 export function gmailMessages(getTransport: () => Promise<Transport> = defaultTransport): MessageProvider {
   return {
-    async send(channel, to, body, subject, attachments) {
+    async send(channel, to, body, subject, attachments, html) {
       if (channel !== "Email") return mockMessages.send(channel, to, body, subject, attachments);
-      const row = { channel, to, body, subject, attachments: attachments?.length ? attachments.map((a) => a.filename) : null };
+      const row = { channel, to, body, subject, html: html ?? null, attachments: attachments?.length ? attachments.map((a) => a.filename) : null };
       if (!allowedRecipient(to)) {
         await db.insert(schema.outbox).values({ ...row, status: "blocked" });
         return;
       }
       let status = "failed", providerId: string | null = null, error: string | null = null;
       try {
-        const info = await (await getTransport()).sendMail(mailOptions(to, body, subject, attachments));
+        const info = await (await getTransport()).sendMail(mailOptions(to, body, subject, attachments, html));
         status = "sent"; providerId = info.messageId ?? null;
       } catch (e) {
         error = String((e as Error)?.message ?? e).slice(0, 500);

@@ -5,6 +5,7 @@ import type { ProposedStage } from "@/db/schema";
 import { ADVANCE_MAX, REPORTING, advanceKobo, capText, milestoneCap, planOf, projectPrices } from "@/lib/config";
 import { services } from "@/lib/services";
 import { fail } from "@/lib/errors";
+import { N } from "@/lib/notices/catalog";
 import { fd, ngn } from "@/lib/format";
 import { audit, notify, type Executor, type User } from "./common";
 import { getProject, requireKind } from "./guards";
@@ -71,7 +72,7 @@ export async function submitProposal(actor: User | null, projectId: string, inpu
     await tx.update(schema.projects).set({ scheduleStatus: "submitted", scheduleSubmittedAt: new Date(), scheduleNote: null, startDate: start, endDate: end }).where(eq(schema.projects.id, p.id));
     const total = stages.reduce((t, s) => t + s.amount, 0), adv = stages.reduce((t, s) => t + advanceKobo(s), 0);
     await audit(tx, c, round === 1 ? "Stages proposed" : "Stages revised and resubmitted", `${p.code} · round ${round} · ${stages.length} stages · ${ngn(total)} · advances ${ngn(adv)}`, p.id);
-    await notify(tx, p.ownerId, `${c.name} ${round === 1 ? "proposed" : "revised"} the stages for ${p.name}: ${stages.length} stages, ${ngn(total)}, ${fd(start)} – ${fd(end)}. Review them in SiteProof.`);
+    await notify(tx, p.ownerId, N.stagesProposed({ p, contractor: c.name, revised: round > 1, count: stages.length, total, start: fd(start), end: fd(end) }));
     return round;
   });
 }
@@ -92,7 +93,7 @@ export async function requestProposalChanges(actor: User | null, projectId: stri
     const which = Object.keys(clean).map((k) => Number(k) + 1).sort((a, b) => a - b);
     const detail = [which.length ? `notes on stage${which.length === 1 ? "" : "s"} ${which.join(", ")}` : "", general.trim()].filter(Boolean).join(" · ");
     await audit(tx, o, "Changes asked to proposed stages", `${p.code} · round ${last!.round} · ${detail}`, p.id);
-    if (p.contractorId) await notify(tx, p.contractorId, `${o.name} asked for changes to your proposed stages for ${p.name} (${detail}). Revise and resubmit them in SiteProof.`);
+    if (p.contractorId) await notify(tx, p.contractorId, N.stagesChanges({ p, owner: o.name, detail }));
   });
 }
 
@@ -129,8 +130,8 @@ export async function acceptProposal(actor: User | null, projectId: string, card
       cardCost: Math.round(inspTotal * REPORTING.cardPct / 100 + REPORTING.cardFixedKobo),
     });
     await audit(tx, o, "Stages agreed, project started", `${p.code} · round ${last!.round} · ${ss.length} stages · ${ngn(total)} · ${fd(start)} – ${fd(end)}`, p.id);
-    if (p.contractorId) await notify(tx, p.contractorId, `${o.name} agreed your stages for ${p.name}. The project has started. You'll get an alert when stage 1 is funded and its advance is on the way.`, ["WhatsApp", "Email"]);
-    await notify(tx, o.id, `You agreed the stages for ${p.name}. Fund stage 1 to get work started.`, ["Email"]);
+    if (p.contractorId) await notify(tx, p.contractorId, N.stagesAgreedContractor({ p, owner: o.name }), ["WhatsApp", "Email"]);
+    await notify(tx, o.id, N.stagesAgreedOwner({ p }), ["Email"]);
     return { stages: ss.length };
   });
   // The signed milestone agreement: a new version now that the stages, prices, dates and advances are agreed.

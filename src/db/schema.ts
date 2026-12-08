@@ -315,6 +315,7 @@ export const disputes = pgTable("disputes", {
 export const notifications = pgTable("notifications", {
   id: uuid("id").primaryKey().defaultRandom(),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  title: text("title"), // short headline (src/lib/notices); older alerts have none
   text: text("text").notNull(),
   channels: text("channels").array().notNull(),
   readAt: ts("read_at"),
@@ -347,6 +348,7 @@ export const outbox = pgTable("outbox", {
   to: text("to").notNull(),
   subject: text("subject"),
   body: text("body").notNull(),
+  html: text("html"), // the branded HTML version of an email (src/lib/notices/render.ts)
   attachments: text("attachments").array(), // file names attached (the real provider sends the files)
   /* Delivery: logged (mock provider, nothing leaves the server) | sent | failed | blocked (not on EMAIL_ALLOWLIST) */
   status: text("status").notNull().default("logged"),

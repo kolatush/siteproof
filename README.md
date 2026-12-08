@@ -129,6 +129,17 @@ npm run build && npm start    # then, with seed data:
 node e2e/run.mjs              # browser walkthrough (needs Playwright)
 ```
 
+## Notifications
+
+Every email, WhatsApp, push and in-app alert uses one design (`src/lib/notices`):
+
+- `catalog.ts`: the words of every notification, in one file. Edit copy here.
+- `render.ts`: the design. A branded HTML email (logo, coloured band, title, short message, details, one button, footer) with a plain-text twin, plus the WhatsApp, push and in-app versions.
+- `whatsapp.ts`: the WhatsApp templates to submit to Meta once the WhatsApp Business account is connected.
+- On a test site, `/demo/notifications` shows every notification in every channel, and `/demo/outbox` shows each email as it was sent.
+
+Emails send from `EMAIL_FROM` (info@siteproofsolutions.com). The logo is attached inline, so it shows without "load images".
+
 ## Code map
 
 - `src/db/schema.ts`: tables. Money is in minor units (kobo, pence).
