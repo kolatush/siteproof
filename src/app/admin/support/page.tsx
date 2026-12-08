@@ -47,12 +47,12 @@ export default async function Page({ searchParams }: { searchParams: Promise<Q> 
   return (
     <AdminShell a={a} title="Support tickets" current="/admin/support">
       <section className="card">
-        <div className="row between"><h2>Support tickets</h2><Link className="btn act" href={sp.log ? "/admin/support" : "/admin/support?log=1"}>{sp.log ? "Cancel" : "Log a case from another channel"}</Link></div>
+        <div className="row between"><h2>Support tickets</h2><Link className="btn act" href={sp.log ? "/admin/support" : "/admin/support?log=1"}>{sp.log ? "Cancel" : "Create ticket"}</Link></div>
         <div className="row" style={{ gap: 8, flexWrap: "wrap", margin: "6px 0 12px" }}>
           {(["open", "progress", "waiting", "resolved"] as const).map((k) => <Chip key={k} c={k === "open" ? "act" : k === "waiting" ? "hold" : k === "resolved" ? "done" : ""}>{STATUSES[k]}: {count(k)}</Chip>)}
           {overdue ? <Chip c="hold">Past target: {overdue}</Chip> : null}
         </div>
-        {sp.log ? <div className="card" style={{ background: "var(--bg)", marginBottom: 14 }}><h3 style={{ marginTop: 0 }}>Log a case from another channel</h3>
+        {sp.log ? <div className="card" style={{ background: "var(--bg)", marginBottom: 14 }}><h3 style={{ marginTop: 0 }}>Create ticket</h3>
           <LogCaseForm channels={Object.entries(CHANNELS).filter(([k]) => k !== "platform" && k !== "web")} categories={Object.entries(CATEGORIES)} priorities={Object.entries(PRIORITIES).map(([k, [l]]) => [k, l])}
             kinds={Object.entries(REQUESTER_KINDS)} people={people.filter((u) => u.kind !== "admin" && u.status !== "disabled").map((u) => ({ id: u.id, name: u.name, kind: u.kind }))}
             projects={projects.map((p) => ({ id: p.id, code: p.code, name: p.name, ownerId: p.ownerId, contractorId: p.contractorId }))} /></div> : null}
