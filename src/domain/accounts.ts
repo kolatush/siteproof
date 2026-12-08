@@ -5,6 +5,8 @@ import { db, schema } from "@/db";
 import { checkPassword, hashPassword, passwordProblem, sha } from "@/lib/auth";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
+import { N } from "@/lib/notices/catalog";
+import { emailNotice } from "@/lib/notices/send";
 import { ADMIN_ROLES, type AdminRole } from "@/lib/rbac";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { requireCap } from "./guards";
@@ -48,8 +50,8 @@ export async function registerOwner(input: { name: string; email: string; phone:
       country: input.country?.trim() || null, privacyConsentAt: input.consent ? new Date() : null,
     }).returning();
     await audit(tx, u, "Owner registered", "NIN and BVN verified" + (input.country ? " · lives in " + input.country.trim() : "") + (input.consent ? " · privacy consent recorded" : ""));
-    await notify(tx, u.id, `Welcome to SiteProof, ${n.split(" ")[0]}. Your NIN and BVN are verified. SiteProof will approve your account shortly.`);
-    await notifyAdmins(tx, "super", `New owner ${n} is waiting for approval.`);
+    await notify(tx, u.id, N.ownerWelcome());
+    await notifyAdmins(tx, "super", N.adminOwnerWaiting({ name: n }));
     return u;
   });
 }
@@ -62,7 +64,7 @@ export async function approveOwner(actor: User | null, ownerId: string) {
       .where(and(eq(schema.users.id, ownerId), eq(schema.users.kind, "owner"), eq(schema.users.status, "pending"))).returning();
     if (!u) fail("This owner isn't waiting for approval");
     await audit(tx, a, "Owner approved", u.name);
-    await notify(tx, u.id, "Your SiteProof account is approved. You can fund your first stage once your contractor has joined and the dates are agreed.");
+    await notify(tx, u.id, N.ownerApproved());
     return u;
   });
 }
@@ -96,10 +98,8 @@ export async function contractorJoin(input: { projectId: string; code: string; e
     if (bank) await audit(tx, u, "Payout account added", `${bank} ····${account.slice(-4)} · ${accountName}`, p!.id);
     await tx.update(schema.projects).set({ status: "active", contractorSignedAt: new Date(), contractorInviteHash: null }).where(eq(schema.projects.id, p!.id));
     await audit(tx, u, "Contractor joined and signed the milestone agreement", p!.code, p!.id);
-    await notify(tx, p!.ownerId, `${u.name} joined and signed the milestone agreement for ${p!.name}.`);
-    await notify(tx, u.id, p!.paymentModel === "advance"
-      ? `Welcome to SiteProof. Next, propose the stages for ${p!.name}: a price, dates and the advance you need for each, for the owner to agree.`
-      : `Welcome to SiteProof. Next, set the start and end dates for ${p!.name} and each stage, for the owner to approve.`);
+    await notify(tx, p!.ownerId, N.contractorJoined({ p: p!, contractor: u.name }));
+    await notify(tx, u.id, N.contractorWelcome({ p: p!, advance: p!.paymentModel === "advance" }));
     return u;
   });
   // All three parties have now accepted: issue the agreement PDF and email it to the owner and contractor.
@@ -130,9 +130,7 @@ export async function inviteInspector(actor: User | null, input: z.input<typeof 
     await audit(tx, a, "Inspector invited", d.name);
     return u;
   });
-  await services.messages.send("Email", d.email,
-    `You're invited to inspect for SiteProof. Open the SiteProof inspector app, choose "Accept your invite" and enter code ${code}. It expires in 7 days.`,
-    "Your SiteProof inspector invite");
+  await emailNotice({ email: d.email, name: d.name }, N.inspectorInvite({ code, days: 7 }));
   return { user: u, code };
 }
 
@@ -180,7 +178,7 @@ export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds
       inviteCodeHash: null, submittedAt: new Date(), photoKey: photoKey!,
     }).where(eq(schema.inspectorProfiles.userId, u!.id));
     await audit(tx, u!, "Inspector accepted invite and submitted profile");
-    await notifyAdmins(tx, "super", `${u!.name} submitted an inspector profile for validation.`);
+    await notifyAdmins(tx, "super", N.adminInspectorProfile({ name: u!.name }));
   });
 }
 
@@ -194,7 +192,7 @@ export async function validateInspector(actor: User | null, inspectorId: string)
       .where(and(eq(schema.users.id, inspectorId), eq(schema.users.kind, "inspector"), eq(schema.users.status, "pending"))).returning();
     if (!u) fail("This inspector isn't waiting for validation");
     await audit(tx, a, "Inspector validated", u.name);
-    await notify(tx, u.id, `Your SiteProof inspector account is approved. Sign in to the app with your username ${u.username}.`, ["Push", "Email"]);
+    await notify(tx, u.id, N.inspectorApproved({ username: u.username ?? "" }), ["Push", "Email"]);
     return u;
   });
 }

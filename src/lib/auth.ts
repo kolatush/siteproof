@@ -5,7 +5,8 @@ import { db, schema } from "@/db";
 import { INSPECTOR_IDLE_SECONDS, LOCK_MINUTES, LOGIN_CODE_MINUTES, LOGIN_CODE_TRIES, MAX_FAILED_SIGN_INS, RESET_LINK_MINUTES, SESSION_DAYS } from "./config";
 import { fail } from "./errors";
 import { audit, type User } from "@/domain/common";
-import { services } from "./services";
+import { N } from "./notices/catalog";
+import { emailNotice } from "./notices/send";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const hashPassword = (p: string) => bcrypt.hash(p, 11);
@@ -58,9 +59,7 @@ async function failedSignIn(u: Row): Promise<string> {
   const until = new Date(Date.now() + LOCK_MINUTES * 60_000);
   await db.update(schema.users).set({ failedSignIns: 0, lockedUntil: until }).where(eq(schema.users.id, u.id));
   await audit(db, null, "Account locked", `${u.name} · ${MAX_FAILED_SIGN_INS} failed sign-ins · unlocks at ${hhmm(until)}`);
-  await services.messages.send("Email", u.email,
-    `Your SiteProof account was locked after ${MAX_FAILED_SIGN_INS} failed sign-in attempts. It unlocks automatically at ${hhmm(until)} (Lagos time). If this wasn't you, reset your password.`,
-    "Your SiteProof account is locked");
+  await emailNotice(u, N.accountLocked({ attempts: MAX_FAILED_SIGN_INS, until: hhmm(until), resetHref: `/reset/${u.kind}` }));
   return lockMessage({ locked: true, by: "fails", until });
 }
 
@@ -112,8 +111,7 @@ export async function sendLoginCode(user: Row, oldPending?: string) {
   const pending = randomBytes(24).toString("base64url");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.insert(schema.loginCodes).values({ id: sha(pending), userId: user.id, codeHash: sha(code), expiresAt: new Date(Date.now() + LOGIN_CODE_MINUTES * 60_000) });
-  await services.messages.send("Email", user.email,
-    `Your SiteProof ${user.kind === "admin" ? "admin " : ""}sign-in code is ${code}. It expires in ${LOGIN_CODE_MINUTES} minutes. Never share it with anyone.`, "Your SiteProof sign-in code");
+  await emailNotice(user, N.signinCode({ code, minutes: LOGIN_CODE_MINUTES, admin: user.kind === "admin" }));
   await audit(db, user, "Two-step code sent", "Password accepted");
   return pending;
 }
@@ -185,9 +183,7 @@ export async function emailResetLink(u: Row, origin: string, by: User | null) {
   await db.insert(schema.passwordResets).values({
     userId: u.id, codeHash: sha(token), expiresAt: new Date(Date.now() + RESET_LINK_MINUTES * 60_000),
   });
-  await services.messages.send("Email", u.email,
-    `${by ? "A SiteProof administrator started a password reset for your account. " : ""}Choose a new password here: ${origin}/reset/new?t=${token} . The link works once and expires in ${RESET_LINK_MINUTES} minutes. If you didn't expect this, ignore this email.`,
-    "Reset your SiteProof password");
+  await emailNotice(u, N.resetLink({ url: `${origin}/reset/new?t=${token}`, minutes: RESET_LINK_MINUTES, byAdmin: !!by }));
   await audit(db, by ?? u, "Password reset link emailed", `${u.name} · ${u.email}`);
 }
 
@@ -216,7 +212,7 @@ export async function resetWithLink(token: string, newPassword: string, again: s
     await tx.delete(schema.sessions).where(eq(schema.sessions.userId, user.id)); // sign out everywhere
     await audit(tx, user, "Password changed with emailed link");
   });
-  await services.messages.send("Email", user.email, "Your SiteProof password was changed. If this wasn't you, contact SiteProof support now.", "Your SiteProof password was changed");
+  await emailNotice(user, N.passwordChanged({ resetHref: `/reset/${user.kind}` }));
   return user.kind;
 }
 
@@ -233,7 +229,7 @@ export async function changePassword(user: User, current: string, next: string, 
     await tx.delete(schema.sessions).where(keepToken ? and(eq(schema.sessions.userId, u.id), sql`${schema.sessions.id} <> ${sha(keepToken)}`) : eq(schema.sessions.userId, u.id));
     await audit(tx, u, "Password changed from profile");
   });
-  await services.messages.send("Email", u.email, "Your SiteProof password was changed from your profile. If this wasn't you, reset it now or contact SiteProof support.", "Your SiteProof password was changed");
+  await emailNotice(u, N.passwordChanged({ fromProfile: true, resetHref: `/reset/${u.kind}` }));
 }
 
 /** When this account's password was last changed, from the audit log. */

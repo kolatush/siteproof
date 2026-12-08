@@ -6,6 +6,8 @@ import { sha } from "@/lib/auth";
 import { PLANS, REPORTING, capText, extraMilestoneKobo, isPlanSetupFee, extraNeeded, milestoneCap, type PlanKey } from "@/lib/config";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
+import { N } from "@/lib/notices/catalog";
+import { appUrl, sendNotice } from "@/lib/notices/send";
 import { addDays, fd, isoDate } from "@/lib/format";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { getProject, requireCap, requireKind } from "./guards";
@@ -84,13 +86,13 @@ export async function createProject(actor: User | null, input: z.input<typeof pr
     });
     if (adv) {
       await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · agreed advance per stage${extra ? ` · ${extra} extra milestones` : ""}`, p.id);
-      await notify(tx, o.id, `Project ${code} submitted. Once SiteProof confirms your setup fee, we'll invite ${d.contractorName} to propose the stages, prices, dates and advance for you to review.`);
-      await notifyAdmins(tx, "finance", `New project ${code} (${d.name}, agreed advance per stage): confirm the ${plan.name} plan setup fee has arrived. Confirming invites the contractor.`);
+      await notify(tx, o.id, N.projectSubmitted({ p, contractor: d.contractorName, advance: true }));
+      await notifyAdmins(tx, "finance", N.adminSetupFee({ p, plan: plan.name, advance: true }));
     } else {
       await audit(tx, o, "Project submitted", `${code} · ${d.name} · ${plan.name} plan · ${d.stages.length} stages${extra ? ` · ${extra} extra milestones` : ""}`, p.id);
-      await notify(tx, o.id, `Project ${code} submitted. SiteProof will review your build plan, then invite ${d.contractorName}.`);
-      await notifyAdmins(tx, "super", `New project ${code} (${d.name}) is waiting for you to review and accept.`);
-      await notifyAdmins(tx, "finance", `New project ${code} (${d.name}): confirm the ${plan.name} plan setup fee has arrived so it can be accepted.`);
+      await notify(tx, o.id, N.projectSubmitted({ p, contractor: d.contractorName, advance: false }));
+      await notifyAdmins(tx, "super", N.adminProjectToAccept({ p }));
+      await notifyAdmins(tx, "finance", N.adminSetupFee({ p, plan: plan.name, advance: false }));
     }
     return p;
   });
@@ -119,18 +121,13 @@ async function acceptAndInvite(a: User, projectId: string, action: string) {
       contractorInviteHash: sha(code), contractorInviteExpiresAt: new Date(Date.now() + 14 * 86_400_000),
     }).where(eq(schema.projects.id, p.id)).returning();
     await audit(tx, a, action, p.code, p.id);
-    await notify(tx, p.ownerId, p.paymentModel === "advance"
-      ? `SiteProof confirmed your setup fee for ${p.code}. We invited ${c.name} to propose the stages, prices, dates and advance for you to review.`
-      : `SiteProof accepted ${p.code}. We sent ${c.name} an invite.`);
+    await notify(tx, p.ownerId, N.projectAccepted({ p, contractor: c.name, advance: p.paymentModel === "advance" }));
     return { p: np, c };
   });
-  const link = `${process.env.APP_URL ?? "http://localhost:3000"}/join/${res.p.id}`;
-  const what = res.p.paymentModel === "advance"
-    ? "join, then propose the stages, prices, dates and the advance you need per stage (up to 60%) for the owner to agree"
-    : "join and sign the milestone agreement";
-  const msg = `${res.c.name}, you're invited to build ${res.p.name} on SiteProof. Open ${link} and enter code ${code} to ${what}. You can also sign in at SiteProof and enter Project ID ${res.p.code} with the same code.`;
-  await services.messages.send("WhatsApp", res.c.phone ?? res.c.email, msg);
-  await services.messages.send("Email", res.c.email, msg, "Your SiteProof project invite");
+  const invite = N.contractorInvite({ p: res.p, code, link: `${appUrl()}/join/${res.p.id}`, advance: res.p.paymentModel === "advance", days: 14 });
+  const greet = res.c.name.split(" ")[0];
+  await sendNotice("WhatsApp", res.c.phone ?? res.c.email, invite);
+  await sendNotice("Email", res.c.email, { ...invite, greet });
   return { project: res.p, code };
 }
 
@@ -144,7 +141,7 @@ export async function confirmSetupFee(actor: User | null, projectId: string) {
     if (!p) fail("This setup fee is already confirmed, or the project was already reviewed");
     const fee = (await tx.select().from(schema.fees).where(and(eq(schema.fees.projectId, p.id), eq(schema.fees.kind, "setup")))).find(isPlanSetupFee);
     await audit(tx, a, "Setup fee confirmed", `${p.code}${fee ? ` · ref ${fee.ref ?? "–"}` : ""}`, p.id);
-    if (p.paymentModel !== "advance") await notifyAdmins(tx, "super", `Setup fee for ${p.code} (${p.name}) is confirmed. The project is ready to accept.`);
+    if (p.paymentModel !== "advance") await notifyAdmins(tx, "super", N.adminFeeConfirmed({ p }));
     return p;
   });
   if (p.paymentModel === "advance") return (await acceptAndInvite(a, p.id, "Contractor invited to propose stages")).project;
@@ -172,7 +169,7 @@ export async function rejectProject(actor: User | null, projectId: string, reaso
     if (p.status !== "submitted") fail("This project has already been reviewed");
     await tx.update(schema.projects).set({ status: "rejected" }).where(eq(schema.projects.id, p.id));
     await audit(tx, a, "Project not accepted", `${p.code} · ${reason}`, p.id);
-    await notify(tx, p.ownerId, `SiteProof couldn't accept ${p.code}: ${reason}`);
+    await notify(tx, p.ownerId, N.projectDeclined({ p, reason: reason.trim() }));
   });
 }
 
@@ -212,7 +209,7 @@ export async function submitSchedule(actor: User | null, projectId: string, sc: 
     await tx.update(schema.projects).set({ startDate: sc.start, endDate: sc.end, scheduleStatus: "submitted", scheduleSubmittedAt: new Date(), scheduleNote: null })
       .where(eq(schema.projects.id, p.id));
     await audit(tx, c, "Project dates submitted", `${p.code} · ${fd(sc.start)} – ${fd(sc.end)}`, p.id);
-    await notify(tx, p.ownerId, `${c.name} set the dates for ${p.name}: ${fd(sc.start)} – ${fd(sc.end)}. Review and approve them in SiteProof.`);
+    await notify(tx, p.ownerId, N.datesProposed({ p, contractor: c.name, start: fd(sc.start), end: fd(sc.end) }));
   });
 }
 
@@ -225,7 +222,7 @@ export async function approveSchedule(actor: User | null, projectId: string) {
   await db.transaction(async (tx) => {
     await tx.update(schema.projects).set({ scheduleStatus: "approved", scheduleApprovedAt: new Date() }).where(eq(schema.projects.id, p.id));
     await audit(tx, o, "Project dates approved", `${p.code} · ${fd(p.startDate)} – ${fd(p.endDate)}`, p.id);
-    if (p.contractorId) await notify(tx, p.contractorId, `${o.name} approved the dates for ${p.name}. Due date: ${fd(p.endDate)}.`, ["WhatsApp"]);
+    if (p.contractorId) await notify(tx, p.contractorId, N.datesApproved({ p, owner: o.name, due: fd(p.endDate) }), ["WhatsApp"]);
   });
   // The agreed dates are part of the agreement: issue a new version with them.
   await issueAgreement(p.id);
@@ -241,7 +238,7 @@ export async function requestScheduleChanges(actor: User | null, projectId: stri
   await db.transaction(async (tx) => {
     await tx.update(schema.projects).set({ scheduleStatus: "changes", scheduleNote: note.trim() }).where(eq(schema.projects.id, p.id));
     await audit(tx, o, "Changes asked to project dates", `${p.code} · ${note.trim()}`, p.id);
-    if (p.contractorId) await notify(tx, p.contractorId, `${o.name} asked for changes to the dates for ${p.name}: ${note.trim()}`);
+    if (p.contractorId) await notify(tx, p.contractorId, N.datesChanges({ p, owner: o.name, note: note.trim() }));
   });
 }
 

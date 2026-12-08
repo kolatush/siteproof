@@ -155,6 +155,13 @@
       "when": 1796673000000,
       "tag": "0022_reset_live_data",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1796718379421,
+      "tag": "0023_notification_design",
+      "breakpoints": true
     }
   ]
 }

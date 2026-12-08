@@ -65,9 +65,14 @@ export function Bars({ rows, fmt = (v: number) => String(v), links, max: mx, hi 
   })}</div>;
 }
 
-export function Notes({ notes }: { notes: { id: string; text: string; channels: string[]; createdAt: Date }[] }) {
+/** One in-app alert in the SiteProof notification design: bold title, the short message, then how it was sent and when. */
+export function NoteItem({ n, cls = "note" }: { n: { title?: string | null; text: string; channels: string[]; createdAt: Date }; cls?: string }) {
+  return <div className={cls}>{n.title ? <b className="nt">{n.title}</b> : null}<div>{n.text}</div><div className="meta">{n.channels.join(" + ")} · {when(n.createdAt)}</div></div>;
+}
+
+export function Notes({ notes }: { notes: { id: string; title?: string | null; text: string; channels: string[]; createdAt: Date }[] }) {
   if (!notes.length) return <p className="sm mute">No alerts yet.</p>;
-  return <>{notes.map((n) => <div className="note" key={n.id}><div><span className="ch">{n.channels.join(" + ")}</span><span className="sm mute">{when(n.createdAt)}</span></div>{n.text}</div>)}</>;
+  return <>{notes.map((n) => <NoteItem key={n.id} n={n} />)}</>;
 }
 
 export type MenuItem = [string, string, (number | string)?, boolean?];

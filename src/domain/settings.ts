@@ -4,6 +4,7 @@ import { GEO_RADIUS_MAX, GEO_RADIUS_MIN, INSPECTOR_IDLE_MAX_MINUTES, INSPECTOR_I
 import { INSPECTOR_IDLE_KEY } from "@/lib/auth";
 import { fail } from "@/lib/errors";
 import { ngn } from "@/lib/format";
+import { N } from "@/lib/notices/catalog";
 import { audit, notify, notifyAdmins, type Executor, type User } from "./common";
 import { getProject, requireCap } from "./guards";
 
@@ -59,7 +60,7 @@ export async function setPricing(actor: User | null, changes: Record<string, { s
     await write(tx, PRICING, next, a.id);
     const txt = lines.join("; ");
     await audit(tx, a, "Plan pricing changed (new projects only)", txt);
-    await notifyAdmins(tx, "any", `Plan pricing was changed by ${a.name}, for new projects only: ${txt}. Existing projects keep their pricing.`);
+    await notifyAdmins(tx, "any", N.adminPricingChanged({ by: a.name, change: txt }));
     return lines.length;
   });
 }
@@ -84,7 +85,7 @@ export async function setGeoRadius(actor: User | null, input: { metres: number; 
     await tx.update(schema.projects).set({ geoRadiusM: m }).where(eq(schema.projects.id, p.id));
     await audit(tx, a, "Geo-tag radius changed for one project", `${p.code} · ${p.geoRadiusM} m → ${m} m`, p.id);
     const open = await tx.select().from(schema.inspections).where(eq(schema.inspections.projectId, p.id));
-    for (const i of open.filter((x) => x.status === "assigned")) await notify(tx, i.inspectorId, `${p.name}: captures must now be within ${m} m of the site pin.`, ["Push"]);
+    for (const i of open.filter((x) => x.status === "assigned")) await notify(tx, i.inspectorId, N.inspectorRadius({ p, metres: m }), ["Push"]);
     return { scope: "one" as const, code: p.code, from: p.geoRadiusM, to: m };
   });
 }
