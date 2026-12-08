@@ -2,6 +2,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { DUE_SOON_DAYS, REPORTING } from "@/lib/config";
 import { fd, isoDate, daysBetween } from "@/lib/format";
+import { N } from "@/lib/notices/catalog";
 import { audit, notify, type Project, type Stage } from "./common";
 
 /* ---------- Due dates ---------- */
@@ -44,8 +45,9 @@ export async function dueScan() {
       if (!f || s.dueNotified === f.level) continue;
       await db.update(schema.stages).set({ dueNotified: f.level }).where(eq(schema.stages.id, s.id));
       const what = `${p.code} ${p.name}, stage ${s.idx + 1} (${s.name}) ${f.level === "over" ? `is ${f.text.toLowerCase()} (due ${fd(s.plannedEnd)})` : `is due ${fd(s.plannedEnd)}, ${f.text.toLowerCase().replace("due ", "")}`}.`;
-      if (p.contractorId) await notify(db, p.contractorId, `Due date alert: ${what} Finish on time or agree new dates with the owner.`, ["Push", "WhatsApp", "Email"]);
-      await notify(db, p.ownerId, `Due date alert: ${what}`, ["Email"]);
+      const d = { p, s: { no: s.idx + 1, name: s.name }, overdue: f.level === "over", due: fd(s.plannedEnd), flag: f.text };
+      if (p.contractorId) await notify(db, p.contractorId, N.dueAlert({ ...d, to: "contractor" }), ["Push", "WhatsApp", "Email"]);
+      await notify(db, p.ownerId, N.dueAlert({ ...d, to: "owner" }), ["Email"]);
       await audit(db, null, "Due date alert sent", what, p.id);
       sent++;
     }

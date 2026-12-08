@@ -177,7 +177,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok(await p.getByRole("heading", { name: "Sign in" }).isVisible() && await p.getByText("Contractor account").isVisible() && await p.locator(".appicon").isVisible(), "contractor sign-in card matches the prototype");
   await p.fill("input[name=pid]", "SP-LAG-2026-0002"); await p.fill("input[name=code]", "000000"); await click(p, "Open invite");
   ok(await p.getByText("don't match an open invite").isVisible(), "a wrong invite code is refused");
-  const code = (await lastBody("sola@solabuild.ng")).match(/code (\d{6})/)[1];
+  const code = (await lastBody("sola@solabuild.ng")).match(/code(?: is)? (\d{6})/)[1];
   await p.fill("input[name=code]", code); await click(p, "Open invite"); await p.waitForURL(/\/join\//);
   ok((await p.inputValue("#code")) === code, "Open invite goes to the join page with the code filled in");
   await p.goto(`${BASE}/reset/owner`);
@@ -400,7 +400,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await a.p.fill("#iname", "Seyi Ade"); await a.p.fill("#iemail", "seyi@example.com"); await a.p.fill("#iphone", "+2348050000000");
   await a.p.selectOption("#itype", "Quantity surveyor"); await a.p.fill("#icertName", "NIQS membership"); await a.p.fill("#igname", "G Ade"); await a.p.fill("#igphone", "+2348060000000");
   await click(a.p, "Create profile and email invite");
-  const code = (await lastBody("seyi@example.com")).match(/code (\d{6})/)[1];
+  const code = (await lastBody("seyi@example.com")).match(/code(?: is)? (\d{6})/)[1];
   const m = await ctx(390);
   await m.p.goto(`${BASE}/inspector/accept`);
   ok(await m.p.getByRole("button", { name: "Open camera and take photo" }).isVisible() && await m.p.locator("#photo[capture=user]").count() === 1, "invite form asks for a profile photo from the app camera");
