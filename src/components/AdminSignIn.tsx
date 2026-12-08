@@ -7,7 +7,7 @@ import { LOGIN_CODE_MINUTES } from "@/lib/config";
 
 /** Website sign-in for owners, contractors and admins: step 1 (password) or step 2 (6-digit code emailed to them).
  *  Same cards as the prototype. */
-export function TwoStepSignIn({ kind, step, demoCode }: { kind: "owner" | "contractor" | "admin"; step: "password" | "code"; demoCode?: string }) {
+export function TwoStepSignIn({ kind, step, demoCode, notice }: { kind: "owner" | "contractor" | "admin"; step: "password" | "code"; demoCode?: string; notice?: string }) {
   if (step === "code") return (
     <section className="card signcard">
       <AppIcon />
@@ -24,7 +24,7 @@ export function TwoStepSignIn({ kind, step, demoCode }: { kind: "owner" | "contr
       <form action={cancelLoginCodeAction} style={{ textAlign: "center", marginTop: 8 }}><input type="hidden" name="kind" value={kind} /><button type="submit" className="linkbtn sm">Back to sign in</button></form>
     </section>
   );
-  return <SignIn kind={kind} />;
+  return <SignIn kind={kind} notice={notice} />;
 }
 
-export const AdminSignIn = ({ step, demoCode }: { step: "password" | "code"; demoCode?: string }) => <TwoStepSignIn kind="admin" step={step} demoCode={demoCode} />;
+export const AdminSignIn = ({ step, demoCode, notice }: { step: "password" | "code"; demoCode?: string; notice?: string }) => <TwoStepSignIn kind="admin" step={step} demoCode={demoCode} notice={notice} />;

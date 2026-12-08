@@ -5,7 +5,7 @@ import * as acc from "@/domain/accounts";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 import { allEarnings, dueFlag, dueList } from "@/domain/reports";
-import { inspectorIdleSeconds, resetWithLink, sendResetLink, signIn, userForToken, verifyLoginCode } from "@/lib/auth";
+import { inspectorIdleSeconds, resetWithLink, sendResetLink, sha, signIn, userForToken, verifyLoginCode } from "@/lib/auth";
 import * as cfg from "@/domain/settings";
 import * as sec from "@/domain/security";
 import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
@@ -127,11 +127,27 @@ describe("SiteProof end-to-end workflow", () => {
     expect(await userForToken(token)).toBeNull();
   });
 
-  it("lets only the Super admin change the inspector app timeout, and it applies to open sessions", async () => {
+  it("ends owner, contractor and admin sessions after 5 minutes of inactivity too", async () => {
+    const tokens = [await fullSignIn("owner", "adaeze@x.test", "Owner#2026"), await fullSignIn("admin", superA.email, "Admin#2026")];
+    for (const token of tokens) {
+      const [s] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, sha(token)));
+      expect(s.idleSeconds).toBe(300);
+      await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 290_000) }).where(eq(schema.sessions.id, sha(token)));
+      expect(await userForToken(token)).not.toBeNull();
+      await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 301_000) }).where(eq(schema.sessions.id, sha(token)));
+      expect(await userForToken(token)).toBeNull();
+    }
+    // A session started before the limit covered every account has no limit stored, and still ends after the default 5 minutes.
+    const token = await fullSignIn("owner", "adaeze@x.test", "Owner#2026");
+    await db.update(schema.sessions).set({ idleSeconds: null, lastSeenAt: new Date(Date.now() - 301_000) }).where(eq(schema.sessions.id, sha(token)));
+    expect(await userForToken(token)).toBeNull();
+  });
+
+  it("lets only the Super admin change the inactivity timeout, and it applies to open sessions", async () => {
     const { token } = await signIn("inspector", "ada.nwankwo", "Ada#2026x") as { token: string };
     await expect(cfg.setInspectorIdle(projA, 2)).rejects.toThrow("can't do this");
     await expect(cfg.setInspectorIdle(superA, 0)).rejects.toThrow("between 1 and 60 minutes");
-    await expect(cfg.setInspectorIdle(superA, 5)).rejects.toThrow("already signs out after 5 minutes");
+    await expect(cfg.setInspectorIdle(superA, 5)).rejects.toThrow("already sign out after 5 minutes");
     await cfg.setInspectorIdle(superA, 2);
     expect(await inspectorIdleSeconds()).toBe(120);
     await db.update(schema.sessions).set({ lastSeenAt: new Date(Date.now() - 121_000) });

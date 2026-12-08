@@ -54,7 +54,7 @@ export function GeoForm({ current, projects }: { current: number; projects: { id
   );
 }
 
-/** Super admin: how long the inspector app waits without activity before it signs the inspector out. */
+/** Super admin: how long any account waits without activity before it is signed out. */
 export function IdleForm({ current, min, max, def }: { current: number; min: number; max: number; def: number }) {
   return (
     <ActionForm action={setInspectorIdleAction}>
