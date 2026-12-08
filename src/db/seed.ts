@@ -113,7 +113,7 @@ const pa = await pr.createProject(owner, {
 });
 await pr.confirmSetupFee(fin, pa.id); // the advance plan needs no Super admin acceptance: this invites the contractor
 const [inviteMsg] = await db.select().from(schema.outbox).where(eq(schema.outbox.to, "bayo@alabiworks.ng")).orderBy(desc(schema.outbox.createdAt)).limit(1);
-const inviteA = inviteMsg.body.match(/code (\d{6})/)![1];
+const inviteA = inviteMsg.body.match(/code(?: is)?:? \*?(\d{6})/)![1];
 const ca = await acc.contractorJoin({ projectId: pa.id, code: inviteA, email: "bayo@alabiworks.ng", password: "Build#2026", password2: "Build#2026", nin: "82345678901", bank: "GTBank", account: "0234567891", accountName: "ALABI WORKS LTD" });
 const dealStages = (found: number, adv: number) => [
   { name: "Foundation", completeMeans: "Raft foundation cast to the engineer's drawing.", amountNaira: found, advancePct: adv, start: day(10), end: day(30) },
