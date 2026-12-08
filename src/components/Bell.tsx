@@ -2,9 +2,8 @@ import Link from "next/link";
 import { dueList } from "@/domain/reports";
 import { DUE_SOON_DAYS } from "@/lib/config";
 import { notesFor } from "@/lib/queries";
-import { when } from "@/lib/format";
 import { BellPop } from "./BellPop";
-import { Due, Pid, pidHref } from "./ui";
+import { Due, NoteItem, Pid, pidHref } from "./ui";
 
 /** Alert bell: due dates and the latest alerts in a dropdown, instead of a banner on the page. */
 export async function Bell({ userId, projectIds, who, allHref }: { userId: string; projectIds: string[]; who: "owner" | "contractor" | "admin"; allHref?: string }) {
@@ -24,7 +23,7 @@ export async function Bell({ userId, projectIds, who, allHref }: { userId: strin
         ))}
       </> : <p className="sm mute">Nothing due soon.</p>}
       <h3 style={{ marginTop: 14 }}>Recent alerts</h3>
-      {notes.length ? notes.map((n) => <div className="bellnote" key={n.id}><span className="sm mute">{n.channels.join(" + ")} · {when(n.createdAt)}</span><div className="sm">{n.text}</div></div>) : <p className="sm mute">No alerts yet.</p>}
+      {notes.length ? notes.map((n) => <NoteItem key={n.id} n={n} cls="note bellnote sm" />) : <p className="sm mute">No alerts yet.</p>}
       {allHref ? <Link className="btn alt" href={allHref} style={{ marginTop: 10, width: "100%" }}>All alerts</Link> : null}
     </BellPop>
   );

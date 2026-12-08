@@ -8,7 +8,7 @@ export async function GET() {
   if (!u) return Response.json({ signedIn: false, notes: [] }, { status: 401 });
   const notes = await db.select().from(schema.notifications)
     .where(and(eq(schema.notifications.userId, u.id), isNull(schema.notifications.readAt))).orderBy(desc(schema.notifications.createdAt)).limit(5);
-  return Response.json({ signedIn: true, notes: notes.filter((n) => n.channels.includes("Push")).map((n) => ({ id: n.id, text: n.text })) });
+  return Response.json({ signedIn: true, notes: notes.filter((n) => n.channels.includes("Push")).map((n) => ({ id: n.id, title: n.title ?? "SiteProof", text: n.text })) });
 }
 
 export async function POST(req: Request) {

@@ -3,6 +3,8 @@ import { db, schema, type Tx } from "@/db";
 import { REPORTING, projectPrices } from "@/lib/config";
 import { fail } from "@/lib/errors";
 import { ngn } from "@/lib/format";
+import { N } from "@/lib/notices/catalog";
+import type { Notice } from "@/lib/notices/render";
 import { services } from "@/lib/services";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { getProject, getStage, lockStage, requireCap, requireKind } from "./guards";
@@ -60,8 +62,8 @@ export async function requestSpotCheck(actor: User | null, stageId: string, desc
     });
     await audit(tx, o, "Owner spot-check paid", `${p.code} stage ${s.idx + 1} · ${ngn(fee)} · ${charge.ref} · ${what}`, p.id);
     // "finance" also reaches Super admins; Project admins assign the inspector. Never the contractor.
-    await notifyAdmins(tx, "finance", `${o.name} paid ${ngn(fee)} for a spot-check on ${p.code} stage ${s.idx + 1} (${charge.ref}).`);
-    await notifyAdmins(tx, "project", `Owner spot-check on ${p.code} stage ${s.idx + 1}: "${what}". Assign an inspector. Don't tell the contractor.`);
+    await notifyAdmins(tx, "finance", N.adminSpotPaid({ p, stageNo: s.idx + 1, owner: o.name, fee, ref: charge.ref }));
+    await notifyAdmins(tx, "project", N.adminSpotToAssign({ p, stageNo: s.idx + 1, what }));
     return spot;
   });
 }
@@ -74,7 +76,7 @@ export async function assignSpotCheck(actor: User | null, spotId: string, inspec
     const s = await lockStage(tx, sp.stageId);
     const ins = await assign(tx, a, s, inspectorId, "owner_spot", sp.id);
     await tx.update(schema.spotChecks).set({ status: "assigned" }).where(eq(schema.spotChecks.id, sp.id));
-    await notify(tx, inspectorId, `What the owner wants checked: ${sp.description}`, ["Push"]);
+    await notify(tx, inspectorId, N.inspectorSpotBrief({ what: sp.description }), ["Push"]);
     return ins;
   });
 }
@@ -90,7 +92,7 @@ export async function publishSpotCheck(actor: User | null, spotId: string) {
       .where(and(eq(schema.inspections.spotId, sp.id), eq(schema.inspections.status, "submitted")));
     await tx.update(schema.spotChecks).set({ status: "report" }).where(eq(schema.spotChecks.id, sp.id));
     await audit(tx, a, "Spot-check report published", `${p.code} stage ${await stageNo(tx, sp.stageId)}`, p.id);
-    await notify(tx, p.ownerId, `Your spot-check report for ${p.name} is ready. Close it if all is well, or send the issues to the contractor to fix.`);
+    await notify(tx, p.ownerId, N.spotReportReady({ p }));
   });
 }
 
@@ -122,8 +124,8 @@ export async function ownerSendIssues(actor: User | null, spotId: string, issues
     const no = await stageNo(tx, sp.stageId);
     await tx.update(schema.spotChecks).set({ status: "fixing", issues: txt, issuesAt: new Date() }).where(eq(schema.spotChecks.id, sp.id));
     await audit(tx, o, "Spot-check issues sent to contractor", `${p.code} stage ${no} · ${txt}`, p.id);
-    if (p.contractorId) await notify(tx, p.contractorId, `${p.code} ${p.name}: a SiteProof spot-check on stage ${no} found issues to fix: ${txt}. Fix them, then confirm closure in SiteProof. Work isn't paused.`, ["Push", "WhatsApp", "Email"]);
-    await notifyAdmins(tx, "project", `${o.name} sent spot-check issues on ${p.code} stage ${no} to the contractor.`);
+    if (p.contractorId) await notify(tx, p.contractorId, N.spotIssuesContractor({ p, stageNo: no, issues: txt }), ["Push", "WhatsApp", "Email"]);
+    await notifyAdmins(tx, "project", N.adminSpotIssuesSent({ p, stageNo: no, owner: o.name }));
   });
 }
 
@@ -138,12 +140,12 @@ export async function contractorConfirmFixed(actor: User | null, spotId: string,
     const no = await stageNo(tx, sp.stageId);
     await tx.update(schema.spotChecks).set({ status: "closed", closureNote: note.trim(), closedAt: new Date() }).where(eq(schema.spotChecks.id, sp.id));
     await audit(tx, c, "Spot-check issues fixed", `${p.code} stage ${no} · ${note.trim()}`, p.id);
-    await notify(tx, p.ownerId, `${c.name} confirmed the spot-check issues on stage ${no} of ${p.name} are fixed: ${note.trim()}`);
-    await notifyAdmins(tx, "project", `${c.name} confirmed the spot-check issues on ${p.code} stage ${no} are fixed.${p.pausedAt && p.pauseSpotId === sp.id ? " Work is paused: resume it once you're satisfied." : ""}`);
+    await notify(tx, p.ownerId, N.spotFixedOwner({ p, stageNo: no, contractor: c.name, note: note.trim() }));
+    await notifyAdmins(tx, "project", N.adminSpotFixed({ p, stageNo: no, contractor: c.name, paused: !!(p.pausedAt && p.pauseSpotId === sp.id) }));
   });
 }
 
-async function everyone(tx: Tx, p: typeof schema.projects.$inferSelect, text: string) {
+async function everyone(tx: Tx, p: typeof schema.projects.$inferSelect, text: Notice) {
   await notify(tx, p.ownerId, text);
   if (p.contractorId) await notify(tx, p.contractorId, text, ["Push", "WhatsApp", "Email"]);
   await notifyAdmins(tx, "any", text);
@@ -159,7 +161,7 @@ export async function requestPause(actor: User | null, spotId: string) {
     if (p.pausedAt) fail("Work is already paused");
     await tx.update(schema.spotChecks).set({ pauseRequestedAt: new Date() }).where(eq(schema.spotChecks.id, sp.id));
     await audit(tx, o, "Pause requested", p.code, p.id);
-    await everyone(tx, p, `${p.code} ${p.name}: the owner asked SiteProof to pause work until the spot-check issues are fixed. A SiteProof admin will confirm the pause.`);
+    await everyone(tx, p, N.pauseAsked({ p }));
   });
 }
 
@@ -173,7 +175,7 @@ export async function pauseProject(actor: User | null, spotId: string) {
     if (sp.status !== "fixing") fail("The issues are already closed");
     await tx.update(schema.projects).set({ pausedAt: new Date(), pausedBy: a.id, pauseSpotId: sp.id }).where(eq(schema.projects.id, p.id));
     await audit(tx, a, "Work paused", `${p.code} · at the owner's request, until spot-check issues are fixed`, p.id);
-    await everyone(tx, p, `${p.code} ${p.name}: SiteProof has paused work at the owner's request until the spot-check issues are fixed. No new funding or inspection requests until it resumes.`);
+    await everyone(tx, p, N.paused({ p }));
   });
 }
 
@@ -186,7 +188,7 @@ export async function resumeProject(actor: User | null, projectId: string) {
     await tx.update(schema.projects).set({ pausedAt: null, pausedBy: null, pauseSpotId: null }).where(eq(schema.projects.id, p.id));
     if (p.pauseSpotId) await tx.update(schema.spotChecks).set({ resumedAt: new Date() }).where(eq(schema.spotChecks.id, p.pauseSpotId));
     await audit(tx, a, "Work resumed", p.code, p.id);
-    await everyone(tx, p, `${p.code} ${p.name}: SiteProof has resumed work.`);
+    await everyone(tx, p, N.resumed({ p }));
   });
 }
 

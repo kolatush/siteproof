@@ -97,7 +97,7 @@ describe("SiteProof end-to-end workflow", () => {
     const [s] = await db.select().from(schema.stages).where(eq(schema.stages.id, stages[0].id));
     expect(s.status).toBe("funded");
     const [n] = await db.select().from(schema.notifications).where(eq(schema.notifications.userId, contractor.id)).orderBy(desc(schema.notifications.createdAt)).limit(1);
-    expect(n.text).toMatch(/stage 1 \(.+\) is funded\. The escrow partner holds/);
+    expect(n.text).toMatch(/Stage 1 \(.+\) of .+ is funded\. The escrow partner holds/);
     expect(n.channels).toEqual(["Push", "WhatsApp", "Email"]);
   });
 

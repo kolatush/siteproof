@@ -121,7 +121,7 @@ describe("Support tickets", () => {
       "Status update on your support ticket", "Your support ticket is resolved", "Your support ticket is closed",
     ]);
     const [last] = (await db.select().from(schema.outbox).where(eq(schema.outbox.to, "tunde@x.test")).orderBy(desc(schema.outbox.createdAt)).limit(1));
-    expect(last.body).toMatch(/Hello Tunde,[\s\S]*Ticket: TKT-\d+[\s\S]*Status: Closed[\s\S]*under Support/);
+    expect(last.body).toMatch(/Hi Tunde,[\s\S]*Ticket: TKT-\d+[\s\S]*Status: Closed[\s\S]*under Support/);
     // Account holders get the email once, not also through the in-app notification.
     expect((await db.select().from(schema.notifications).where(eq(schema.notifications.userId, other.id))).filter((n) => n.text.includes(no)).every((n) => !n.channels.includes("Email"))).toBe(true);
 
