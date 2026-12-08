@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminShell } from "@/components/AdminShell";
-import { Bars, Notes, Pid, pidHref, STAGE, Tile } from "@/components/ui";
+import { Bars, Clip, Notes, Pid, pidHref, STAGE, Tile } from "@/components/ui";
 import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES, can } from "@/lib/rbac";
 import { notesFor } from "@/lib/queries";
@@ -74,9 +74,9 @@ export default async function Page() {
       <Bars rows={BUCKETS.map(([l, k]) => [l, ss.filter((s) => k.includes(s.status)).length] as [string, number])} hi={(l) => ["SiteProof review", "Disputed or on hold", "Approved, releasing"].includes(l)} links={(l) => (prj ? `/admin/projects?sg=${BUCKETS.find((b) => b[0] === l)![2]}` : null)} /></section>,
     progress: <section className="card" key="progress"><h2>Project progress</h2><p className="sm mute">Stages paid out of each project&apos;s total.</p>
       <Bars rows={ps.filter((p) => p.status !== "rejected").map((p) => { const m = ss.filter((s) => s.projectId === p.id); return [p.code, m.length ? Math.round((m.filter((s) => s.status === "paid").length / m.length) * 100) : 0] as [string, number]; })} max={100} fmt={(v) => `${v}%`} links={(l) => { const p = ps.find((x) => x.code === l); return p && prj ? `/admin/projects/${p.id}` : null; }} />
-      <div style={{ marginTop: 8 }}>{ps.filter((p) => p.status !== "rejected").map((p) => { const c = cur(p.id); return <div className="kv" key={p.id}><span><Pid code={p.code} href={pidHref("admin", p.id)} /> {p.name}</span><span>{p.status === "submitted" ? "Awaiting acceptance" : c ? STAGE[c.status][0] : "Complete"}</span></div>; })}</div></section>,
+      <div style={{ marginTop: 8 }}>{ps.filter((p) => p.status !== "rejected").map((p) => { const c = cur(p.id); return <div className="kv" key={p.id}><span style={{ minWidth: 0, whiteSpace: "nowrap" }}><Pid code={p.code} href={pidHref("admin", p.id)} /> <Clip t={p.name} /></span><span className="sm" style={{ whiteSpace: "nowrap" }}>{p.status === "submitted" ? "Awaiting acceptance" : c ? STAGE[c.status][0] : "Complete"}</span></div>; })}</div></section>,
     activity: <section className="card" key="activity"><h2>{R === "finance" ? "Recent financial activity" : R === "project" ? "Recent project activity" : "Recent activity"}</h2>
-      {act.length ? act.map((x) => <div className="kv" key={x.id}><span><b>{x.action}</b><span className="mute" style={{ display: "block" }}>{x.actorLabel}{x.detail ? " · " + x.detail : ""}</span></span><span className="mute num">{when(x.at)}</span></div>) : <p className="sm mute">No activity yet.</p>}
+      {act.length ? act.map((x) => <div className="kv" key={x.id}><span style={{ minWidth: 0 }}><b>{x.action}</b><span className="mute clip" style={{ display: "block", maxWidth: "100%" }} title={`${x.actorLabel}${x.detail ? " · " + x.detail : ""}`}>{x.actorLabel}{x.detail ? " · " + x.detail : ""}</span></span><span className="mute num">{when(x.at)}</span></div>) : <p className="sm mute">No activity yet.</p>}
       {can(R, "audit") ? <Link className="btn alt" href="/admin/audit" style={{ marginTop: 10 }}>Full audit log</Link> : null}</section>,
     quality: <section className="card" key="quality"><h2>Inspector quality scores</h2><p className="sm mute">On-time rate minus penalties for disputes and spot-check mismatches.</p>
       <Bars rows={quality.map((x) => [x.u.name, x.stats.score] as [string, number])} max={100} links={() => (can(R, "inspectors") ? "/admin/inspectors/quality" : null)} /></section>,

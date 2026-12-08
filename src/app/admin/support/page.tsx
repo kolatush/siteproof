@@ -5,10 +5,10 @@ import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { LogCaseForm } from "@/components/LogCaseForm";
 import { StatusChip, TicketThread } from "@/components/Support";
-import { Chip, Pid, pidHref } from "@/components/ui";
+import { Chip, Clip, Pid, pidHref } from "@/components/ui";
 import { adminReplyAction } from "@/app/actions";
 import { TicketProps } from "@/components/TicketProps";
-import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, REQUESTER_KINDS, STATUSES, allTickets, isOpen, raisedHow, replyBy, ticketEmails, late, targets, ticketFor, ticketNo, type Category, type Ticket } from "@/domain/support";
+import { CATEGORIES, CHANNELS, PRIORITIES, REOPEN_DAYS, REQUESTER_KINDS, STATUSES, allTickets, isOpen, raisedHow, replyBy, ticketEmails, late, targets, ticketFor, ticketNo, type Ticket } from "@/domain/support";
 import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES, can } from "@/lib/rbac";
 import { allProjects } from "@/lib/queries";
@@ -64,19 +64,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Q> 
           {sel("who", "Assigned to", [["all", "Anyone"], ["me", "Me"], ["none", "Nobody yet"], ...admins.filter((x) => x.id !== a.id).map((x) => [x.id, x.name] as [string, string])])}
           <button className="btn alt">Filter</button>
         </form>
-        {list.length ? <div className="scroll"><table><thead><tr><th>Ticket</th><th>Requester</th><th>Channel</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Target</th><th /></tr></thead><tbody>
+        {list.length ? <div className="scroll"><table className="stack list"><thead><tr><th>Ticket</th><th>Subject</th><th>Requester</th><th>Priority</th><th>Status</th><th>Assigned</th><th>Target</th><th /></tr></thead><tbody>
           {list.map((t) => {
             const l = late(t), g = targets(t), as = people.find((u) => u.id === t.assigneeId);
             return (
               <tr key={t.id} className={open?.t.id === t.id ? "sel" : ""}>
-                <td data-l="Ticket"><b>{t.subject}</b><div className="sm mute">{ticketNo(t)} · {CATEGORIES[t.category as Category] ?? t.category}{P(t.projectId) ? ` · ${P(t.projectId)!.code}` : ""}</div></td>
-                <td data-l="Requester" className="sm">{t.requesterName}<div className="mute">{REQUESTER_KINDS[t.requesterKind as keyof typeof REQUESTER_KINDS]}</div></td>
-                <td data-l="Channel" className="sm">{CHANNELS[t.channel]}</td>
+                <td data-l="Ticket" className="sm num">{ticketNo(t)}</td>
+                <td data-l="Subject" className="g" style={{ fontWeight: 700 }}><Clip t={t.subject} /></td>
+                <td data-l="Requester" className="sm g"><Clip t={t.requesterName} w="n" title={`${t.requesterName} · ${REQUESTER_KINDS[t.requesterKind as keyof typeof REQUESTER_KINDS]} · ${CHANNELS[t.channel]}`} /></td>
                 <td data-l="Priority"><Chip c={t.priority === "urgent" || t.priority === "high" ? "hold" : ""}>{PRIORITIES[t.priority][0]}</Chip></td>
                 <td data-l="Status"><StatusChip t={t} /></td>
-                <td data-l="Assigned" className="sm">{as ? as.name : <span className="bad">Nobody yet</span>}</td>
+                <td data-l="Assigned" className="sm g">{as ? <Clip t={as.name} w="n" /> : <span className="bad">Nobody yet</span>}</td>
                 <td data-l="Target" className="sm">{!isOpen(t) ? <span className="mute">Done</span> : l.respond ? <span className="bad">First reply overdue</span> : l.resolve ? <span className="bad">Resolution overdue</span> : !t.firstResponseAt ? `Reply by ${when(g.respond)}` : `Resolve by ${when(g.resolve)}`}</td>
-                <td data-l=""><Link className="btn alt small" href={href({ t: t.id })}>Open</Link></td>
+                <td data-l=""><Link className="btn alt small rowgo" href={href({ t: t.id })}>Open</Link></td>
               </tr>
             );
           })}

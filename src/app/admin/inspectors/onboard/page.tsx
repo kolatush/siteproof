@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { Chip } from "@/components/ui";
+import { Chip, Clip } from "@/components/ui";
 import { inviteInspectorAction, useApplicationAction, validateInspectorAction } from "@/app/actions";
 import { db, schema } from "@/db";
 import { eq } from "drizzle-orm";
@@ -31,14 +31,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
       </section> : null}
       <section className="card"><h2>Waiting to finish onboarding</h2>
         <p className="sm mute">Invited inspectors choose a username and password and submit their details. Validate them once the checks are done; only then can they sign in.</p>
-        {queue.length ? <div className="scroll"><table className="stack"><thead><tr><th>Inspector</th><th>Type</th><th>Status</th><th>Details submitted</th><th /></tr></thead><tbody>
+        {queue.length ? <div className="scroll"><table className="stack list"><thead><tr><th>Inspector</th><th>Email</th><th>Type</th><th>Status</th><th>Details submitted</th><th /></tr></thead><tbody>
           {queue.map(({ u, p, creds }) => (
             <tr key={u.id}>
-              <td data-l="Inspector">{u.name}<div className="sm mute">{u.email}</div></td>
-              <td data-l="Type" className="sm">{p?.inspectorType}{p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}</td>
+              <td data-l="Inspector" className="g"><Clip t={u.name} w="n" /></td>
+              <td data-l="Email" className="sm g"><Clip t={u.email} /></td>
+              <td data-l="Type" className="sm g"><Clip t={`${p?.inspectorType ?? ""}${p?.corenNumber ? ` · COREN ${p.corenNumber}` : ""}`} w="n" /></td>
               <td data-l="Status"><Chip c={INS_ST[u.status][1]}>{INS_ST[u.status][0]}</Chip></td>
               <td data-l="Submitted" className="sm">{p?.submittedAt ? `${when(p.submittedAt)} · ${creds.length} credential file${creds.length === 1 ? "" : "s"}` : "Not yet"}</td>
-              <td><div className="row" style={{ gap: 6 }}><Link className="btn small alt" href={`/admin/inspectors/${u.id}`}>Profile</Link>{u.status === "pending" ? <ActionForm action={validateInspectorAction} hidden={{ id: u.id }}><Submit small>Validate</Submit></ActionForm> : null}</div></td>
+              <td><div className="row" style={{ gap: 6 }}><Link className="btn small alt rowgo" href={`/admin/inspectors/${u.id}`}>Profile</Link>{u.status === "pending" ? <ActionForm action={validateInspectorAction} hidden={{ id: u.id }}><Submit small>Validate</Submit></ActionForm> : null}</div></td>
             </tr>
           ))}
         </tbody></table></div> : <p className="mute">Nobody is waiting.</p>}

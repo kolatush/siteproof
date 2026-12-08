@@ -2,7 +2,7 @@ import { desc, isNull, like } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
-import { Chip, Pid, pidHref } from "@/components/ui";
+import { Chip, Clip, Pid, pidHref } from "@/components/ui";
 import { connectArchiveAction, copyArchiveAction, disconnectArchiveAction, saveArchiveAction } from "@/app/actions";
 import { ARCHIVE_FOLDERS, archiveBase, archiveItems, projectFolder, storageSettings } from "@/domain/agreements";
 import { requireAdmin } from "@/lib/adminGuard";
@@ -88,12 +88,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ p
 
       <section className="card">
         <h2>Projects in the archive</h2>
-        <div className="scroll"><table className="stack"><thead><tr><th>Project ID</th><th>Folder</th><th className="r">Files</th><th /></tr></thead><tbody>
+        <div className="scroll"><table className="stack list"><thead><tr><th>Project ID</th><th>Project</th><th>Folder</th><th className="r">Files</th><th /></tr></thead><tbody>
           {rows.map(({ p, items, n }) => (
-            <tr key={p.id}><td data-l="Project ID"><Pid code={p.code} href={pidHref("admin", p.id)} /><div className="sm mute">{p.name}</div></td>
-              <td data-l="Folder" className="sm">{on ? [...archiveBase(s), projectFolder(s, p)].join(" › ") : <span className="mute">Not connected</span>}</td>
+            <tr key={p.id}><td data-l="Project ID"><Pid code={p.code} href={pidHref("admin", p.id)} /></td>
+              <td data-l="Project" className="g"><Clip t={p.name} /></td>
+              <td data-l="Folder" className="sm g">{on ? <Clip t={[...archiveBase(s), projectFolder(s, p)].join(" › ")} /> : <span className="mute">Not connected</span>}</td>
               <td data-l="Files" className="r num">{on ? `${n} of ${items.length}` : items.length}</td>
-              <td data-l=""><a className="btn alt small" href={sel?.p.id === p.id ? "/admin/storage" : `/admin/storage?p=${p.id}#files`}>{sel?.p.id === p.id ? "Close" : "Files"}</a></td></tr>
+              <td data-l=""><a className="btn alt small rowgo" href={sel?.p.id === p.id ? "/admin/storage" : `/admin/storage?p=${p.id}#files`}>{sel?.p.id === p.id ? "Close" : "Files"}</a></td></tr>
           ))}
         </tbody></table></div>
         {sel ? (

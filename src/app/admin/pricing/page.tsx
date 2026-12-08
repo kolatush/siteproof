@@ -1,6 +1,7 @@
 import { desc, like } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { AdminShell } from "@/components/AdminShell";
+import { Clip } from "@/components/ui";
 import { PricingForm } from "@/components/SettingsForms";
 import { currentPrices } from "@/domain/settings";
 import { requireAdmin } from "@/lib/adminGuard";
@@ -26,8 +27,8 @@ export default async function Page() {
         <PricingForm plans={plans} projects={ps.length} />
       </section>
       <section className="card"><h2>Price changes</h2>
-        {log.length ? <div className="scroll"><table><thead><tr><th>When</th><th>By</th><th>Detail</th></tr></thead><tbody>
-          {log.map((l) => <tr key={l.id}><td data-l="When" className="sm num">{when(l.at)}</td><td data-l="By" className="sm">{l.actorLabel}</td><td data-l="Detail" className="sm">{l.detail}</td></tr>)}
+        {log.length ? <div className="scroll"><table className="list"><thead><tr><th>When</th><th>By</th><th>Detail</th></tr></thead><tbody>
+          {log.map((l) => <tr key={l.id}><td data-l="When" className="sm num">{when(l.at)}</td><td data-l="By" className="sm">{l.actorLabel}</td><td data-l="Detail" className="sm g"><Clip t={l.detail} w="w" /></td></tr>)}
         </tbody></table></div> : <p className="sm mute">No changes yet. Prices are the defaults.</p>}
       </section>
     </AdminShell>
