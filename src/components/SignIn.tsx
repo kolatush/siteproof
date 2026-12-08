@@ -9,13 +9,14 @@ const RT: Record<string, string> = { owner: "Owner", contractor: "Contractor", a
 export const AppIcon = ({ size = 52 }: { size?: number }) => <img className="appicon" src="/siteproof-app-icon.svg" alt="" width={size} height={size} style={{ display: "block", margin: "4px 0 12px", borderRadius: size * 0.225 }} />;
 
 /* Same card as the prototype: app icon, "Sign in", account type, full-width button, links centred underneath. */
-export function SignIn({ kind, idleText = "5 minutes" }: { kind: string; idleText?: string }) {
+export function SignIn({ kind, idleText = "5 minutes", notice }: { kind: string; idleText?: string; notice?: string }) {
   const insp = kind === "inspector";
   const [inv, setInv] = useState({ pid: "", code: "" });
   return (
     <section className="card signcard">
       <AppIcon />
       <h1 className="signh">Sign in</h1>
+      {notice ? <div className="alert err" role="status">{notice}</div> : null}
       <p className="sm mute">{insp ? `For SiteProof inspectors. You're signed out after ${idleText} without activity.` : `${RT[kind]} account · two-step verification`}</p>
       <ActionForm action={signInAction} hidden={{ kind }}>
         <div className="field"><label htmlFor="id">{insp ? "Username" : "Email"}</label><input id="id" name="id" autoComplete="username" required /></div>

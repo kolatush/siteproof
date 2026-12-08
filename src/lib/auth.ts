@@ -63,7 +63,7 @@ async function failedSignIn(u: Row): Promise<string> {
   return lockMessage({ locked: true, by: "fails", until });
 }
 
-/** Inspector app inactivity limit in seconds: the Super admin's setting, or the default. */
+/** Inactivity limit in seconds for every account (owners, contractors, admins and the inspector app): the Super admin's setting, or the default. */
 export async function inspectorIdleSeconds() {
   const [r] = await db.select().from(schema.appSettings).where(eq(schema.appSettings.key, INSPECTOR_IDLE_KEY));
   return typeof r?.value === "number" ? r.value : INSPECTOR_IDLE_SECONDS;
@@ -76,7 +76,7 @@ async function startSession(user: Row, how: string) {
     id: sha(token),
     userId: user.id,
     expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000),
-    idleSeconds: user.kind === "inspector" ? await inspectorIdleSeconds() : null,
+    idleSeconds: await inspectorIdleSeconds(),
   });
   await db.update(schema.users).set({ lastSignInAt: new Date(), failedSignIns: 0, lockedUntil: null }).where(eq(schema.users.id, user.id));
   await audit(db, user, "Signed in", how);
@@ -147,14 +147,16 @@ export async function verifyLoginCode(pending: string | undefined, code: string)
   return { token: await startSession(u, "Password and two-step code"), kind: u.kind };
 }
 
-/** Resolve a session token. Inspector sessions end after the inactivity limit stored on the session. */
+/** Resolve a session token. Every session ends after the inactivity limit stored on it (sessions started before
+ *  the limit covered every account have none stored, so they use the default). */
 export async function userForToken(token: string | undefined, touch = true): Promise<User | null> {
   if (!token) return null;
   const id = sha(token);
   const [s] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, id));
   if (!s) return null;
   const now = Date.now();
-  if (s.expiresAt.getTime() < now || (s.idleSeconds && now - s.lastSeenAt.getTime() > s.idleSeconds * 1000)) {
+  const idle = s.idleSeconds ?? INSPECTOR_IDLE_SECONDS;
+  if (s.expiresAt.getTime() < now || now - s.lastSeenAt.getTime() > idle * 1000) {
     await db.delete(schema.sessions).where(eq(schema.sessions.id, id));
     return null;
   }
