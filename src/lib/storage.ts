@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db, schema } from "@/db";
+import { uploadBytes } from "@/lib/services";
 
 /* STORAGE=db keeps files in Postgres (works on Vercel). STORAGE=disk writes to UPLOAD_DIR. Swap for S3/R2 in production. */
 const MODE = process.env.STORAGE ?? (process.env.VERCEL ? "db" : "disk");
@@ -28,7 +29,7 @@ export async function saveUpload(file: File) {
 export async function readUpload(key: string): Promise<Buffer | null> {
   if (!/^[\w-]+\.(jpg|png|webp|mp4|mov|pdf|doc|docx)$/.test(key)) return null;
   const [row] = await db.select().from(schema.uploads).where(eq(schema.uploads.key, key));
-  if (row) return Buffer.from(row.data, "base64");
+  if (row) return uploadBytes(row);
   try {
     return await readFile(path.join(ROOT, key));
   } catch {

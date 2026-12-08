@@ -4,12 +4,12 @@
    - agreementFile(): the PDF for anyone allowed to download it (the project's owner and contractor, and every admin).
    - Archive (Google Drive): the Super admin connects it and chooses what is copied; files are copied once each. */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, like, notLike, sql } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { agreementPdf, type Terms } from "@/lib/agreementPdf";
 import { fail } from "@/lib/errors";
 import { fd, ngn } from "@/lib/format";
-import { archiveMode, services } from "@/lib/services";
+import { archiveMode, services, uploadBytes } from "@/lib/services";
 import { DriveError } from "@/lib/services/gdrive";
 import { N } from "@/lib/notices/catalog";
 import { inAppText } from "@/lib/notices/render";
@@ -152,7 +152,7 @@ export async function storageSettings(): Promise<StorageSettings> {
 export const archiveBase = (s: StorageSettings) => [s.space === "shared" ? s.spaceName : "My Drive", s.root];
 export const projectFolder = (s: StorageSettings, p: Pick<Project, "code" | "name">) => (s.pattern === "code" ? p.code : `${p.code} ${p.name}`).replace(/[\\/:*?"<>|]/g, "-");
 
-type Item = { key: string; folder: string; name: string; mime: string; load: () => Promise<Buffer | null> };
+type Item = { key: string; folder: string; name: string; mime: string; upload?: string; load: () => Promise<Buffer | null> };
 /** Everything that belongs in a project's archive folder. */
 export async function archiveItems(p: Project): Promise<Item[]> {
   const items: Item[] = [];
@@ -169,7 +169,7 @@ export async function archiveItems(p: Project): Promise<Item[]> {
       load: async () => Buffer.from([`${p.code} ${p.name}`, `${stageName(i.stageId)} - ${kind} report`, `Verdict: ${i.verdict ?? "-"}`, `Submitted: ${i.submittedAt?.toISOString() ?? "-"}`,
         `Published: ${i.publishedAt?.toISOString() ?? "-"}`, `Location: ${i.lat ?? "-"}, ${i.lng ?? "-"}`, "", i.notes ?? ""].join("\n")) });
     media.filter((m) => m.inspectionId === i.id).forEach((m, j) => items.push({ key: `${p.id}/media/${m.id}`, folder: "photos",
-      name: `${stageName(i.stageId)} - ${m.kind} ${j + 1}.${m.fileKey.split(".").pop()}`, mime: m.kind === "video" ? "video/mp4" : "image/jpeg", load: () => readFile(m.fileKey) }));
+      name: `${stageName(i.stageId)} - ${m.kind} ${j + 1}.${m.fileKey.split(".").pop()}`, mime: m.kind === "video" ? "video/mp4" : "image/jpeg", upload: m.fileKey, load: () => readFile(m.fileKey) }));
   }
   const fees = await db.select().from(schema.fees).where(eq(schema.fees.projectId, p.id));
   for (const f of fees) items.push({ key: `${p.id}/fee/${f.id}`, folder: "payments", name: `${f.label}${f.ref ? " - " + f.ref : ""}.txt`, mime: "text/plain",
@@ -181,7 +181,7 @@ export async function archiveItems(p: Project): Promise<Item[]> {
 }
 async function readFile(key: string): Promise<Buffer | null> {
   const [row] = await db.select().from(schema.uploads).where(eq(schema.uploads.key, key));
-  if (row) return Buffer.from(row.data, "base64");
+  if (row) return uploadBytes(row);
   try { const fs = await import("node:fs/promises"), path = await import("node:path"); return await fs.readFile(path.join(process.env.UPLOAD_DIR ?? path.join(process.cwd(), "uploads"), key)); } catch { return null; }
 }
 
@@ -211,6 +211,42 @@ export async function syncArchive(projectId?: string): Promise<number> {
     }
   }
   await db.update(schema.storageSettings).set({ lastSyncAt: new Date() }).where(eq(schema.storageSettings.id, "main"));
+  if (s.offload) await offloadUploads();
+  return n;
+}
+
+/* Free up app storage: once a photo or video is really in Drive and Drive's checksum matches ours,
+   delete SiteProof's copy and keep the Drive file id. The app then streams it from Drive behind SiteProof sign-in. */
+export async function offloadUploads(): Promise<number> {
+  if (!archiveMode().live) return 0;
+  const rows = await db.select({ key: schema.uploads.key, data: schema.uploads.data, ref: schema.archiveFiles.externalRef })
+    .from(schema.archiveFiles)
+    .innerJoin(schema.inspectionMedia, sql`${schema.archiveFiles.itemKey} = ${schema.archiveFiles.projectId}::text || '/media/' || ${schema.inspectionMedia.id}::text`)
+    .innerJoin(schema.uploads, eq(schema.uploads.key, schema.inspectionMedia.fileKey))
+    .where(and(isNotNull(schema.uploads.data), isNotNull(schema.archiveFiles.externalRef), notLike(schema.archiveFiles.externalRef, "GD-F-%")));
+  let n = 0;
+  for (const r of rows) {
+    const buf = Buffer.from(r.data!, "base64");
+    let remote: string | null = null;
+    try { remote = await services.archive.md5(r.ref!); } catch (e) { console.error("Drive checksum failed", e); continue; }
+    if (!remote || remote !== createHash("md5").update(buf).digest("hex")) continue;
+    await db.update(schema.uploads).set({ data: null, driveId: r.ref, size: buf.length }).where(and(eq(schema.uploads.key, r.key), isNotNull(schema.uploads.data)));
+    n++;
+  }
+  return n;
+}
+
+/** Copy files kept only in Drive back into SiteProof (before disconnecting Drive). */
+export async function restoreUploads(): Promise<number> {
+  const rows = await db.select({ key: schema.uploads.key, driveId: schema.uploads.driveId }).from(schema.uploads).where(and(isNull(schema.uploads.data), isNotNull(schema.uploads.driveId)));
+  let n = 0;
+  for (const r of rows) {
+    let buf: Buffer | null = null;
+    try { buf = await services.archive.download(r.driveId!); } catch (e) { if (!(e instanceof DriveError)) throw e; fail(`${n ? `${n} file${n === 1 ? "" : "s"} copied back, then ` : ""}Google Drive stopped: ${e.message}`); }
+    if (!buf) return fail("Files kept only in Drive can't be copied back while the Google key is missing. Add GOOGLE_SERVICE_ACCOUNT_JSON in Vercel first.");
+    await db.update(schema.uploads).set({ data: buf.toString("base64"), driveId: null, size: null }).where(eq(schema.uploads.key, r.key));
+    n++;
+  }
   return n;
 }
 /** Copy new files straight away when automatic copying is on. Never blocks the action that triggered it. */
@@ -231,7 +267,7 @@ export async function connectArchive(actor: User | null, input: { account: strin
   return syncArchive();
 }
 
-export async function saveArchiveSettings(actor: User | null, input: { root: string; pattern: string; folders: string[]; autoCopy: boolean; shareWithParties: boolean }) {
+export async function saveArchiveSettings(actor: User | null, input: { root: string; pattern: string; folders: string[]; autoCopy: boolean; shareWithParties: boolean; offload?: boolean }) {
   const a = requireCap(actor, "storage");
   const s = await storageSettings(), root = input.root.trim();
   if (root.length < 2) fail("Name the archive folder");
@@ -243,11 +279,13 @@ export async function saveArchiveSettings(actor: User | null, input: { root: str
   for (const [k, l] of ARCHIVE_FOLDERS) if (folders.includes(k) !== s.folders.includes(k)) ch.push(`${l} ${folders.includes(k) ? "on" : "off"}`);
   if (input.autoCopy !== s.autoCopy) ch.push(`automatic copy ${input.autoCopy ? "on" : "off"}`);
   if (input.shareWithParties !== s.shareWithParties) ch.push(`read-only sharing with owner and contractor ${input.shareWithParties ? "on" : "off"}`);
+  const offload = input.offload ?? s.offload;
+  if (offload !== s.offload) ch.push(`free up app storage ${offload ? "on" : "off"}`);
   if (!ch.length) return "No changes to save";
   await db.transaction(async (tx) => {
     // A new folder or naming scheme means a fresh copy in the new place.
     if (root !== s.root || pattern !== s.pattern) await tx.delete(schema.archiveFiles);
-    await tx.update(schema.storageSettings).set({ root, pattern, folders, autoCopy: input.autoCopy, shareWithParties: input.shareWithParties, updatedAt: new Date() }).where(eq(schema.storageSettings.id, "main"));
+    await tx.update(schema.storageSettings).set({ root, pattern, folders, autoCopy: input.autoCopy, shareWithParties: input.shareWithParties, offload, updatedAt: new Date() }).where(eq(schema.storageSettings.id, "main"));
     await audit(tx, a, "Archive settings changed", ch.join(" · "));
   });
   await autoArchive();
@@ -258,10 +296,11 @@ export async function disconnectArchive(actor: User | null) {
   const a = requireCap(actor, "storage");
   const s = await storageSettings();
   if (s.provider === "none") fail("The archive isn't connected");
+  const back = await restoreUploads();
   await db.transaction(async (tx) => {
     await tx.delete(schema.archiveFiles);
     await tx.update(schema.storageSettings).set({ provider: "none", account: null, connectedBy: null, connectedAt: null, lastSyncAt: null, updatedAt: new Date() }).where(eq(schema.storageSettings.id, "main"));
-    await audit(tx, a, "Document archive disconnected", `Google Drive · ${s.account}. Files already copied stay in Drive.`);
+    await audit(tx, a, "Document archive disconnected", `Google Drive · ${s.account}. Files already copied stay in Drive.${back ? ` ${back} file${back === 1 ? "" : "s"} kept only in Drive copied back into SiteProof first.` : ""}`);
   });
 }
 

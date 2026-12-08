@@ -1,7 +1,7 @@
 /* External services behind small interfaces. Each has a "mock" adapter used until a real provider is signed.
    To go live, add an adapter (e.g. escrow/partner.ts) and select it with the matching *_PROVIDER env var. */
 import { randomBytes } from "node:crypto";
-import { DriveError, findSharedDrive, resetDriveCache, serviceKey, uploadToDrive } from "./gdrive";
+import { DriveError, downloadFromDrive, driveMd5, findSharedDrive, resetDriveCache, serviceKey, uploadToDrive } from "./gdrive";
 import { db, schema } from "@/db";
 import { LOGO_CID, LOGO_PNG_BASE64 } from "@/lib/notices/logo";
 
@@ -30,6 +30,10 @@ export interface MessageProvider {
 export interface ArchiveProvider {
   connect(input: { account: string; space: "shared" | "my"; spaceName: string }): Promise<{ ok: boolean; ref: string; reason?: string }>;
   upload(input: { path: string[]; name: string; mime: string; content: Buffer }): Promise<{ ref: string }>;
+  /** A copied file's bytes, or null when copies are simulated. */
+  download(ref: string): Promise<Buffer | null>;
+  /** A copied file's MD5, or null when copies are simulated (so nothing is ever removed from the app). */
+  md5(ref: string): Promise<string | null>;
 }
 
 const mockEscrow: EscrowProvider = {
@@ -140,6 +144,8 @@ const mockArchive: ArchiveProvider = {
   async upload() {
     return { ref: ref("GD-F") };
   },
+  async download() { return null; },
+  async md5() { return null; },
 };
 
 /* Live Google Drive when GOOGLE_SERVICE_ACCOUNT_JSON is set: the service account must be a Content manager of the Shared drive. */
@@ -157,7 +163,16 @@ const googleArchive = (k: NonNullable<ReturnType<typeof serviceKey>>): ArchivePr
   async upload(input) {
     return { ref: await uploadToDrive(k, input) };
   },
+  download: (id) => downloadFromDrive(k, id),
+  md5: (id) => driveMd5(k, id),
 });
+
+/** The bytes of an upload row: from the database, or from Google Drive once the app copy was removed. */
+export async function uploadBytes(row: { data: string | null; driveId: string | null }): Promise<Buffer | null> {
+  if (row.data != null) return Buffer.from(row.data, "base64");
+  if (!row.driveId) return null;
+  try { return await services.archive.download(row.driveId); } catch (e) { console.error("Drive download failed", e); return null; }
+}
 
 /** Whether the archive really uploads to Google Drive, and the address to add to the Shared drive. */
 export function archiveMode(): { live: boolean; serviceEmail: string | null } {
