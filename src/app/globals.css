@@ -286,6 +286,8 @@ html:has(.phone-login) .powered{margin:6px auto 8px;padding-top:0;font-size:.75r
 .pop.bellpop{width:min(420px,92vw);max-height:min(70vh,560px);overflow:auto}
 .bellpop h3{margin:0 0 4px;font-size:1rem}
 .bellnote{margin:8px 0}
+.bellgo{display:block;color:inherit;text-decoration:none;border-radius:0 8px 8px 0;border-left-color:var(--line)}.bellgo:hover,.bellgo:focus-visible{background:var(--bg)}
+.bellgo.unread{border-left-color:var(--pin)}.bellwhere{color:var(--pin);font-weight:600;font-size:.8rem;margin-top:2px}.newdot{color:var(--pin)}
 .ptitle h1{margin:0}.ptitle .sm{display:block;margin-top:2px}
 .pbar{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:6px 0 2px}.pbar i{display:block;height:100%;background:var(--seaink)}
 /* Dashboards: cards flow into up to three balanced columns, without the gaps a row grid leaves */

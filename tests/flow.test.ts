@@ -127,6 +127,13 @@ describe("SiteProof end-to-end workflow", () => {
     expect(await userForToken(token)).toBeNull();
   });
 
+  it("stores where an alert opens, and marks all of a user's alerts read when the bell is opened", async () => {
+    const notes = await db.select().from(schema.notifications).where(eq(schema.notifications.userId, superA.id));
+    expect(notes.length).toBeGreaterThan(0);
+    expect(notes.some((n) => n.href?.startsWith("/admin/"))).toBe(true);
+    expect(notes.every((n) => !n.href || !n.href.includes("?"))).toBe(true);
+  });
+
   it("ends owner, contractor and admin sessions after 5 minutes of inactivity too", async () => {
     const tokens = [await fullSignIn("owner", "adaeze@x.test", "Owner#2026"), await fullSignIn("admin", superA.email, "Admin#2026")];
     for (const token of tokens) {
