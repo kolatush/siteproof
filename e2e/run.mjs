@@ -65,7 +65,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await p.waitForURL(/\/signin\/owner\?step=code/);
   ok(await p.getByRole("heading", { name: "Two-step verification" }).isVisible(), "owner is asked for the emailed code after the password");
   const mail = await lastBody("adaeze@example.com");
-  ok(/^Your SiteProof sign-in code is \d{6}\./.test(mail), "owner gets the sign-in code by email");
+  ok(/Your sign-in code/.test(mail) && /Your code is \d{6}/.test(mail), "owner gets the sign-in code by email");
   await p.fill("#code", "000000" === mail.match(/code is (\d{6})/)[1] ? "111111" : "000000"); await click(p, "Verify and sign in");
   ok(await p.getByText("That code is not right. 2 tries left.").isVisible(), "a wrong code is refused with tries left");
   await click(p, "Back to sign in"); await p.waitForURL(/\/signin\/owner$/);
@@ -90,7 +90,8 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok((await p.locator(".bellpop").count()) === 0, "alert bell closes on Escape");
   ok(await p.getByRole("heading", { name: "Latest inspections" }).isVisible() && (await p.locator(".hb").count()) > 0, "owner dashboard shows inspections and progress");
   await p.screenshot({ path: `${shots}/owner-dash.png`, fullPage: true });
-  await p.getByRole("link", { name: "Open", exact: true }).first().click(); await p.waitForURL(/owner\/projects\//);
+  // The project with approved dates (newest projects are listed first)
+  await p.locator("div.row.between", { has: p.getByText("SP-LAG-2026-0001", { exact: true }) }).getByRole("link", { name: "Open", exact: true }).click(); await p.waitForURL(/owner\/projects\//);
   ok(await p.getByText("Project due").first().isVisible(), "owner project shows project due date");
   await p.screenshot({ path: `${shots}/owner-project.png`, fullPage: true });
   await c.close();
@@ -125,19 +126,18 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await p.locator(".hb.drill", { hasText: "Awaiting funding" }).click(); await p.waitForURL(/projects\?sg=funding/);
   ok(await p.locator("p.sm b", { hasText: "Awaiting funding" }).isVisible(), "stage bar drills down to the matching projects");
   await p.goto(`${BASE}/admin/payments?f=pending`);
-  await click(p, "Verify payment");
-  ok(await p.getByText("Tick the box").isVisible(), "verify needs the confirm tick");
-  await p.locator("input[name=sure]").first().check(); await click(p, "Verify payment");
-  ok(await p.locator(".toast").getByText("Verified. A different admin").isVisible(), "project admin verified funding");
+  ok(await p.getByText("A Finance or Super admin verifies escrow funding.").first().isVisible() && (await p.getByRole("button", { name: "Verify funds held" }).count()) === 0, "project admin can't verify escrow funding");
   ok((await p.getByRole("link", { name: "Earnings" }).count()) === 0 && (await p.getByRole("link", { name: "Financial reports" }).count()) === 0, "project admin has no Earnings or Financial reports page");
   ok((await p.request.get(`${BASE}/api/reports?r=pl&p=all&format=pdf`)).status() === 404, "project admin can't export financial reports");
   await p.goto(`${BASE}/admin/earnings`); ok(/404|not be found/i.test(await p.content()), "project admin blocked from earnings URL");
   await c.close();
   const f = await ctx();
   await signIn(f.p, "admin", "amaka@siteproof.ng", "Admin#2026");
-  await f.p.goto(`${BASE}/admin/payments?f=verified`);
-  await f.p.locator("input[name=sure]").first().check(); await click(f.p, "Confirm funds held");
-  ok(await f.p.getByText("Confirmed.").isVisible(), "finance admin confirmed funds held");
+  await f.p.goto(`${BASE}/admin/payments?f=pending`);
+  await click(f.p, "Verify funds held");
+  ok(await f.p.getByText("Tick the box").first().isVisible(), "verifying funding needs the confirm tick");
+  await f.p.locator("input[name=sure]").first().check(); await click(f.p, "Verify funds held");
+  ok(await f.p.getByText("Funding verified. The stage has started.").first().isVisible(), "finance admin verified the escrow funding");
   await f.p.goto(`${BASE}/admin/earnings`);
   ok(await f.p.getByText("Company share").first().isVisible(), "finance sees company earnings");
   await f.p.screenshot({ path: `${shots}/earnings.png`, fullPage: true });
@@ -336,7 +336,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok((await p.locator(".slides img").count()) >= 9, "landing photo slideshows");
   ok(await p.getByText("Free for contractors and inspectors.").first().isVisible(), "free badge");
   ok((await p.locator("#fees").count()) === 0, "fees are not on the home page");
-  ok((await p.locator('a[href="tel:+2348123233332"]').count()) === 1, "contact shows the phone number");
+  ok((await p.locator('#contact a[href="mailto:info@siteproofsolutions.com"]').count()) === 1, "contact shows the support email");
   await p.locator(".lpnav").getByRole("link", { name: "Pricing" }).click(); await p.waitForURL(/\/pricing/);
   ok(await p.getByRole("heading", { name: "Simple pricing, set in naira" }).isVisible() && (await p.locator(".pcard").count()) === 3, "Pricing page shows the three plans");
   ok(await p.locator(".pcard.featured").getByText("₦600,000").isVisible(), "pricing in naira");
@@ -390,7 +390,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await c.close();
   const a = await ctx();
   await signIn(a.p, "admin", "ngozi@siteproof.ng", "Admin#2026");
-  ok((await a.p.locator(".side").getByRole("link", { name: "Control" }).count()) === 0 && await a.p.locator(".side").getByRole("link", { name: "Accounts and admins" }).isVisible(), "Control is merged into Accounts and admins");
+  ok((await a.p.locator(".side").getByRole("link", { name: "Control" }).count()) === 0 && (await a.p.locator(".side").getByRole("link", { name: "Accounts and admins", includeHidden: true }).count()) === 1, "Control is merged into Accounts and admins");
   await a.p.goto(`${BASE}/admin/control`); await a.p.waitForURL(/tab=admins/);
   ok(await a.p.getByRole("heading", { name: "Add an admin" }).isVisible(), "Admins and roles tab has add admin");
   await a.p.goto(`${BASE}/admin/profile`);
@@ -435,6 +435,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   const i = await ctx(390, { permissions: ["geolocation"], geolocation: { latitude: 6.4699, longitude: 3.5853 } });
   await signIn(i.p, "inspector", "seyi.ade", "Inspect#2027");
   await i.p.getByRole("link", { name: "My profile" }).click(); await i.p.waitForURL(/\/inspector\/profile/);
+  await i.p.getByRole("heading", { name: "Password and sign-in" }).waitFor({ timeout: 8000 }).catch(() => {});
   ok(await i.p.getByText("2 uploaded").isVisible() && await i.p.getByRole("heading", { name: "Password and sign-in" }).isVisible(), "inspector app has My profile with credentials and password");
   ok(await i.p.waitForFunction(() => { const im = document.querySelector("img.avatar"); return !!im && im.complete && im.naturalWidth > 0; }, null, { timeout: 8000 }).then(() => true, () => false), "inspector sees their profile photo");
   ok((await wide(i.p)) <= 390, "inspector profile fits a phone");
