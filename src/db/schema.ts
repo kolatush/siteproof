@@ -362,7 +362,9 @@ export const outbox = pgTable("outbox", {
 export const uploads = pgTable("uploads", {
   key: text("key").primaryKey(),
   mime: text("mime").notNull(),
-  data: text("data").notNull(), // base64
+  data: text("data"), // base64; null once the file lives only in Google Drive
+  driveId: text("drive_id"), // Google Drive file id, set when the app copy was removed
+  size: integer("size"), // bytes, recorded when the app copy was removed
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
@@ -393,6 +395,7 @@ export const storageSettings = pgTable("storage_settings", {
   folders: text("folders").array().notNull().default(sql`'{agreements,reports,photos,payments}'::text[]`),
   autoCopy: boolean("auto_copy").notNull().default(true),
   shareWithParties: boolean("share_with_parties").notNull().default(false),
+  offload: boolean("offload").notNull().default(true), // free up app storage: keep uploads only in Drive once copied
   connectedBy: uuid("connected_by").references(() => users.id),
   connectedAt: ts("connected_at"),
   lastSyncAt: ts("last_sync_at"),
