@@ -34,9 +34,9 @@ describe("SiteProof end-to-end workflow", () => {
   });
 
   it("registers an owner with NIN and BVN, and rejects a failing NIN", async () => {
-    await expect(acc.registerOwner({ name: "Bad Nin", email: "bad@x.test", phone: "+447700900000", password: "Owner#2026", nin: "12345678000", bvn: "22345678901" }))
+    await expect(acc.registerOwner({ name: "Bad Nin", email: "bad@x.test", phone: "+447700900000", password: "Owner#2026", nin: "12345678000", bvn: "22345678901", country: "United Kingdom" }))
       .rejects.toThrow("NIN check failed");
-    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" });
     expect(owner.status).toBe("pending");
   });
 
@@ -271,7 +271,7 @@ describe("SiteProof end-to-end workflow", () => {
   });
 
   it("lets a brand-new account in without a code straight after sign-up", async () => {
-    await acc.registerOwner({ name: "New Owner", email: "new.owner@x.test", phone: "+447700900009", password: "Owner#2026", nin: "12345678909", bvn: "22345678909" });
+    await acc.registerOwner({ name: "New Owner", email: "new.owner@x.test", phone: "+447700900009", password: "Owner#2026", nin: "12345678909", bvn: "22345678909", country: "United Kingdom" });
     const r = await signIn("owner", "new.owner@x.test", "Owner#2026", { newAccount: true });
     expect(r.token).toBeTruthy();
     expect((await signIn("owner", "new.owner@x.test", "Owner#2026", { newAccount: true })).token).toBeUndefined();

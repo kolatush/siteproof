@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import { checkOwnerIdentityAction, registerOwnerAction } from "@/app/actions";
+import { BY_CODE, COUNTRIES, countryByCode, countryByName, intlNumber } from "@/lib/countries";
 
-const COUNTRIES = ["United Kingdom", "United States", "Canada", "Ireland", "United Arab Emirates", "Qatar", "Saudi Arabia"];
 type Idv = { nin: string; bvn: string } | null;
 
 function CreateBtn({ disabled }: { disabled: boolean }) {
@@ -15,18 +15,26 @@ function CreateBtn({ disabled }: { disabled: boolean }) {
 /* Same two-step flow as the prototype: 1. your details, 2. verify identity (NIN and BVN). */
 export function OwnerSignup() {
   const [step, setStep] = useState(0);
-  const [d, setD] = useState({ name: "", email: "", phone: "", country: COUNTRIES[0], password: "", consent: false, nin: "", bvn: "" });
+  const [d, setD] = useState({ name: "", email: "", dial: "", local: "", country: "", password: "", consent: false, nin: "", bvn: "" });
+  const [dialTouched, setDialTouched] = useState(false);
+  const dial = countryByCode(d.dial)?.dial ?? "";
+  const phone = dial ? intlNumber(dial, d.local) : "";
   const [msg, setMsg] = useState("");
   const [idv, setIdv] = useState<Idv>(null);
   const [checking, startCheck] = useTransition();
   const [state, formAction] = useActionState(registerOwnerAction, undefined);
   const set = (k: keyof typeof d) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const v = e.target instanceof HTMLInputElement && e.target.type === "checkbox" ? e.target.checked : e.target.value;
-    setD((x) => ({ ...x, [k]: v }));
+    setD((x) => ({ ...x, [k]: v, ...(k === "country" && !dialTouched ? { dial: countryByName(String(v))?.code ?? x.dial } : {}) }));
+    if (k === "dial") setDialTouched(true);
     if (k === "nin" || k === "bvn" || k === "name") setIdv(null);
   };
   const check = () => {
-    if (!d.name.trim() || !/\S+@\S+\.\S+/.test(d.email) || !d.phone.trim()) return "Add your name, a valid email and a WhatsApp number.";
+    if (!d.name.trim()) return "Enter your full name.";
+    if (!/\S+@\S+\.\S+/.test(d.email)) return "Enter a valid email address.";
+    if (!countryByName(d.country)) return "Choose the country you live in.";
+    if (!dial) return "Choose the country code for your WhatsApp number.";
+    if (!phone) return `Enter your WhatsApp number after ${dial}, without the country code.`;
     if (d.password.length < 8 || !/\d/.test(d.password)) return "Choose a password of at least 8 characters, including a number.";
     if (!d.consent) return "Please accept the privacy notice to continue.";
     return "";
@@ -48,14 +56,20 @@ export function OwnerSignup() {
         <div className="steps wsteps">{["Your details", "Verify identity"].map((x, i) => <span key={x} className={i === step ? "on" : i < step ? "done" : ""}>{i + 1}. {x}</span>)}</div>
         {err ? <div className="alert err" role="alert">{err}</div> : null}
         <form action={formAction} onSubmit={(e) => { if (step === 0 || !ok) { e.preventDefault(); if (step === 0) next(); } }}>
-          {Object.entries(d).map(([k, v]) => (step === 0 && k !== "nin" && k !== "bvn") || (step === 1 && (k === "nin" || k === "bvn")) ? null : <input key={k} type="hidden" name={k} value={k === "consent" ? (v ? "on" : "") : String(v)} />)}
+          {Object.entries(d).map(([k, v]) => (step === 0 && k !== "nin" && k !== "bvn") || (step === 1 && (k === "nin" || k === "bvn")) || k === "dial" || k === "local" ? null : <input key={k} type="hidden" name={k} value={k === "consent" ? (v ? "on" : "") : String(v)} />)}
+          {step === 1 ? <input type="hidden" name="phone" value={phone} /> : null}
           {step === 0 ? (<>
             <div className="two">
-              <div className="field"><label htmlFor="s-name">Full name</label><input id="s-name" name="name" autoComplete="name" value={d.name} onChange={set("name")} /></div>
-              <div className="field"><label htmlFor="s-email">Email</label><input id="s-email" name="email" type="email" autoComplete="email" value={d.email} onChange={set("email")} /></div>
-              <div className="field"><label htmlFor="s-phone">WhatsApp number</label><input id="s-phone" name="phone" type="tel" autoComplete="tel" placeholder="+44 7700 900000" value={d.phone} onChange={set("phone")} /></div>
-              <div className="field"><label htmlFor="s-country">Country you live in</label><select id="s-country" name="country" value={d.country} onChange={set("country")}>{COUNTRIES.map((c) => <option key={c}>{c}</option>)}</select></div>
-              <div className="field"><label htmlFor="s-password">Password (8+ characters)</label><input id="s-password" name="password" type="password" autoComplete="new-password" value={d.password} onChange={set("password")} /></div>
+              <div className="field"><label htmlFor="s-name">Full name</label><input id="s-name" name="name" autoComplete="name" required value={d.name} onChange={set("name")} /></div>
+              <div className="field"><label htmlFor="s-email">Email</label><input id="s-email" name="email" type="email" autoComplete="email" required value={d.email} onChange={set("email")} /></div>
+              <div className="field"><label htmlFor="s-country">Country you live in</label><select id="s-country" name="country" required value={d.country} onChange={set("country")}><option value="" disabled>Choose a country</option>{COUNTRIES.map((c) => <option key={c.code} value={c.name}>{c.name}</option>)}</select></div>
+              <div className="field"><label htmlFor="s-phone">WhatsApp number</label>
+                <div className="tel-row">
+                  <select id="s-dial" aria-label="Country code" required value={d.dial} onChange={set("dial")}><option value="" disabled>Code</option>{BY_CODE.map((c) => <option key={c.code} value={c.code}>{c.code} {c.dial}</option>)}</select>
+                  <input id="s-phone" type="tel" inputMode="tel" autoComplete="tel-national" required placeholder={d.dial === "NG" ? "803 123 4567" : "7700 900000"} value={d.local} onChange={set("local")} />
+                </div>
+                <span className="hint">Pick your country code, then type the rest of the number. SiteProof sends every notification here as well as by email.</span></div>
+              <div className="field"><label htmlFor="s-password">Password (8+ characters)</label><input id="s-password" name="password" type="password" autoComplete="new-password" required value={d.password} onChange={set("password")} /></div>
             </div>
             <label className="row sm"><input type="checkbox" name="consent" checked={d.consent} onChange={set("consent")} style={{ width: 20, height: 20 }} />I agree to the privacy notice (NDPA 2023, GAID 2025, UK/EU GDPR) and to SiteProof processing my identity data for verification.</label>
           </>) : (<>

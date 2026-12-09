@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, like, lt } from "drizzle-orm";
 import { N } from "@/lib/notices/catalog";
 import type { Notice } from "@/lib/notices/render";
-import { emailNotice } from "@/lib/notices/send";
+import { deliverNotice, sendNotice, whatsappTo } from "@/lib/notices/send";
 import { db, schema, type Tx } from "@/db";
 import { fail } from "@/lib/errors";
 import { audit, notify, notifyAdmins, type User } from "./common";
@@ -67,7 +67,8 @@ async function msg(tx: Tx, t: Ticket, m: { author?: User | null; label?: string;
 }
 async function tellRequester(tx: Tx, t: Ticket, text: Notice) {
   if (t.requesterKind === "external" || !t.requesterId) return;
-  await notify(tx, t.requesterId, text, t.requesterKind === "inspector" ? ["Push"] : ["WhatsApp"]); // email goes by mailRequester
+  // In-app (and Push for inspectors) only: the email and WhatsApp for the same news go by mailRequester.
+  await notify(tx, t.requesterId, text, t.requesterKind === "inspector" ? ["Push"] : [], { whatsapp: false });
 }
 
 /* Automatic emails to the person who raised the ticket: when it is created, when its status changes, and when it is
@@ -83,14 +84,22 @@ export async function requesterEmail(x: Tx | typeof db, t: Pick<Ticket, "request
   const [u] = await x.select({ email: schema.users.email }).from(schema.users).where(eq(schema.users.id, t.requesterId));
   return u?.email ?? null;
 }
+async function requesterPhone(x: Tx | typeof db, t: Pick<Ticket, "requesterKind" | "requesterId" | "requesterPhone">) {
+  if (t.requesterKind === "external" || !t.requesterId) return t.requesterPhone ?? null;
+  const [u] = await x.select({ phone: schema.users.phone }).from(schema.users).where(eq(schema.users.id, t.requesterId));
+  return u?.phone ?? null;
+}
+/* Every ticket email also goes to the requester's WhatsApp number, when there is one. */
 async function mailRequester(tx: Tx, t: Ticket, ev: keyof typeof MAIL_SUBJECTS, lead: string, quote?: string) {
-  const to = await requesterEmail(tx, t);
-  if (!to) return;
+  const to = await requesterEmail(tx, t), phone = await requesterPhone(tx, t);
+  if (!to && !whatsappTo(phone)) return;
   const no = ticketNo(t);
   const follow = t.requesterKind !== "external" ? "You can follow it in the SiteProof app under Support."
     : t.channel === "web" ? "Check its status any time on the SiteProof website: go to Talk to us, choose Submit support ticket, and use Check a ticket with your ticket number and this email address."
     : `Quote ${no} whenever you contact us about it.`;
-  await emailNotice({ email: to, name: t.requesterName }, N.ticketMail({ no, subject: t.subject, status: t.status, event: ev, lead, quote, follow }));
+  const n = N.ticketMail({ no, subject: t.subject, status: t.status, event: ev, lead, quote, follow });
+  if (to) await deliverNotice({ email: to, name: t.requesterName, phone }, n);
+  else await sendNotice("WhatsApp", whatsappTo(phone)!, n);
 }
 const changed = (from: Status, to: Status) => `The status of your ticket changed from ${STATUSES[from]} to ${STATUSES[to]}.${to === "waiting" ? " We need something from you before we can go on. Please see our last message." : ""}`;
 async function mailStatus(tx: Tx, t: Ticket, to: Status) {

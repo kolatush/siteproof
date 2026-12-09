@@ -43,7 +43,7 @@ const sup = await admin("Ngozi Eze", "ngozi@siteproof.ng", "super");
 const proj = await admin("Tayo Adebayo", "tayo@siteproof.ng", "project");
 const fin = await admin("Amaka Okoro", "amaka@siteproof.ng", "finance");
 
-let owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@example.com", phone: "+447700900123", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+let owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@example.com", phone: "+447700900123", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" });
 owner = await acc.approveOwner(sup, owner.id);
 const site = { lat: 6.4698, lng: 3.5852 };
 const p = await pr.createProject(owner, {
@@ -97,7 +97,7 @@ await st.verifyPayment(proj, rel.id); await st.confirmPayment(fin, rel.id);
 await st.startFunding(owner, ss[1].id);
 
 // A second owner: one project accepted (contractor invited, not joined), one waiting for SiteProof to accept.
-let owner2 = await acc.registerOwner({ name: "Tunde Bakare", email: "tunde@example.com", phone: "+14155550100", password: "Owner#2026", nin: "62345678901", bvn: "72345678901" });
+let owner2 = await acc.registerOwner({ name: "Tunde Bakare", email: "tunde@example.com", phone: "+14155550100", password: "Owner#2026", nin: "62345678901", bvn: "72345678901", country: "United States" });
 owner2 = await acc.approveOwner(sup, owner2.id);
 const reno = (name: string) => ({ name, address: "15 Herbert Macaulay Way, Yaba, Lagos", lat: 6.5095, lng: 3.3711, plan: "standard" as const, escrow: true, cardToken: "tok_visa", agree: true as const,
   stages: [{ name: "Strip-out", completeMeans: "Old finishes and fittings removed, rubbish cleared.", amountNaira: 1_200_000 }, { name: "First fix", completeMeans: "Electrical and plumbing first fix done and tested.", amountNaira: 3_400_000 }] });

@@ -14,8 +14,8 @@ describe("Support tickets", () => {
     superA = await makeAdmin("Ngozi Eze", "super");
     projA = await makeAdmin("Tayo Adebayo", "project");
     finA = await makeAdmin("Amaka Okoro", "finance");
-    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
-    other = await acc.registerOwner({ name: "Tunde Bakare", email: "tunde@x.test", phone: "+447700900002", password: "Owner#2026", nin: "12345678902", bvn: "22345678902" });
+    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" });
+    other = await acc.registerOwner({ name: "Tunde Bakare", email: "tunde@x.test", phone: "+447700900002", password: "Owner#2026", nin: "12345678902", bvn: "22345678902", country: "United Kingdom" });
   });
 
   it("lets an owner raise a ticket in the app, and tells every admin", async () => {

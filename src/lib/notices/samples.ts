@@ -96,6 +96,8 @@ const rows: { [K in NoticeKey]: [group: string, who: string, when: string, chann
 };
 
 export const SAMPLES: Sample[] = (Object.keys(rows) as NoticeKey[]).map((key) => {
-  const [group, who, when, channels, notice, greet] = rows[key];
+  const [group, who, when, ch, notice, greet] = rows[key];
+  // WhatsApp is the alternative to email: every notification goes there too when the person has a WhatsApp number.
+  const channels: Ch[] = ch.includes("WhatsApp") ? ch : ch.includes("Email") ? ch.flatMap((c) => (c === "Email" ? ["WhatsApp", "Email"] as Ch[] : [c])) : [...ch, "WhatsApp"];
   return { key, group, who, when, channels, notice: greet ? { greet, ...notice } : notice };
 });

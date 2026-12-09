@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db, schema, type Tx } from "@/db";
 import { inAppText, type Notice } from "@/lib/notices/render";
-import { emailNotice, sendNotice, type Channel } from "@/lib/notices/send";
+import { emailNotice, sendNotice, whatsappTo, type Channel } from "@/lib/notices/send";
 import { ADMIN_ROLES } from "@/lib/rbac";
 
 export type User = typeof schema.users.$inferSelect;
@@ -27,12 +27,17 @@ export async function audit(x: Executor, actor: User | null, action: string, det
  *  Links that carry a one-time token (password reset, invites) are never stored. */
 export const inAppHref = (n: Notice) => (n.cta && /^\/[\w\-/#]*$/.test(n.cta.href) ? n.cta.href : null);
 
-export async function notify(x: Executor, userId: string, n: Notice, channels: Channel[] = ["WhatsApp", "Email"]) {
-  await x.insert(schema.notifications).values({ userId, ...inAppText(n), channels, href: inAppHref(n) });
+/** Every notification also goes to the person's WhatsApp number when they have one, as the alternative to email.
+ *  Pass { whatsapp: false } only when the same news already goes to WhatsApp another way (support ticket emails). */
+export async function notify(x: Executor, userId: string, n: Notice, channels: Channel[] = ["WhatsApp", "Email"], opt: { whatsapp?: boolean } = {}) {
   const [u] = await x.select().from(schema.users).where(eq(schema.users.id, userId));
+  const wa = opt.whatsapp === false ? null : whatsappTo(u?.phone);
+  const send: Channel[] = [...channels.filter((c) => c !== "WhatsApp" || wa), ...(wa && !channels.includes("WhatsApp") ? (["WhatsApp"] as Channel[]) : [])];
+  await x.insert(schema.notifications).values({ userId, ...inAppText(n), channels: send, href: inAppHref(n) });
   if (!u) return;
-  for (const ch of channels) {
+  for (const ch of send) {
     if (ch === "Email") await emailNotice(u, n);
+    else if (ch === "WhatsApp") await sendNotice("WhatsApp", wa!, n); // no greeting: it must match the approved WhatsApp template
     else await sendNotice(ch, ch === "Push" ? `device:${u.id}` : (u.phone ?? u.email), n);
   }
 }
