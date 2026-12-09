@@ -41,7 +41,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 .pid{display:inline-block;font-weight:800;font-size:.8125rem;letter-spacing:.02em;padding:2px 8px;border-radius:6px;border:0;background:var(--sea);color:var(--seaink);white-space:nowrap;font-variant-numeric:tabular-nums}
 .field{display:grid;gap:5px;margin-bottom:14px;align-content:start}.field label{font-weight:600;font-size:.875rem}
 .field .hint{font-size:.8125rem;color:var(--mute)}
-.tel-row{display:grid;grid-template-columns:8.5rem 1fr;gap:8px}.tel-code{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}.tel-code input{min-width:0}
+.tel-row{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:8px;max-width:30rem}.field.wide{grid-column:1/-1}
+.tel-verify{display:grid;grid-template-columns:auto minmax(7rem,10rem) auto;justify-content:start;gap:8px;align-items:center}.tel-verify .btn{min-height:44px;padding-left:14px;padding-right:14px}
+.tel-verify input.otp{width:100%;min-width:0;letter-spacing:.2em;font-size:1.125rem;text-align:center}.tel-verify input.otp::placeholder{letter-spacing:normal;font-size:.9375rem}
+.tel-verify .btn{white-space:nowrap}@media (max-width:400px){.tel-verify{grid-template-columns:minmax(0,1fr) auto}.tel-verify>.btn:first-child{grid-column:1/-1;justify-self:start}}
 input:not([type=checkbox]):not([type=radio]):not([type=file]),select,textarea{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:10px 12px;font-size:1rem;width:100%;min-height:44px}
 textarea{min-height:90px}
 .check{display:flex;gap:10px;align-items:flex-start;margin:8px 0}.check input{width:20px;height:20px;margin-top:2px}

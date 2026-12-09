@@ -81,22 +81,22 @@ export function OwnerSignup() {
               <div className="field"><label htmlFor="s-name">Full name</label><input id="s-name" name="name" autoComplete="name" required value={d.name} onChange={set("name")} /></div>
               <div className="field"><label htmlFor="s-email">Email</label><input id="s-email" name="email" type="email" autoComplete="email" required value={d.email} onChange={set("email")} /></div>
               <div className="field"><label htmlFor="s-country">Country you live in</label><select id="s-country" name="country" required value={d.country} onChange={set("country")}><option value="" disabled>Choose a country</option>{COUNTRIES.map((c) => <option key={c.code} value={c.name}>{c.name}</option>)}</select></div>
-              <div className="field"><label htmlFor="s-phone">WhatsApp number</label>
+              <div className="field"><label htmlFor="s-password">Password (8+ characters)</label><input id="s-password" name="password" type="password" autoComplete="new-password" required value={d.password} onChange={set("password")} /></div>
+              <div className="field wide"><label htmlFor="s-phone">WhatsApp number</label>
                 <div className="tel-row">
                   <select id="s-dial" aria-label="Country code" required value={d.dial} onChange={set("dial")}><option value="" disabled>Code</option>{BY_CODE.map((c) => <option key={c.code} value={c.code}>{c.code} {c.dial}</option>)}</select>
                   <input id="s-phone" type="tel" inputMode="tel" autoComplete="tel-national" required placeholder={d.dial === "NG" ? "803 123 4567" : "7700 900000"} value={d.local} onChange={set("local")} />
                 </div>
-                <span className="hint">Choose the code, then type the rest of your number. Every notification comes here as well as by email.</span>
+                <span className="hint">Choose the code, then type the rest of your number. We send a code to it on WhatsApp to confirm it. Every notification comes here as well as by email.</span>
                 {waOk ? <span className="ok sm">WhatsApp number confirmed</span> : (
-                  <div className="tel-row">
+                  <div className="tel-verify">
                     <button type="button" className="btn alt" onClick={sendCode} disabled={waBusy || !phone}>{wa.sentTo === phone ? "Send again" : "Send code"}</button>
-                    {wa.sentTo && wa.sentTo === phone ? <div className="tel-code">
-                      <input aria-label="Code from WhatsApp" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="Code" value={wa.code} onChange={(e) => setWa((x) => ({ ...x, code: e.target.value.replace(/\D/g, "") }))} />
+                    {wa.sentTo && wa.sentTo === phone ? <>
+                      <input aria-label="Code from WhatsApp" className="otp num" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6 digits" value={wa.code} onChange={(e) => setWa((x) => ({ ...x, code: e.target.value.replace(/\D/g, "") }))} />
                       <button type="button" className="btn" onClick={checkCode} disabled={waBusy || wa.code.length !== 6}>Confirm</button>
-                    </div> : <span className="hint" style={{ alignSelf: "center" }}>We send a code to this number on WhatsApp.</span>}
+                    </> : null}
                   </div>)}
               </div>
-              <div className="field"><label htmlFor="s-password">Password (8+ characters)</label><input id="s-password" name="password" type="password" autoComplete="new-password" required value={d.password} onChange={set("password")} /></div>
             </div>
             <label className="row sm"><input type="checkbox" name="consent" checked={d.consent} onChange={set("consent")} style={{ width: 20, height: 20 }} />I agree to the privacy notice (NDPA 2023, GAID 2025, UK/EU GDPR) and to SiteProof processing my identity data for verification.</label>
           </>) : (<>
