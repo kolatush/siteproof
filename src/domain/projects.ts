@@ -7,7 +7,7 @@ import { PLANS, REPORTING, capText, extraMilestoneKobo, isPlanSetupFee, extraNee
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { N } from "@/lib/notices/catalog";
-import { appUrl, sendNotice } from "@/lib/notices/send";
+import { appUrl, sendNotice, whatsappTo } from "@/lib/notices/send";
 import { addDays, fd, isoDate } from "@/lib/format";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { getProject, requireCap, requireKind } from "./guards";
@@ -126,7 +126,8 @@ async function acceptAndInvite(a: User, projectId: string, action: string) {
   });
   const invite = N.contractorInvite({ p: res.p, code, link: `${appUrl()}/join/${res.p.id}`, advance: res.p.paymentModel === "advance", days: 14 });
   const greet = res.c.name.split(" ")[0];
-  await sendNotice("WhatsApp", res.c.phone ?? res.c.email, invite);
+  const wa = whatsappTo(res.c.phone ?? res.p.contractorInvitePhone);
+  if (wa) await sendNotice("WhatsApp", wa, invite);
   await sendNotice("Email", res.c.email, { ...invite, greet });
   return { project: res.p, code };
 }

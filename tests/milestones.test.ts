@@ -15,7 +15,7 @@ describe("Plan milestone limits", () => {
   beforeAll(async () => {
     await resetDb();
     const sup = await makeAdmin("Ngozi Eze", "super");
-    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "ada@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "ada@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" });
     owner = await acc.approveOwner(sup, owner.id);
   });
 

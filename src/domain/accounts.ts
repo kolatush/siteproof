@@ -6,10 +6,11 @@ import { checkPassword, hashPassword, passwordProblem, sha } from "@/lib/auth";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { N } from "@/lib/notices/catalog";
-import { emailNotice } from "@/lib/notices/send";
+import { deliverNotice } from "@/lib/notices/send";
 import { ADMIN_ROLES, type AdminRole } from "@/lib/rbac";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { requireCap } from "./guards";
+import { countryByName, isIntlNumber } from "@/lib/countries";
 import { issueAgreement } from "./agreements";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address");
@@ -34,9 +35,13 @@ export async function checkOwnerIdentity(input: { name: string; nin: string; bvn
   return { nin: nin.ok ? "Verified" : "Failed: " + nin.reason, bvn: bvn.ok ? "Verified" : "Failed: " + bvn.reason };
 }
 
-export async function registerOwner(input: { name: string; email: string; phone: string; password: string; nin: string; bvn: string; country?: string; consent?: boolean }) {
+export async function registerOwner(input: { name: string; email: string; phone: string; password: string; nin: string; bvn: string; country: string; consent?: boolean; phoneVerified?: boolean }) {
   if (input.consent === false) fail("Please accept the privacy notice to continue.");
   const n = name.parse(input.name), e = email.parse(input.email);
+  const country = countryByName((input.country ?? "").trim())!; // checked on the next line
+  if (!country) fail("Choose the country you live in.");
+  const phone = input.phone.replace(/[\s\-().]/g, "");
+  if (!isIntlNumber(phone)) fail("Enter your WhatsApp number with its country code, for example +44 7700 900123.");
   pw(input.password);
   if (await emailTaken("owner", e)) fail("An account with this email already exists. Sign in or reset your password.");
   const nin = await services.identity.verifyNin(input.nin.trim(), n);
@@ -45,11 +50,11 @@ export async function registerOwner(input: { name: string; email: string; phone:
   if (!bvn.ok) fail("BVN check failed: " + bvn.reason);
   return db.transaction(async (tx) => {
     const [u] = await tx.insert(schema.users).values({
-      kind: "owner", name: n, email: e, phone: input.phone.trim(), passwordHash: await hashPassword(input.password),
+      kind: "owner", name: n, email: e, phone, passwordHash: await hashPassword(input.password),
       status: "pending", ninVerified: true, bvnVerified: true,
-      country: input.country?.trim() || null, privacyConsentAt: input.consent ? new Date() : null,
+      country: country.name, phoneVerifiedAt: input.phoneVerified ? new Date() : null, privacyConsentAt: input.consent ? new Date() : null,
     }).returning();
-    await audit(tx, u, "Owner registered", "NIN and BVN verified" + (input.country ? " · lives in " + input.country.trim() : "") + (input.consent ? " · privacy consent recorded" : ""));
+    await audit(tx, u, "Owner registered", "NIN and BVN verified" + " · lives in " + country.name + (input.phoneVerified ? " · WhatsApp number confirmed by code" : "") + (input.consent ? " · privacy consent recorded" : ""));
     await notify(tx, u.id, N.ownerWelcome());
     await notifyAdmins(tx, "super", N.adminOwnerWaiting({ name: n }));
     return u;
@@ -130,7 +135,7 @@ export async function inviteInspector(actor: User | null, input: z.input<typeof 
     await audit(tx, a, "Inspector invited", d.name);
     return u;
   });
-  await emailNotice({ email: d.email, name: d.name }, N.inspectorInvite({ code, days: 7 }));
+  await deliverNotice({ email: d.email, name: d.name, phone: d.phone }, N.inspectorInvite({ code, days: 7 }));
   return { user: u, code };
 }
 

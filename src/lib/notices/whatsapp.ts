@@ -5,7 +5,7 @@
 import { SAMPLES } from "./samples";
 import { whatsappText } from "./render";
 
-export type WaTemplate = { name: string; category: "UTILITY"; language: "en_GB"; header: string; body: string; footer: string; headerExamples: string[]; bodyExamples: string[] };
+export type WaTemplate = { name: string; category: "UTILITY" | "AUTHENTICATION"; language: "en_GB"; header: string; body: string; footer: string; headerExamples: string[]; bodyExamples: string[] };
 
 /* The sample values that change from message to message. Longest first, so "Adaeze Okafor" wins over "Adaeze". */
 const VARIABLE = [
@@ -38,6 +38,7 @@ export function whatsappTemplates(appUrl = "https://www.siteproofsolutions.com")
     const header = lines[0].replace(/^\*|\*$/g, "");
     const { out: body, examples } = templatise(lines.slice(1, -1).join("\n\n"));
     const h = templatise(header);
-    return { name: snake(s.key), category: "UTILITY", language: "en_GB", header: h.out, body, footer: "SiteProof", headerExamples: h.examples, bodyExamples: examples };
+    // One-time sign-in codes must use Meta's Authentication category; everything else is Utility.
+    return { name: snake(s.key), category: s.key === "signinCode" || s.key === "whatsappCode" ? "AUTHENTICATION" : "UTILITY", language: "en_GB", header: h.out, body, footer: "SiteProof", headerExamples: h.examples, bodyExamples: examples };
   });
 }

@@ -23,7 +23,7 @@ describe("Agreed advance per stage", () => {
     superA = await makeAdmin("Ngozi Eze", "super");
     projA = await makeAdmin("Tayo Adebayo", "project");
     finA = await makeAdmin("Amaka Okoro", "finance");
-    owner = await acc.approveOwner(superA, (await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" })).id);
+    owner = await acc.approveOwner(superA, (await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" })).id);
   });
 
   it("the owner picks the model and sends no stages; confirming the fee invites the contractor without Super acceptance", async () => {

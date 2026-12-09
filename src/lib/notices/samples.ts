@@ -13,6 +13,7 @@ const STD: Ch[] = ["In-app", "WhatsApp", "Email"], ADM: Ch[] = ["In-app", "Email
 
 const rows: { [K in NoticeKey]: [group: string, who: string, when: string, channels: Ch[], notice: Notice, greet?: string] } = {
   signinCode: ["Sign-in and security", "Owner, contractor, admin", "After the password, every sign-in", ["Email"], N.signinCode({ code: "482913", minutes: 2 }), "Adaeze"],
+  whatsappCode: ["Sign-in and security", "New owner", "Owner confirms their WhatsApp number at sign-up", ["WhatsApp"], N.whatsappCode({ code: "305718", minutes: 10 })],
   accountLocked: ["Sign-in and security", "Anyone", "After 3 wrong passwords", ["Email"], N.accountLocked({ attempts: 3, until: "14:35", resetHref: "/reset/owner" }), "Adaeze"],
   resetLink: ["Sign-in and security", "Anyone", "Forgot password", ["Email"], N.resetLink({ url: "/reset/new?t=example", minutes: 30 }), "Adaeze"],
   passwordChanged: ["Sign-in and security", "Anyone", "Password changed", ["Email"], N.passwordChanged({ fromProfile: true, resetHref: "/reset/owner" }), "Adaeze"],
@@ -96,6 +97,8 @@ const rows: { [K in NoticeKey]: [group: string, who: string, when: string, chann
 };
 
 export const SAMPLES: Sample[] = (Object.keys(rows) as NoticeKey[]).map((key) => {
-  const [group, who, when, channels, notice, greet] = rows[key];
+  const [group, who, when, ch, notice, greet] = rows[key];
+  // WhatsApp is the alternative to email: every notification goes there too when the person has a WhatsApp number.
+  const channels: Ch[] = ch.includes("WhatsApp") ? ch : ch.includes("Email") ? ch.flatMap((c) => (c === "Email" ? ["WhatsApp", "Email"] as Ch[] : [c])) : [...ch, "WhatsApp"];
   return { key, group, who, when, channels, notice: greet ? { greet, ...notice } : notice };
 });

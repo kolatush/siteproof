@@ -8,6 +8,7 @@ import { cookies, headers } from "next/headers";
 import * as sec from "@/domain/security";
 import * as auth from "@/lib/auth";
 import * as acc from "@/domain/accounts";
+import * as phone from "@/domain/phone";
 import * as pr from "@/domain/projects";
 import * as st from "@/domain/stages";
 import * as adv from "@/domain/advance";
@@ -189,9 +190,17 @@ export async function registerOwnerAction(_: State, f: FormData) {
   return run(async () => {
     if (f.has("password2") && raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
     if (f.get("consent") !== "on") throw new UserError("Please accept the privacy notice to continue.");
-    await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn"), country: s(f, "country"), consent: true });
+    if (!(await phone.phoneConfirmed(s(f, "phoneCheck"), s(f, "phone")))) throw new UserError("Confirm your WhatsApp number with the code we send to it.");
+    await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn"), country: s(f, "country"), consent: true, phoneVerified: true });
+    await phone.usePhoneCheck(s(f, "phoneCheck"));
     return afterPassword("owner", await auth.signIn("owner", s(f, "email"), raw(f, "password"), { newAccount: true }), "/owner");
   });
+}
+export async function sendPhoneCodeAction(_: State, f: FormData) {
+  return run(async () => ({ data: { token: await phone.sendPhoneCode(s(f, "phone")) } }));
+}
+export async function verifyPhoneCodeAction(_: State, f: FormData) {
+  return run(async () => ({ data: { phone: await phone.verifyPhoneCode(s(f, "token"), s(f, "code")) } }));
 }
 export async function checkOwnerIdentityAction(_: State, f: FormData) {
   return run(async () => ({ data: await acc.checkOwnerIdentity({ name: s(f, "name"), nin: s(f, "nin"), bvn: s(f, "bvn") }) }));
