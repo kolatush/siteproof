@@ -68,7 +68,7 @@ export function OwnerSignup() {
                   <select id="s-dial" aria-label="Country code" required value={d.dial} onChange={set("dial")}><option value="" disabled>Code</option>{BY_CODE.map((c) => <option key={c.code} value={c.code}>{c.code} {c.dial}</option>)}</select>
                   <input id="s-phone" type="tel" inputMode="tel" autoComplete="tel-national" required placeholder={d.dial === "NG" ? "803 123 4567" : "7700 900000"} value={d.local} onChange={set("local")} />
                 </div>
-                <span className="hint">Pick your country code, then type the rest of the number. SiteProof sends every notification here as well as by email.</span></div>
+                <span className="hint">Choose the code, then type the rest of your number. Every notification comes here as well as by email.</span></div>
               <div className="field"><label htmlFor="s-password">Password (8+ characters)</label><input id="s-password" name="password" type="password" autoComplete="new-password" required value={d.password} onChange={set("password")} /></div>
             </div>
             <label className="row sm"><input type="checkbox" name="consent" checked={d.consent} onChange={set("consent")} style={{ width: 20, height: 20 }} />I agree to the privacy notice (NDPA 2023, GAID 2025, UK/EU GDPR) and to SiteProof processing my identity data for verification.</label>
