@@ -35,7 +35,7 @@ export async function checkOwnerIdentity(input: { name: string; nin: string; bvn
   return { nin: nin.ok ? "Verified" : "Failed: " + nin.reason, bvn: bvn.ok ? "Verified" : "Failed: " + bvn.reason };
 }
 
-export async function registerOwner(input: { name: string; email: string; phone: string; password: string; nin: string; bvn: string; country: string; consent?: boolean }) {
+export async function registerOwner(input: { name: string; email: string; phone: string; password: string; nin: string; bvn: string; country: string; consent?: boolean; phoneVerified?: boolean }) {
   if (input.consent === false) fail("Please accept the privacy notice to continue.");
   const n = name.parse(input.name), e = email.parse(input.email);
   const country = countryByName((input.country ?? "").trim())!; // checked on the next line
@@ -52,9 +52,9 @@ export async function registerOwner(input: { name: string; email: string; phone:
     const [u] = await tx.insert(schema.users).values({
       kind: "owner", name: n, email: e, phone, passwordHash: await hashPassword(input.password),
       status: "pending", ninVerified: true, bvnVerified: true,
-      country: country.name, privacyConsentAt: input.consent ? new Date() : null,
+      country: country.name, phoneVerifiedAt: input.phoneVerified ? new Date() : null, privacyConsentAt: input.consent ? new Date() : null,
     }).returning();
-    await audit(tx, u, "Owner registered", "NIN and BVN verified" + " · lives in " + country.name + (input.consent ? " · privacy consent recorded" : ""));
+    await audit(tx, u, "Owner registered", "NIN and BVN verified" + " · lives in " + country.name + (input.phoneVerified ? " · WhatsApp number confirmed by code" : "") + (input.consent ? " · privacy consent recorded" : ""));
     await notify(tx, u.id, N.ownerWelcome());
     await notifyAdmins(tx, "super", N.adminOwnerWaiting({ name: n }));
     return u;

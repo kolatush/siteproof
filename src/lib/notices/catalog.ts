@@ -23,6 +23,11 @@ export const N = {
     body: `Enter this code to finish signing in${a.admin ? " to SiteProof admin" : ""}. It expires in ${a.minutes} minutes.`,
     code: a.code, foot: "Never share this code, not even with SiteProof staff. If you didn't try to sign in, change your password.",
   }),
+  whatsappCode: (a: { code: string; minutes: number }): Notice => ({
+    subject: "Your SiteProof WhatsApp code", title: "Confirm your WhatsApp number",
+    body: `Enter this code on the SiteProof sign-up page to confirm this WhatsApp number. It expires in ${a.minutes} minutes.`,
+    code: a.code, foot: "Never share this code. If you didn't sign up to SiteProof, ignore this message.",
+  }),
   accountLocked: (a: { attempts: number; until: string; resetHref: string }): Notice => ({
     subject: "Your SiteProof account is locked", title: "Account locked for now", tone: "alert",
     body: `We locked your account after ${a.attempts} wrong sign-in attempts. It unlocks by itself at ${a.until} (Lagos time).`,

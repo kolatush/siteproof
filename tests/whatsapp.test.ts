@@ -5,6 +5,7 @@ import * as acc from "@/domain/accounts";
 import { signIn } from "@/lib/auth";
 import { BY_CODE, COUNTRIES, countryByCode, intlNumber } from "@/lib/countries";
 import { whatsappTo } from "@/lib/notices/send";
+import * as ph from "@/domain/phone";
 import { makeAdmin, resetDb } from "./helpers";
 
 const base = { name: "Kemi Adebayo", email: "kemi@x.test", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" };
@@ -59,5 +60,26 @@ describe("Owner sign-up: country, dial code and WhatsApp number", () => {
     const after = await db.select().from(schema.outbox).where(and(eq(schema.outbox.channel, "WhatsApp"), eq(schema.outbox.to, "+447700900123")));
     expect(after.length).toBe(3); // welcome, approved, sign-in code
     expect(after.some((m) => /\d{6}/.test(m.body))).toBe(true);
+  });
+
+  it("confirms a WhatsApp number with a code sent to it", async () => {
+    const token = await ph.sendPhoneCode("+234 803 123 4567");
+    const [m] = await db.select().from(schema.outbox).where(and(eq(schema.outbox.channel, "WhatsApp"), eq(schema.outbox.to, "+2348031234567")));
+    const code = m.body.match(/\b\d{6}\b/)![0];
+    await expect(ph.sendPhoneCode("+2348031234567")).rejects.toThrow("just sent a code");
+    expect(await ph.phoneConfirmed(token, "+2348031234567")).toBe(false);
+    await expect(ph.verifyPhoneCode(token, code === "000000" ? "111111" : "000000")).rejects.toThrow("isn't right");
+    expect(await ph.verifyPhoneCode(token, code)).toBe("+2348031234567");
+    expect(await ph.phoneConfirmed(token, "+2348031234567")).toBe(true);
+    expect(await ph.phoneConfirmed(token, "+2348031234568")).toBe(false); // another number
+    await ph.usePhoneCheck(token);
+    expect(await ph.phoneConfirmed(token, "+2348031234567")).toBe(false);
+    await expect(ph.sendPhoneCode("08031234567")).rejects.toThrow("country code");
+  });
+
+  it("stops after five wrong codes", async () => {
+    const token = await ph.sendPhoneCode("+447700900999");
+    for (let i = 0; i < 5; i++) await ph.verifyPhoneCode(token, "999999").catch(() => undefined);
+    await expect(ph.verifyPhoneCode(token, "999999")).rejects.toThrow("Too many wrong codes");
   });
 });

@@ -34,7 +34,7 @@ const demoPhoto = async () => {
   await db.insert(schema.uploads).values({ key, mime: "image/png", data: (await readFile("public/siteproof-app-icon-192.png")).toString("base64") });
   return key;
 };
-await db.execute(sql`truncate table outbox, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
+await db.execute(sql`truncate table outbox, phone_checks, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
   inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, spot_checks, app_settings, tickets, ticket_messages restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>

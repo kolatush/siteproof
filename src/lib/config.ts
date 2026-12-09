@@ -70,6 +70,12 @@ export const LOCK_MINUTES = 10;
 /** Sign-in second step for owners, contractors and admins: a 6-digit code emailed to them. */
 export const LOGIN_CODE_MINUTES = 2;
 export const LOGIN_CODE_TRIES = 5;
+/** Owner sign-up: the WhatsApp confirmation code lasts this long, allows this many tries, and can be resent after this many seconds. */
+export const WA_CODE_MINUTES = 10;
+export const WA_CODE_TRIES = 5;
+export const WA_CODE_RESEND_SECONDS = 60;
+/** A confirmed WhatsApp number must be used to create the account within this many minutes. */
+export const WA_CHECK_VALID_MINUTES = 60;
 
 /** Indicative exchange rates for showing naira prices in other currencies (naira per 1 unit). CBN official, 30 Nov 2026.
  *  Placeholder until a daily rates feed is connected; the naira price is what counts. */
