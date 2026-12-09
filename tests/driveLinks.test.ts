@@ -48,7 +48,7 @@ describe("Documents kept as Drive links", () => {
     process.env.GOOGLE_SERVICE_ACCOUNT_JSON = JSON.stringify(key);
     vi.stubGlobal("fetch", drive.fn);
     superA = await makeAdmin("Ngozi Eze", "super");
-    let owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+    let owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" });
     owner = await acc.approveOwner(superA, owner.id);
     project = await pr.createProject(owner, {
       name: "4-bed bungalow, Ajah", address: "Plot 14, Ogombo Road, Ajah, Lagos", lat: 6.4698, lng: 3.5852, plan: "standard", escrow: true,

@@ -6,7 +6,7 @@ import { INSPECTOR_IDLE_SECONDS, LOCK_MINUTES, LOGIN_CODE_MINUTES, LOGIN_CODE_TR
 import { fail } from "./errors";
 import { audit, type User } from "@/domain/common";
 import { N } from "./notices/catalog";
-import { emailNotice } from "./notices/send";
+import { deliverNotice } from "./notices/send";
 
 export const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 export const hashPassword = (p: string) => bcrypt.hash(p, 11);
@@ -59,7 +59,7 @@ async function failedSignIn(u: Row): Promise<string> {
   const until = new Date(Date.now() + LOCK_MINUTES * 60_000);
   await db.update(schema.users).set({ failedSignIns: 0, lockedUntil: until }).where(eq(schema.users.id, u.id));
   await audit(db, null, "Account locked", `${u.name} · ${MAX_FAILED_SIGN_INS} failed sign-ins · unlocks at ${hhmm(until)}`);
-  await emailNotice(u, N.accountLocked({ attempts: MAX_FAILED_SIGN_INS, until: hhmm(until), resetHref: `/reset/${u.kind}` }));
+  await deliverNotice(u, N.accountLocked({ attempts: MAX_FAILED_SIGN_INS, until: hhmm(until), resetHref: `/reset/${u.kind}` }));
   return lockMessage({ locked: true, by: "fails", until });
 }
 
@@ -111,7 +111,7 @@ export async function sendLoginCode(user: Row, oldPending?: string) {
   const pending = randomBytes(24).toString("base64url");
   const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
   await db.insert(schema.loginCodes).values({ id: sha(pending), userId: user.id, codeHash: sha(code), expiresAt: new Date(Date.now() + LOGIN_CODE_MINUTES * 60_000) });
-  await emailNotice(user, N.signinCode({ code, minutes: LOGIN_CODE_MINUTES, admin: user.kind === "admin" }));
+  await deliverNotice(user, N.signinCode({ code, minutes: LOGIN_CODE_MINUTES, admin: user.kind === "admin" }));
   await audit(db, user, "Two-step code sent", "Password accepted");
   return pending;
 }
@@ -185,7 +185,7 @@ export async function emailResetLink(u: Row, origin: string, by: User | null) {
   await db.insert(schema.passwordResets).values({
     userId: u.id, codeHash: sha(token), expiresAt: new Date(Date.now() + RESET_LINK_MINUTES * 60_000),
   });
-  await emailNotice(u, N.resetLink({ url: `${origin}/reset/new?t=${token}`, minutes: RESET_LINK_MINUTES, byAdmin: !!by }));
+  await deliverNotice(u, N.resetLink({ url: `${origin}/reset/new?t=${token}`, minutes: RESET_LINK_MINUTES, byAdmin: !!by }));
   await audit(db, by ?? u, "Password reset link emailed", `${u.name} · ${u.email}`);
 }
 
@@ -214,7 +214,7 @@ export async function resetWithLink(token: string, newPassword: string, again: s
     await tx.delete(schema.sessions).where(eq(schema.sessions.userId, user.id)); // sign out everywhere
     await audit(tx, user, "Password changed with emailed link");
   });
-  await emailNotice(user, N.passwordChanged({ resetHref: `/reset/${user.kind}` }));
+  await deliverNotice(user, N.passwordChanged({ resetHref: `/reset/${user.kind}` }));
   return user.kind;
 }
 
@@ -231,7 +231,7 @@ export async function changePassword(user: User, current: string, next: string, 
     await tx.delete(schema.sessions).where(keepToken ? and(eq(schema.sessions.userId, u.id), sql`${schema.sessions.id} <> ${sha(keepToken)}`) : eq(schema.sessions.userId, u.id));
     await audit(tx, u, "Password changed from profile");
   });
-  await emailNotice(u, N.passwordChanged({ fromProfile: true, resetHref: `/reset/${u.kind}` }));
+  await deliverNotice(u, N.passwordChanged({ fromProfile: true, resetHref: `/reset/${u.kind}` }));
 }
 
 /** When this account's password was last changed, from the audit log. */

@@ -34,6 +34,8 @@ export const users = pgTable("users", {
   phone: text("phone"),
   // Owners: the country they live in, and when they accepted the privacy notice at sign-up.
   country: text("country"),
+  // When the WhatsApp number was confirmed with a code at sign-up.
+  phoneVerifiedAt: ts("phone_verified_at"),
   privacyConsentAt: ts("privacy_consent_at"),
   company: text("company"),
   username: text("username"),
@@ -85,6 +87,18 @@ export const loginCodes = pgTable("login_codes", {
   expiresAt: ts("expires_at").notNull(),
   tries: integer("tries").notNull().default(0),
   usedAt: ts("used_at"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* Owner sign-up: a 6-digit code sent to the WhatsApp number proves the number is on WhatsApp and belongs to the owner.
+   The check token lives in the sign-up form; the account can only be created with a verified check for the same number. */
+export const phoneChecks = pgTable("phone_checks", {
+  id: text("id").primaryKey(), // sha-256 of the check token
+  phone: text("phone").notNull(),
+  codeHash: text("code_hash").notNull(),
+  expiresAt: ts("expires_at").notNull(),
+  tries: integer("tries").notNull().default(0),
+  verifiedAt: ts("verified_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 

@@ -41,8 +41,16 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await p.goto(`${BASE}/register`);
   ok(await p.getByRole("heading", { name: "Create your owner account" }).isVisible() && await p.locator(".signup-photo").isVisible(), "sign-up page matches the prototype heading and photo");
   ok((await p.locator(".wsteps span").allTextContents()).join("|") === "1. Your details|2. Verify identity", "sign-up shows the two steps");
-  await p.fill("#s-name", "Chioma Test"); await p.fill("#s-email", "chioma.signup@x.test"); await p.fill("#s-phone", "+447700900123");
-  await p.selectOption("#s-country", "Canada"); await p.fill("#s-password", "Owner#2026");
+  await p.fill("#s-name", "Chioma Test"); await p.fill("#s-email", "chioma.signup@x.test");
+  await p.selectOption("#s-country", "Canada");
+  ok(await p.inputValue("#s-dial") === "CA", "the WhatsApp country code follows the country you live in");
+  await p.selectOption("#s-dial", "GB"); await p.fill("#s-phone", "07700 900123"); await p.fill("#s-password", "Owner#2026");
+  await click(p, "Continue");
+  ok(await p.getByText("Confirm your WhatsApp number").isVisible(), "the WhatsApp number must be confirmed with a code");
+  await click(p, "Send code"); await p.waitForTimeout(800);
+  const waCode = (await db.query("select body from outbox where channel = 'WhatsApp' and \"to\" = '+447700900123' order by created_at desc limit 1")).rows[0]?.body.match(/\b\d{6}\b/)?.[0];
+  await p.fill('input[aria-label="Code from WhatsApp"]', waCode ?? ""); await click(p, "Confirm"); await p.waitForTimeout(800);
+  ok(await p.getByText("WhatsApp number confirmed").isVisible(), "the code from WhatsApp confirms the number");
   await click(p, "Continue");
   ok(await p.getByText("Please accept the privacy notice").isVisible(), "privacy consent is required");
   await p.locator("input[name=consent]").check(); await click(p, "Continue");
@@ -52,8 +60,8 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   await p.fill("#s-nin", "12345678901"); await click(p, "Verify identity"); await p.waitForTimeout(800);
   ok(await p.getByText("NIN: Verified").isVisible() && await p.getByText("BVN: Verified").isVisible(), "NIN and BVN verify");
   await click(p, "Create account"); await p.waitForURL(/\/owner/);
-  const u = (await db.query("select country, privacy_consent_at from users where email = 'chioma.signup@x.test'")).rows[0];
-  ok(u?.country === "Canada" && !!u?.privacy_consent_at, "account created with country and privacy consent recorded");
+  const u = (await db.query("select country, phone, phone_verified_at, privacy_consent_at from users where email = 'chioma.signup@x.test'")).rows[0];
+  ok(u?.country === "Canada" && u?.phone === "+447700900123" && !!u?.phone_verified_at && !!u?.privacy_consent_at, "account created with country, confirmed WhatsApp number and privacy consent recorded");
   await c.close();
 }
 // Owner and contractor two-step sign-in: password, then a 6-digit emailed code

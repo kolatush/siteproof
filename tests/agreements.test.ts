@@ -16,9 +16,9 @@ describe("Project agreements and Drive archive", () => {
     superA = await makeAdmin("Ngozi Eze", "super");
     projA = await makeAdmin("Tayo Adebayo", "project");
     finA = await makeAdmin("Amaka Okoro", "finance");
-    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901" });
+    owner = await acc.registerOwner({ name: "Adaeze Okafor", email: "adaeze@x.test", phone: "+447700900001", password: "Owner#2026", nin: "12345678901", bvn: "22345678901", country: "United Kingdom" });
     owner = await acc.approveOwner(superA, owner.id);
-    other = await acc.registerOwner({ name: "Bola Ade", email: "bola@x.test", phone: "+447700900002", password: "Owner#2026", nin: "12345678902", bvn: "22345678902" });
+    other = await acc.registerOwner({ name: "Bola Ade", email: "bola@x.test", phone: "+447700900002", password: "Owner#2026", nin: "12345678902", bvn: "22345678902", country: "United Kingdom" });
     other = await acc.approveOwner(superA, other.id);
     project = await pr.createProject(owner, {
       name: "4-bed bungalow, Ajah", address: "Plot 14, Ogombo Road, Ajah, Lagos", ...site, plan: "standard", escrow: true,
