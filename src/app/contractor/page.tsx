@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ContractorShell } from "@/components/ContractorShell";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import { Chip, Due, Notes, Pid, pidHref, SCHED, STAGE, Tile } from "@/components/ui";
+import { Chip, Due, MoneyPanel, Notes, Pid, pidHref, SCHED, STAGE, StageTrack } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { fundedAt, notesFor, projectsForContractor, stagesFor } from "@/lib/queries";
 import { dueList } from "@/domain/reports";
@@ -34,6 +34,7 @@ export default async function Page() {
   }
   const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
   const owners = ps.length ? await db.select({ id: schema.users.id, name: schema.users.name }).from(schema.users).where(inArray(schema.users.id, ps.map((p) => p.ownerId))) : [];
+  const paidS = ss.filter((s) => s.status === "paid"), heldS = ss.filter((s) => !["unfunded", "funding", "paid"].includes(s.status)), waitS = ss.filter((s) => s.status === "unfunded" || s.status === "funding");
   const pipe = ss.filter((s) => ["requested", "inspecting", "review", "report", "approved", "disputed", "reinspect", "decision"].includes(s.status));
   const recent = ps.length ? (await db.select().from(schema.payments).where(and(inArray(schema.payments.projectId, ps.map((p) => p.id)), eq(schema.payments.kind, "release"), eq(schema.payments.status, "confirmed"))))
     .sort((a, b) => (b.confirmedAt?.getTime() ?? 0) - (a.confirmedAt?.getTime() ?? 0)).slice(0, 4) : [];
@@ -42,30 +43,29 @@ export default async function Page() {
       {ps.flatMap((p) => ss.filter((s) => s.projectId === p.id && s.status === "funded" && !s.decisionNote).map((s) => (
         <div className="card fundban" role="status" key={"b" + s.id}><div><b>Stage {s.idx + 1} of {p.name} is funded.</b> <span className="num">{ngn(s.amount)}</span> is held by the escrow partner{fat.get(s.id) ? ` since ${when(fat.get(s.id))}` : ""}. You can start work.<div className="sm"><Pid code={p.code} href={pidHref("contractor", p.id)} /> {s.name}</div></div><Link className="btn act" href={`/contractor/projects/${p.id}#s${s.idx + 1}`}>Open project</Link></div>
       )))}
-      <section className="card">Welcome back, {c.name.split(" ")[0]}. {todo.some((t) => t.key[0] === "s") ? <b>You have work ready to be inspected or started.</b> : due.length ? <b>{due.length} due date{due.length === 1 ? " is" : "s are"} close. Open the alert bell for details.</b> : "Nothing needs you right now."}</section>
-      <div className="tiles">
-        <Tile k="Contract value" v={ngn(sum(ss))} s={`${ps.length} project${ps.length === 1 ? "" : "s"} · ${ss.length} stages`} href="/contractor/projects" />
-        <Tile k="Paid to you" v={ngn(sum(ss.filter((s) => s.status === "paid")))} s={`${ss.filter((s) => s.status === "paid").length} stage${ss.filter((s) => s.status === "paid").length === 1 ? "" : "s"} released by the escrow partner`} href="/contractor/payments" />
-        <Tile k="Funded and secured" v={ngn(sum(ss.filter((s) => !["unfunded", "funding", "paid"].includes(s.status))))} s="Held by the escrow partner for your current stages" href="/contractor/payments" />
-        <Tile k="In inspection or approval" v={ngn(sum(pipe))} s={pipe.length ? pipe.map((x) => `stage ${x.idx + 1}: ${STAGE[x.status][0].toLowerCase()}`).join(" · ") : "Nothing in progress"} href="/contractor/inspections" />
-      </div>
-      <div className="dash">
-        <section className="card"><h2>Needs you</h2>
-          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm mute">{t.sub}</div>{t.ok ? <div className="sm ok">{t.ok}</div> : null}</div>{t.href ? <Link className="btn act small" href={t.href}>{t.cta}</Link> : null}</div>) : <p className="sm mute">All clear.</p>}
-        </section>
-        <section className="card"><h2>My projects</h2>
+      <section className={"card needs" + (todo.some((t) => t.href) ? "" : " clear")}><h2>{todo.length ? `Needs you (${todo.length})` : "Nothing needs you right now"}</h2>
+        {todo.some((t) => t.key[0] === "s") ? <p className="sm"><b>You have work ready to be inspected or started.</b></p> : due.length ? <p className="sm"><b>{due.length} due date{due.length === 1 ? " is" : "s are"} close. Open the alert bell for details.</b></p> : null}
+        {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm mute">{t.sub}</div>{t.ok ? <div className="sm ok">{t.ok}</div> : null}</div>{t.href ? <Link className="btn act small" href={t.href}>{t.cta}</Link> : null}</div>) : null}
+      </section>
+      <MoneyPanel title="Your contract money" total={sum(ss)} sub={`${ps.length} project${ps.length === 1 ? "" : "s"} · ${ss.length} stages`} href="/contractor/payments" hrefLabel="All payments" parts={[
+        { k: "Paid to you", v: sum(paidS), s: `${paidS.length} stage${paidS.length === 1 ? "" : "s"} released by the escrow partner`, c: "paid", bar: true },
+        { k: "Funded and secured", v: sum(heldS), s: pipe.length ? `In inspection or approval: ${ngn(sum(pipe))}` : "Held by the escrow partner", c: "held", bar: true },
+        { k: "Not yet funded", v: sum(waitS), s: "Waiting for the owner to pay in", c: "todo", bar: true },
+      ]} />
+      <section className="card projs"><h2>My projects</h2>
           {ps.length ? ps.map((p) => {
-            const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid"), n = mine.filter((s) => s.status === "paid").length, pc = mine.length ? Math.round((n / mine.length) * 100) : 0;
+            const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid");
             return (
               <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
                 <div className="row between"><span><Pid code={p.code} href={pidHref("contractor", p.id)} /> <b>{p.name}</b></span><Link className="btn alt small" href={`/contractor/projects/${p.id}`}>Open</Link></div>
                 <div className="sm mute">Owner: {owners.find((u) => u.id === p.ownerId)?.name}</div>
-                <div className="hb" style={{ marginTop: 6 }}><span>{n} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
+                {mine.length ? <StageTrack stages={mine} me="contractor" /> : null}
                 <div className="sm">{cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
               </div>
             );
           }) : <p className="sm mute">No projects yet. You'll see a project here once you accept an invite.</p>}
-        </section>
+      </section>
+      <div className="dash two">
         <section className="card"><h2>Recent payments</h2>
           {recent.length ? recent.map((x) => {
             const st = ss.find((s) => s.id === x.stageId), pr = ps.find((p) => p.id === x.projectId);
