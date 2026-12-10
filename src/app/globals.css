@@ -504,7 +504,13 @@ html:not(:has(.lp)) .card .pid+b,html:not(:has(.lp)) .q .pid{margin-right:4px}
 
 /* --- surfaces: no photos behind data, no floating glass --- */
 html:not(:has(.lp)) body{background:var(--page)}
-.bgrot.areabg{display:none}
+/* Photo header band: the area photo sits behind the page title and fades out, so data stays on a plain background */
+html:not(:has(.lp)) .bgrot.areabg{display:block;position:absolute;inset:0 0 auto 0;height:420px;overflow:hidden;z-index:-1;-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);mask-image:linear-gradient(180deg,#000 55%,transparent)}
+html:not(:has(.lp)) .bgrot.areabg::after,html:has(.wrap.adm) .bgrot.areabg::after{background:linear-gradient(180deg,rgba(20,35,43,.78),rgba(20,35,43,.55))}
+html:not(:has(.lp)):has(.bgrot.areabg) .ahead h1,html:not(:has(.lp)):has(.bgrot.areabg) .ahead .ptitle .sm,html:not(:has(.lp)):has(.bgrot.areabg) .ahead .mute{color:#fff}
+html:not(:has(.lp)):has(.bgrot.areabg) .ahead label{color:#dfe8ea}
+html:not(:has(.lp)):has(.bgrot.areabg) .ahead .btn.alt{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.06)}
+@media(max-width:900px){html:not(:has(.lp)) .bgrot.areabg{display:none}html:not(:has(.lp)):has(.bgrot.areabg) .ahead h1,html:not(:has(.lp)):has(.bgrot.areabg) .ahead .ptitle .sm,html:not(:has(.lp)) .ahead .mute,html:not(:has(.lp)) .ahead label{color:inherit}html:not(:has(.lp)) .ahead .mute,html:not(:has(.lp)) .ahead .ptitle .sm{color:var(--mute)}html:not(:has(.lp)) .ahead .btn.alt{color:var(--ink);border-color:var(--ink);background:transparent}}
 html:not(:has(.lp)) .ptitle,html:not(:has(.lp)) .wrap.adm .ahead .ptitle{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;border-radius:0}
 html:not(:has(.lp)) .card,html:not(:has(.lp)) .tile,html:not(:has(.lp)) .wrap.adm .card,html:not(:has(.lp)) .wrap.adm .tile{border:0;border-radius:10px;box-shadow:none;background:var(--panel)}
 html:not(:has(.lp)) .card h2::before{display:none}
@@ -579,3 +585,4 @@ html:not(:has(.lp)) .linkbtn{color:var(--held)}
 .money .mgo a{color:var(--held);font-weight:600}
 .dash.two{columns:2 22rem}
 input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{background-color:var(--panel)}
+.kv .pid{flex:none}
