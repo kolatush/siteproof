@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { dueFlag } from "@/domain/reports";
-import { fd, when } from "@/lib/format";
+import { fd, ngn, when } from "@/lib/format";
 import { signOutAction } from "@/app/actions";
 import { IdleSignOut } from "./IdleSignOut";
 
@@ -120,3 +120,28 @@ export const cStage = (s: { status: keyof typeof STAGE; decisionNote?: string | 
 
 /** One-line text for list rows: cut with "…" when too long, full text on hover. w = wide, n = narrow. */
 export const Clip = ({ t, w, title }: { t?: string | null; w?: "w" | "n"; title?: string }) => t ? <span className={`clip${w ? " " + w : ""}`} title={title ?? t}>{t}</span> : null;
+
+/* "Where your money is": one bar split by state, with a legend underneath. */
+export function MoneyPanel({ title, total, sub, parts, href, hrefLabel }: { title: string; total: number; sub: string; parts: { k: string; v: number; s: string; c: "paid" | "held" | "todo" | "fee"; bar?: boolean }[]; href?: string; hrefLabel?: string }) {
+  const t = Math.max(total, 1), bar = parts.filter((p) => p.bar && p.v > 0);
+  return (
+    <section className="card money">
+      <div className="mtop"><h2>{title}</h2><div className="mtot"><span className="num">{ngn(total)}</span><small>{sub}</small></div></div>
+      <div className="mbar" role="img" aria-label={bar.map((p) => `${p.k} ${ngn(p.v)}`).join(", ")}>{bar.map((p) => <i key={p.k} className={"m-" + p.c} style={{ width: `${(p.v / t) * 100}%` }} />)}</div>
+      <div className="mleg">{parts.map((p) => <div key={p.k} className={"m-" + p.c}><span className="k">{p.k}</span><span className="v num">{ngn(p.v)}</span><span className="s">{p.s}</span></div>)}</div>
+      {href ? <div className="mgo"><Link href={href}>{hrefLabel}</Link></div> : null}
+    </section>
+  );
+}
+
+/* One segment per stage, coloured by state: paid, held by the escrow partner, waiting on the viewer, or not funded. */
+export function StageTrack({ stages, me }: { stages: { id: string; name: string; status: string }[]; me: string }) {
+  return (
+    <ol className="strack" style={{ ["--n" as string]: Math.min(stages.length, 6) }}>
+      {stages.map((s) => {
+        const c = s.status === "paid" ? "paid" : s.status === "unfunded" ? "todo" : STAGE[s.status]?.[2] === me ? "you" : "held";
+        return <li key={s.id} className={c}><b title={s.name}>{s.name}</b><span>{s.status === "paid" ? "Paid" : STAGE[s.status]?.[0] ?? s.status}</span></li>;
+      })}
+    </ol>
+  );
+}
