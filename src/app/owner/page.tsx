@@ -2,7 +2,7 @@ import Link from "next/link";
 import { inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { OwnerShell } from "@/components/OwnerShell";
-import { Notes, Pid, pidHref, PlanTag, STAGE, Tile } from "@/components/ui";
+import { MoneyPanel, Notes, Pid, pidHref, PlanTag, STAGE, StageTrack } from "@/components/ui";
 import { requireUser } from "@/lib/session";
 import { notesFor, projectsForOwner, stagesFor } from "@/lib/queries";
 import { feeKobo, ngn, when } from "@/lib/format";
@@ -10,7 +10,7 @@ import { REPORTING, planOf } from "@/lib/config";
 
 export const metadata = { title: "Dashboard" };
 
-/* Same tiles and panels as the prototype's owner dashboard. */
+/* Same layout as the prototype's owner dashboard: what needs you, where the money is, projects with a stage track. */
 export default async function Page() {
   const o = await requireUser("owner");
   const ps = await projectsForOwner(o.id);
@@ -29,7 +29,7 @@ export default async function Page() {
     }
   }
   const sum = (a: typeof ss) => a.reduce((t, s) => t + s.amount, 0);
-  const paid = ss.filter((s) => s.status === "paid"), held = ss.filter((s) => !["unfunded", "paid"].includes(s.status));
+  const paid = ss.filter((s) => s.status === "paid"), held = ss.filter((s) => !["unfunded", "paid"].includes(s.status)), unfunded = ss.filter((s) => s.status === "unfunded");
   const ids = ps.map((p) => p.id);
   const [ins, fees] = ids.length ? await Promise.all([
     db.select().from(schema.inspections).where(inArray(schema.inspections.projectId, ids)),
@@ -42,31 +42,30 @@ export default async function Page() {
   const n = todo.length;
   return (
     <OwnerShell title="Dashboard" current="/owner" need={todo.filter((t) => !t.off).length}>
-      <section className="card row between"><span>Welcome back, {o.name.split(" ")[0]}. {o.status !== "active" ? <b>SiteProof is checking your account. We&apos;ll let you know when it&apos;s approved.</b> : n ? <b>{n} thing{n === 1 ? "" : "s"} need{n === 1 ? "s" : ""} you.</b> : "Nothing needs you right now."}</span><Link className="btn alt" href="/owner/projects/new">Start a new project</Link></section>
-      <div className="tiles">
-        <Tile k="Projects" v={ps.length} s={`${ps.filter((p) => p.status === "complete").length} complete`} href={ps[0] ? `/owner/projects/${ps[0].id}` : undefined} />
-        <Tile k="Total budget" v={ngn(sum(ss))} s={`${ss.length} stages`} href="/owner/payments" />
-        <Tile k="Released to contractors" v={ngn(sum(paid))} s={`${paid.length} stage${paid.length === 1 ? "" : "s"} approved by you`} href="/owner/payments" />
-        <Tile k="Held by escrow partner" v={ngn(sum(held))} s="Not with SiteProof" href="/owner/payments" />
-        <Tile k="Inspections published" v={pub.length} s="Photos, video and GPS for each" href={ps[0] ? `/owner/projects/${ps[0].id}` : undefined} />
-        <Tile k="SiteProof fees" v={ngn(feeTotal)} s="Setup and inspections" href="/owner/payments" />
-      </div>
-      <div className="dash">
-        <section className="card"><h2>Needs you</h2>
-          {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm"><Pid code={t.p.code} href={pidHref("owner", t.p.id)} /> {t.sub}</div><div className="sm mute">{t.note}</div></div><div className="acts">{t.off ? <span className="btn act" aria-disabled="true">{t.cta}</span> : <Link className="btn act" href={t.href}>{t.cta}</Link>}</div></div>) : <p className="mute sm">All clear. We&apos;ll alert you on WhatsApp when a report is ready.</p>}
-        </section>
-        <section className="card"><h2>My projects</h2>
+      <section className={"card needs" + (n ? "" : " clear")}>
+        <div className="row between"><h2>{o.status !== "active" ? "Your account is being checked" : n ? `Needs you (${n})` : "Nothing needs you right now"}</h2><Link className="btn alt" href="/owner/projects/new">Start a new project</Link></div>
+        {o.status !== "active" ? <p className="sm mute">SiteProof is checking your account. We&apos;ll let you know when it&apos;s approved.</p> : null}
+        {todo.length ? todo.map((t) => <div className="q" key={t.key}><div><b>{t.title}</b><div className="sm"><Pid code={t.p.code} href={pidHref("owner", t.p.id)} /> {t.sub}</div><div className="sm mute">{t.note}</div></div><div className="acts">{t.off ? <span className="btn act" aria-disabled="true">{t.cta}</span> : <Link className="btn act" href={t.href}>{t.cta}</Link>}</div></div>) : <p className="mute sm">We&apos;ll alert you on WhatsApp when a report is ready.</p>}
+      </section>
+      <MoneyPanel title="Where your money is" total={sum(ss)} sub={`total budget · ${ss.length} stages`} href="/owner/payments" hrefLabel="Payments and fees" parts={[
+        { k: "Released to contractors", v: sum(paid), s: `${paid.length} stage${paid.length === 1 ? "" : "s"} approved by you`, c: "paid", bar: true },
+        { k: "Held by escrow partner", v: sum(held), s: "Not with SiteProof", c: "held", bar: true },
+        { k: "Not yet funded", v: sum(unfunded), s: `${unfunded.length} stage${unfunded.length === 1 ? "" : "s"} to come`, c: "todo", bar: true },
+        { k: "SiteProof fees", v: feeTotal, s: `Setup and ${pub.length} inspection${pub.length === 1 ? "" : "s"}`, c: "fee" },
+      ]} />
+      <section className="card projs"><h2>My projects</h2>
           {ps.length ? ps.map((p) => {
-            const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid"), k = mine.filter((s) => s.status === "paid").length, pc = mine.length ? Math.round((k / mine.length) * 100) : 0;
+            const mine = ss.filter((s) => s.projectId === p.id).sort((a, b) => a.idx - b.idx), cur = mine.find((s) => s.status !== "paid");
             return (
               <div key={p.id} style={{ padding: "10px 0", borderBottom: "1px solid var(--line)" }}>
                 <div className="row between"><span className="row" style={{ gap: 8 }}><Pid code={p.code} href={pidHref("owner", p.id)} /> <b>{p.name}</b><PlanTag name={planOf(p.plan).name} /></span><Link className="btn alt small" href={`/owner/projects/${p.id}`}>Open</Link></div>
-                <div className="hb" style={{ marginTop: 6 }}><span>{k} of {mine.length} stages paid</span><span className="tr"><i style={{ width: `${pc}%` }} /></span><span className="num">{pc}%</span></div>
+                {mine.length ? <StageTrack stages={mine} me="owner" /> : null}
                 <div className="sm mute">{p.status === "submitted" ? (p.setupFeeConfirmedAt ? "Setup fee confirmed · waiting for SiteProof to accept" : p.paymentModel === "advance" ? "Waiting for SiteProof to confirm your setup fee, then we invite your contractor" : "Waiting for SiteProof to confirm your setup fee, then accept") : !p.contractorSignedAt ? "Waiting for the contractor to join" : p.paymentModel === "advance" && p.scheduleStatus !== "approved" ? (p.scheduleStatus === "submitted" ? "Proposed stages waiting for you" : p.scheduleStatus === "changes" ? "Contractor is revising the stages" : "Contractor is preparing the stages") : cur ? `Now: stage ${cur.idx + 1}, ${cur.name} · ${STAGE[cur.status][0]}` : "Complete"}</div>
               </div>
             );
           }) : <p className="sm mute">No projects yet.</p>}
-        </section>
+      </section>
+      <div className="dash two">
         <section className="card"><h2>Latest inspections</h2>
           {pub.length ? pub.slice(0, 4).map((x) => {
             const st = ss.find((s) => s.id === x.stageId);

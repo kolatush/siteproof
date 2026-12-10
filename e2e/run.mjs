@@ -96,7 +96,7 @@ const wide = async (p) => p.evaluate(() => document.documentElement.scrollWidth)
   ok(await p.locator(".bellpop").getByText("Due within 10 days").isVisible() && (await p.locator(".bellpop .kv").count()) > 0, "alert bell opens due dates and alerts");
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
   ok((await p.locator(".bellpop").count()) === 0, "alert bell closes on Escape");
-  ok(await p.getByRole("heading", { name: "Latest inspections" }).isVisible() && (await p.locator(".hb").count()) > 0, "owner dashboard shows inspections and progress");
+  ok(await p.getByRole("heading", { name: "Latest inspections" }).isVisible() && (await p.locator(".strack li").count()) > 0 && await p.getByRole("heading", { name: "Where your money is" }).isVisible(), "owner dashboard shows inspections, money and stage progress");
   await p.screenshot({ path: `${shots}/owner-dash.png`, fullPage: true });
   // The project with approved dates (newest projects are listed first)
   await p.locator("div.row.between", { has: p.getByText("SP-LAG-2026-0001", { exact: true }) }).getByRole("link", { name: "Open", exact: true }).click(); await p.waitForURL(/owner\/projects\//);
