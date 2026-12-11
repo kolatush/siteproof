@@ -8,6 +8,7 @@ import { confirmPaymentAction, confirmSetupFeeAction, verifyPaymentAction } from
 import { requireUser } from "@/lib/session";
 import { can } from "@/lib/rbac";
 import { ngn, when } from "@/lib/format";
+import { F, reveal } from "@/lib/crypto";
 
 export const metadata = { title: "Payments" };
 const KIND: Record<string, string> = { fund: "Escrow funding", advance: "Stage advance", release: "Stage release", payout: "Inspector payout" };
@@ -50,7 +51,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
               <div className="kv"><span>Inspector</span><span>{U(p.payeeId)?.name}</span></div>
               <div className="kv"><span>Work</span><span>{x.kind} inspection · submitted {when(x.submittedAt)}{x.submittedAt && x.submittedAt > x.deadline ? " (late)" : " (on time)"} · {media.filter((m) => m.inspectionId === x.id).length} photos and videos</span></div>
               <div className="kv"><span>Notes</span><span className="sm">{x.notes}</span></div>
-              <div className="kv"><span>Pay to</span><span>{seeBank ? `${prof?.bankName ?? ""} ${prof?.bankAccount ?? ""}` : "Bank account on file (visible to Finance and Super admins)"}</span></div>
+              <div className="kv"><span>Pay to</span><span>{seeBank ? `${prof?.bankName ?? ""} ${reveal(prof?.bankAccount, F.inspectorBank) ?? ""}` : "Bank account on file (visible to Finance and Super admins)"}</span></div>
             </> : null}
             {p.kind === "advance" && st ? <div className="kv"><span>Agreed advance</span><span>{st.advancePct}% of {ngn(st.amount)} · to {U(p.payeeId)?.name}. The rest is paid after the inspection passes.</span></div> : null}
             {p.kind === "fund" ? <>

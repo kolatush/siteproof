@@ -193,6 +193,17 @@ export async function orderSpotCheck(actor: User | null, stageId: string, inspec
 
 export type MediaIn = { kind: "photo" | "video"; fileKey: string; lat: number; lng: number; takenAt: Date };
 
+/** Checked before any photo is stored, so nobody but the assigned inspector can upload files to a report. */
+export async function checkReportSender(actor: User | null, inspectionId: string) {
+  const i = requireKind(actor, "inspector");
+  if (i.status !== "active") fail("Your account isn't active");
+  const [ins] = /^[0-9a-f-]{36}$/i.test(inspectionId) ? await db.select().from(schema.inspections).where(eq(schema.inspections.id, inspectionId)) : [];
+  if (!ins || ins.inspectorId !== i.id) fail("Inspection not found");
+  if (ins!.status !== "assigned") fail("This inspection has already been submitted");
+  return i;
+}
+export const MAX_REPORT_FILES = 20;
+
 /** The inspector submits from site. Photos must carry GPS within the project's geo-tag radius of the site pin. */
 export async function submitReport(actor: User | null, inspectionId: string, input: { verdict: "pass" | "fail"; notes: string; lat: number; lng: number; media: MediaIn[] }) {
   const i = requireKind(actor, "inspector");

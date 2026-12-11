@@ -65,9 +65,13 @@ async function afterPassword(kind: Kind, r: Awaited<ReturnType<typeof auth.signI
   return { go: next };
 }
 
-/** The site's own address, for links in emails. */
+/** The site's own address, for links in emails: the fixed APP_URL setting, never the address a request claims to come
+ *  from (a forged Host header could otherwise put an attacker's site in a password reset email). */
 async function origin() {
-  const h = await headers();
+  const fixed = process.env.APP_URL?.trim().replace(/\/$/, "");
+  if (fixed) return fixed;
+  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
+  const h = await headers(); // local development only
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000";
   const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
   return `${proto}://${host}`;
@@ -211,6 +215,12 @@ export async function openInviteAction(_: State, f: FormData) {
     return { go: `/join/${id}?code=${encodeURIComponent(s(f, "code"))}` };
   });
 }
+export async function joinCodeAction(_: State, f: FormData) {
+  return run(async () => {
+    await pr.checkInviteCode(s(f, "projectId"), s(f, "code"));
+    return { go: `/join/${s(f, "projectId")}?code=${encodeURIComponent(s(f, "code"))}` };
+  });
+}
 export async function contractorJoinAction(_: State, f: FormData) {
   return run(async () => {
     if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
@@ -229,7 +239,7 @@ export async function inspectorAcceptAction(_: State, f: FormData) {
     }, ([["cred_id", acc.CRED_ID], ["cred_cert", acc.CRED_CERT], ["cred_coren", acc.CRED_COREN]] as const).map(([k, label]) => {
       const v = f.get(k) instanceof File && (f.get(k) as File).size > 0 ? f.get(k) : f.get(k + "_cam");
       return { label, file: v instanceof File && v.size > 0 ? v : null };
-    }), (c) => saveUpload(c.file as File), { label: "Profile photo", file: (() => { const v = f.get("photo"); return v instanceof File && v.size > 0 && v.type.startsWith("image/") ? v : null; })() });
+    }), (c) => saveUpload(c.file as File, { sensitive: c.label !== "Profile photo" }), { label: "Profile photo", file: (() => { const v = f.get("photo"); return v instanceof File && v.size > 0 && v.type.startsWith("image/") ? v : null; })() });
     return { ok: "Thanks. SiteProof will check your details. You'll get a notification when you can sign in." };
   });
 }
@@ -368,10 +378,17 @@ export async function submitReportAction(_: State, f: FormData) {
   return run(async () => {
     const lat = Number(s(f, "lat")), lng = Number(s(f, "lng"));
     if (!s(f, "lat") || !isFinite(lat) || !isFinite(lng)) throw new UserError("Turn on location to submit from site");
+    const u = await me();
+    await st.checkReportSender(u, s(f, "inspectionId")); // before anything is stored
     const files = f.getAll("photos").filter((x): x is File => x instanceof File && x.size > 0);
+    if (files.length > st.MAX_REPORT_FILES) throw new UserError(`Send at most ${st.MAX_REPORT_FILES} photos and videos with one report`);
     const media = [];
-    for (const file of files) media.push({ kind: file.type.startsWith("video") ? ("video" as const) : ("photo" as const), fileKey: await saveUpload(file), lat, lng, takenAt: new Date() });
-    await st.submitReport(await me(), s(f, "inspectionId"), { verdict: s(f, "verdict") === "fail" ? "fail" : "pass", notes: s(f, "notes"), lat, lng, media });
+    for (const file of files) {
+      let fileKey: string;
+      try { fileKey = await saveUpload(file); } catch { throw new UserError(`${file.name || "A file"} couldn't be added. Use photos (JPG, PNG or WebP) or videos (MP4 or MOV) under 50 MB.`); }
+      media.push({ kind: file.type.startsWith("video") ? ("video" as const) : ("photo" as const), fileKey, lat, lng, takenAt: new Date() });
+    }
+    await st.submitReport(u, s(f, "inspectionId"), { verdict: s(f, "verdict") === "fail" ? "fail" : "pass", notes: s(f, "notes"), lat, lng, media });
     return { go: "/inspector?submitted=1" };
   });
 }

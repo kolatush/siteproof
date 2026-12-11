@@ -12,7 +12,8 @@
     "db:migrate": "tsx --tsconfig tsconfig.json src/db/migrate.ts",
     "db:seed": "tsx --tsconfig tsconfig.json src/db/seed.ts",
     "test": "vitest run",
-    "vercel-build": "npm run db:migrate && if [ \"$SEED_DEMO\" = \"1\" ]; then npm run db:seed; fi && next build"
+    "vercel-build": "npm run db:migrate && if [ \"$SEED_DEMO\" = \"1\" ]; then npm run db:seed; fi && npm run db:encrypt && next build",
+    "db:encrypt": "tsx --tsconfig tsconfig.json src/db/encryptExisting.ts"
   },
   "dependencies": {
     "@types/leaflet": "1.9",
