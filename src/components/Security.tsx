@@ -22,7 +22,7 @@ export function SecurityCard({ signIn, resetTo, changed, twoStep }: { signIn: [s
             <div className="field"><label htmlFor="cp-cur">Current password</label><input id="cp-cur" name="current" type="password" autoComplete="current-password" required /></div>
             <div className="field"><label htmlFor="cp-np">New password</label><input id="cp-np" name="password" type="password" autoComplete="new-password" required /></div>
             <div className="field"><label htmlFor="cp-np2">Repeat new password</label><input id="cp-np2" name="password2" type="password" autoComplete="new-password" required /></div>
-            <p className="sm mute">At least 8 characters, including a number. You&apos;ll stay signed in here; other devices are signed out.</p>
+            <p className="sm mute">At least 10 characters (12 for admins), including a number. Passwords found in public data breaches are refused. You&apos;ll stay signed in here; other devices are signed out.</p>
             <div className="row"><Submit>Save new password</Submit><button type="button" className="btn alt" onClick={() => setOpen(false)}>Cancel</button></div>
           </>
         )} />

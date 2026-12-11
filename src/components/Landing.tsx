@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ActionForm, Submit } from "./ActionForm";
 import { applyToInspectAction } from "@/app/actions";
+import { Turnstile } from "./Turnstile";
 import { StepIcon } from "./LandingArt";
 
 export const PH: Record<string, [string, string][]> = {
@@ -159,6 +160,7 @@ export function ApplyToInspect() {
         <div className="field"><label htmlFor="ap-zone">Where you can work</label><select id="ap-zone" name="zone">{ZONES.map((o) => <option key={o}>{o}</option>)}</select></div>
         <div className="field"><label htmlFor="ap-certName">Certification name (e.g. COREN, NIQS, BSc Civil Engineering)</label><input id="ap-certName" name="certName" required /></div>
         <div className="field"><label htmlFor="ap-coren">Certification number (optional)</label><input id="ap-coren" name="coren" /></div>
+        <Turnstile action="apply" reset={st} />
         <div className="row"><Submit>Send application</Submit><button type="button" className="btn alt" onClick={() => setOpen(false)}>Cancel</button></div>
       </>
     )} />

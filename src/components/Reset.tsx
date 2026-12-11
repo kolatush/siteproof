@@ -61,7 +61,7 @@ export function NewPassword({ token, forName, kind, error }: { token: string; fo
         </>
       ) : (
         <>
-          <div className="field"><label htmlFor="pw">New password</label><input id="pw" name="password" type="password" autoComplete="new-password" required /><span className="hint">At least 8 characters, including a number.</span></div>
+          <div className="field"><label htmlFor="pw">New password</label><input id="pw" name="password" type="password" autoComplete="new-password" required /><span className="hint">At least 10 characters (12 for admins), including a number. Passwords found in public data breaches are refused.</span></div>
           <div className="field"><label htmlFor="pw2">Repeat new password</label><input id="pw2" name="password2" type="password" autoComplete="new-password" required /></div>
           <Submit>Change password</Submit>
         </>

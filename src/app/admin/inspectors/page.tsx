@@ -7,6 +7,7 @@ import { validateInspectorAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { INS_ST, loadInspectors, mask } from "@/lib/inspectors";
+import { maskNin } from "@/lib/format";
 import { F, reveal } from "@/lib/crypto";
 
 export const metadata = { title: "All inspectors" };
@@ -34,7 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
             <div className="kv"><span className="mute">Address</span><span>{p?.residentialAddress ?? "–"}</span></div>
             <div className="kv"><span className="mute">Payout account</span><span>{p?.bankName ? `${p.bankName} ${mask(reveal(p.bankAccount, F.inspectorBank))}` : "–"}</span></div>
             <div className="kv"><span className="mute">Guarantor</span><span>{p?.guarantorName ?? "–"} {p?.guarantorPhone ?? ""}</span></div>
-            <div className="kv"><span className="mute">NIN · credentials</span><span>{reveal(p?.nin, F.nin) ?? "–"} · {creds.length} file{creds.length === 1 ? "" : "s"}</span></div>
+            <div className="kv"><span className="mute">NIN · credentials</span><span>{maskNin(reveal(p?.nin, F.nin))} · {creds.length} file{creds.length === 1 ? "" : "s"}</span></div>
           </> : null}
           <div className="row" style={{ marginTop: 10 }}>
             <Link className="btn small alt" href={`/admin/inspectors/${u.id}`}>Profile</Link>

@@ -118,7 +118,7 @@ export function InspectorAcceptForm() {
       <div className="field"><label htmlFor="email">Email the invite was sent to</label><input id="email" name="email" type="email" required /></div>
       <div className="field"><label htmlFor="code">Invite code</label><input id="code" name="code" inputMode="numeric" maxLength={6} required /></div>
       <div className="field"><label htmlFor="username">Choose a username</label><input id="username" name="username" autoComplete="username" required /></div>
-      <div className="field"><label htmlFor="password">Choose a password</label><input id="password" name="password" type="password" autoComplete="new-password" required /><span className="hint">At least 8 characters, including a number.</span></div>
+      <div className="field"><label htmlFor="password">Choose a password</label><input id="password" name="password" type="password" autoComplete="new-password" required /><span className="hint">At least 10 characters, including a number. Passwords found in public data breaches are refused.</span></div>
       <div className="field"><label htmlFor="password2">Repeat password</label><input id="password2" name="password2" type="password" autoComplete="new-password" required /></div>
       <div className="field"><label htmlFor="nin">NIN</label><input id="nin" name="nin" inputMode="numeric" maxLength={11} required /></div>
       <h2 style={{ margin: "18px 0 4px" }}>Profile photo</h2>

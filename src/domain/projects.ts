@@ -1,15 +1,15 @@
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import { and, asc, eq, like, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
 import { sha } from "@/lib/auth";
-import { PLANS, REPORTING, capText, extraMilestoneKobo, isPlanSetupFee, extraNeeded, milestoneCap, type PlanKey } from "@/lib/config";
+import { INVITE_CODE_TRIES, PLANS, REPORTING, capText, extraMilestoneKobo, isPlanSetupFee, extraNeeded, milestoneCap, type PlanKey } from "@/lib/config";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { N } from "@/lib/notices/catalog";
 import { appUrl, sendNotice, whatsappTo } from "@/lib/notices/send";
 import { addDays, fd, isoDate } from "@/lib/format";
-import { audit, notify, notifyAdmins, type User } from "./common";
+import { audit, notify, notifyAdmins, type Project, type User } from "./common";
 import { getProject, requireCap, requireKind } from "./guards";
 import { issueAgreement } from "./agreements";
 import { geoDefault, planNow } from "./settings";
@@ -107,9 +107,22 @@ export async function acceptProject(actor: User | null, projectId: string) {
   return acceptAndInvite(a, projectId, "Project accepted, contractor invited");
 }
 
+/** A fresh contractor invite: a 6-digit code to type, and a long random token for the Join link so the contractor
+ *  normally never types the code. Only their hashes are stored. */
+function newContractorInvite() {
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0"), token = randomBytes(32).toString("base64url");
+  return { code, token, set: { contractorInviteHash: sha(code), contractorInviteTokenHash: sha(token), contractorInviteTries: 0, contractorInviteExpiresAt: new Date(Date.now() + 14 * 86_400_000) } };
+}
+async function sendContractorInvite(p: Project, c: { name: string; email: string; phone: string | null }, code: string, token: string) {
+  const invite = N.contractorInvite({ p, code, link: `${appUrl()}/join/${p.id}?t=${token}`, advance: p.paymentModel === "advance", days: 14 });
+  const wa = whatsappTo(c.phone ?? p.contractorInvitePhone);
+  if (wa) await sendNotice("WhatsApp", wa, invite);
+  await sendNotice("Email", c.email, { ...invite, greet: c.name.split(" ")[0] });
+}
+
 /** Marks the project accepted and sends the contractor a 6-digit invite code by WhatsApp and email. */
 async function acceptAndInvite(a: User, projectId: string, action: string) {
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  const inv = newContractorInvite(), code = inv.code;
   const res = await db.transaction(async (tx) => {
     const p = await getProject(tx, projectId);
     if (p.status !== "submitted") fail("This project has already been reviewed");
@@ -120,19 +133,30 @@ async function acceptAndInvite(a: User, projectId: string, action: string) {
       kind: "contractor", name: p.contractorInviteName!, email, phone: p.contractorInvitePhone, status: "invited",
     }).returning();
     const [np] = await tx.update(schema.projects).set({
-      status: "accepted", acceptedBy: a.id, acceptedAt: new Date(), contractorId: c.id,
-      contractorInviteHash: sha(code), contractorInviteExpiresAt: new Date(Date.now() + 14 * 86_400_000),
+      status: "accepted", acceptedBy: a.id, acceptedAt: new Date(), contractorId: c.id, ...inv.set,
     }).where(eq(schema.projects.id, p.id)).returning();
     await audit(tx, a, action, p.code, p.id);
     await notify(tx, p.ownerId, N.projectAccepted({ p, contractor: c.name, advance: p.paymentModel === "advance" }));
     return { p: np, c };
   });
-  const invite = N.contractorInvite({ p: res.p, code, link: `${appUrl()}/join/${res.p.id}`, advance: res.p.paymentModel === "advance", days: 14 });
-  const greet = res.c.name.split(" ")[0];
-  const wa = whatsappTo(res.c.phone ?? res.p.contractorInvitePhone);
-  if (wa) await sendNotice("WhatsApp", wa, invite);
-  await sendNotice("Email", res.c.email, { ...invite, greet });
-  return { project: res.p, code };
+  await sendContractorInvite(res.p, res.c, code, inv.token);
+  return { project: res.p, code, token: inv.token };
+}
+
+/** Super admin sends the contractor a new invite code and link (after the old code was cancelled by wrong tries, or expired). */
+export async function resendContractorInvite(actor: User | null, projectId: string) {
+  const a = requireCap(actor, "accept");
+  const inv = newContractorInvite();
+  const res = await db.transaction(async (tx) => {
+    const p = await getProject(tx, projectId);
+    if (p.status !== "accepted" || !p.contractorId) fail("This project isn't waiting for its contractor to join");
+    const [c] = await tx.select().from(schema.users).where(eq(schema.users.id, p.contractorId!));
+    const [np] = await tx.update(schema.projects).set(inv.set).where(eq(schema.projects.id, p.id)).returning();
+    await audit(tx, a, "New contractor invite code sent", p.code, p.id);
+    return { p: np, c };
+  });
+  await sendContractorInvite(res.p, res.c, inv.code, inv.token);
+  return { name: res.c.name, code: inv.code, token: inv.token };
 }
 
 /** Finance (or Super) admin confirms the plan setup fee has arrived. Only then can the project be accepted.
@@ -160,19 +184,39 @@ export async function projectModel(id: string) {
 /** Contractor sign-in page: open an invite with the Project ID and the 6-digit code from the WhatsApp message. */
 export async function findInvite(projectCode: string, code: string) {
   const [p] = await db.select().from(schema.projects).where(sql`upper(${schema.projects.code}) = ${projectCode.trim().toUpperCase()}`);
-  if (!p || p.status !== "accepted" || !p.contractorInviteHash || p.contractorInviteHash !== sha(code.trim())
-    || !p.contractorInviteExpiresAt || p.contractorInviteExpiresAt.getTime() < Date.now()) fail("That Project ID and code don't match an open invite");
-  return p.id;
+  if (!p || !(await tryContractorCode(p, code))) fail("That Project ID and code don't match an open invite");
+  return p!.id;
 }
 
 /** Is this the right, unexpired invite code for an accepted project? The join page shows the project's details only then. */
-export function inviteCodeOk(p: { status: string; contractorInviteHash: string | null; contractorInviteExpiresAt: Date | null }, code: string) {
-  return p.status === "accepted" && !!code && !!p.contractorInviteHash && p.contractorInviteHash === sha(code.trim())
-    && !!p.contractorInviteExpiresAt && p.contractorInviteExpiresAt.getTime() >= Date.now();
+type InviteP = { status: string; contractorInviteHash: string | null; contractorInviteTokenHash?: string | null; contractorInviteExpiresAt: Date | null };
+const inviteOpen = (p: InviteP) => p.status === "accepted" && !!p.contractorInviteExpiresAt && p.contractorInviteExpiresAt.getTime() >= Date.now();
+export function inviteCodeOk(p: InviteP, code: string) {
+  return inviteOpen(p) && !!code && !!p.contractorInviteHash && p.contractorInviteHash === sha(code.trim());
 }
+/** The long token from the emailed Join link. It keeps working after the typed code is cancelled by wrong tries. */
+export function inviteTokenOk(p: InviteP, token: string) {
+  return inviteOpen(p) && !!token && token.length >= 32 && !!p.contractorInviteTokenHash && p.contractorInviteTokenHash === sha(token.trim());
+}
+
+/** Check a typed contractor invite code and count a wrong one. The third wrong code cancels the code and alerts the Super admin. */
+export async function tryContractorCode(p: Project, code: string): Promise<boolean> {
+  if (inviteCodeOk(p, code)) return true;
+  if (!inviteOpen(p) || !p.contractorInviteHash) return false;
+  const [np] = await db.update(schema.projects).set({ contractorInviteTries: sql`${schema.projects.contractorInviteTries} + 1` })
+    .where(and(eq(schema.projects.id, p.id), sql`${schema.projects.contractorInviteHash} is not null`)).returning();
+  if (np && np.contractorInviteTries >= INVITE_CODE_TRIES) {
+    await db.update(schema.projects).set({ contractorInviteHash: null }).where(eq(schema.projects.id, p.id));
+    await audit(db, null, "Contractor invite code cancelled", `${p.code} · ${np.contractorInviteTries} wrong codes`, p.id);
+    await notifyAdmins(db, "super", N.adminInviteCancelled({ who: p.contractorInviteName ?? "the contractor", what: `project ${p.code}`, tries: np.contractorInviteTries, href: `/admin/projects/${p.id}` }));
+  }
+  return false;
+}
+
+export const INVITE_BAD = "That invite code is wrong or has expired. Check the WhatsApp or email message from SiteProof.";
 export async function checkInviteCode(projectId: string, code: string) {
   const [p] = /^[0-9a-f-]{36}$/i.test(projectId) ? await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)) : [];
-  if (!p || !inviteCodeOk(p, code)) fail("That invite code is wrong or has expired. Check the WhatsApp or email message from SiteProof.");
+  if (!p || !(await tryContractorCode(p, code))) fail(INVITE_BAD);
 }
 
 export async function rejectProject(actor: User | null, projectId: string, reason: string) {

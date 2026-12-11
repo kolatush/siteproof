@@ -64,9 +64,18 @@ export const RESET_CODE_MINUTES = 15;
 export const RESET_CODE_TRIES = 5;
 /** Password reset links (all accounts) last this long and work once. */
 export const RESET_LINK_MINUTES = 30;
-/** Any account locks after this many wrong passwords in a row, and unlocks itself after LOCK_MINUTES. */
+/** From this many wrong passwords in a row, sign-in slows down: each further wrong password waits longer (minutes below).
+ *  Owners, contractors and admins can still sign in during a slow-down with the right password and the emailed code. */
 export const MAX_FAILED_SIGN_INS = 3;
-export const LOCK_MINUTES = 10;
+const SLOW_DOWN_MINUTES = [1, 2, 5, 10, 15, 30];
+export const slowDownMinutes = (fails: number) => SLOW_DOWN_MINUTES[Math.min(Math.max(fails - MAX_FAILED_SIGN_INS, 0), SLOW_DOWN_MINUTES.length - 1)];
+/** Super admins are alerted when an admin account reaches this many wrong passwords in a row (and every 10 after). */
+export const ADMIN_ALERT_FAILS = 5;
+/** New passwords: at least this many characters (admins need more). Existing passwords keep working until next changed. */
+export const PASSWORD_MIN = 10;
+export const PASSWORD_MIN_ADMIN = 12;
+/** Invite codes (contractor and inspector): this many wrong codes cancel the code, and the Super admin is alerted. */
+export const INVITE_CODE_TRIES = 3;
 /** Sign-in second step for owners, contractors and admins: a 6-digit code emailed to them. */
 export const LOGIN_CODE_MINUTES = 2;
 export const LOGIN_CODE_TRIES = 5;

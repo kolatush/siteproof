@@ -2,17 +2,19 @@ import { randomInt } from "node:crypto";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/db";
-import { checkPassword, hashPassword, passwordProblem, sha } from "@/lib/auth";
+import { checkNewPassword, checkPassword, hashPassword, sha } from "@/lib/auth";
 import { fail } from "@/lib/errors";
 import { services } from "@/lib/services";
 import { N } from "@/lib/notices/catalog";
-import { deliverNotice } from "@/lib/notices/send";
+import { deliverNotice, emailNotice } from "@/lib/notices/send";
 import { ADMIN_ROLES, type AdminRole } from "@/lib/rbac";
 import { audit, notify, notifyAdmins, type User } from "./common";
 import { requireCap } from "./guards";
 import { countryByName, isIntlNumber } from "@/lib/countries";
 import { issueAgreement } from "./agreements";
 import { F, seal } from "@/lib/crypto";
+import { INVITE_CODE_TRIES } from "@/lib/config";
+import { inviteTokenOk, tryContractorCode } from "./projects";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address");
 const name = z.string().trim().min(2, "Enter a full name");
@@ -22,11 +24,14 @@ async function emailTaken(kind: User["kind"], e: string) {
     .where(and(eq(schema.users.kind, kind), sql`lower(${schema.users.email}) = ${e}`));
   return r.length > 0;
 }
-function pw(p: string, p2?: string) {
-  const prob = passwordProblem(p);
-  if (prob) fail(prob);
+async function pw(p: string, p2?: string) {
   if (p2 !== undefined && p !== p2) fail("The passwords don't match");
+  await checkNewPassword(p);
 }
+
+/** What sign-up says when the email already has an account: the same as a new sign-up would, so the form can't be used
+ *  to find out who has an account. The account's owner gets an email about it instead. */
+export const SIGNUP_CHECK_EMAIL = "Check your email to continue.";
 
 /* ---------- Owners ---------- */
 /** Sign-up step 2: check NIN and BVN against the national registers before the account is created. */
@@ -43,12 +48,18 @@ export async function registerOwner(input: { name: string; email: string; phone:
   if (!country) fail("Choose the country you live in.");
   const phone = input.phone.replace(/[\s\-().]/g, "");
   if (!isIntlNumber(phone)) fail("Enter your WhatsApp number with its country code, for example +44 7700 900123.");
-  pw(input.password);
-  if (await emailTaken("owner", e)) fail("An account with this email already exists. Sign in or reset your password.");
+  await pw(input.password);
   const nin = await services.identity.verifyNin(input.nin.trim(), n);
   if (!nin.ok) fail("NIN check failed: " + nin.reason);
   const bvn = await services.identity.verifyBvn(input.bvn.trim(), n);
   if (!bvn.ok) fail("BVN check failed: " + bvn.reason);
+  // Checked only after the WhatsApp code and the NIN/BVN checks, so it can't be used cheaply to test emails.
+  const [taken] = await db.select().from(schema.users).where(and(eq(schema.users.kind, "owner"), sql`lower(${schema.users.email}) = ${e}`));
+  if (taken) {
+    await emailNotice(taken, N.signupEmailUsed({ resetHref: "/reset/owner" }));
+    await audit(db, null, "Sign-up tried with an email that has an account", e);
+    fail(SIGNUP_CHECK_EMAIL);
+  }
   return db.transaction(async (tx) => {
     const [u] = await tx.insert(schema.users).values({
       kind: "owner", name: n, email: e, phone, passwordHash: await hashPassword(input.password),
@@ -76,14 +87,14 @@ export async function approveOwner(actor: User | null, ownerId: string) {
 }
 
 /* ---------- Contractors (join by invite) ---------- */
-export async function contractorJoin(input: { projectId: string; code: string; email: string; password: string; password2: string; nin: string; bank?: string; account?: string; accountName?: string }) {
+export async function contractorJoin(input: { projectId: string; code: string; token?: string; email: string; password: string; password2: string; nin: string; bank?: string; account?: string; accountName?: string }) {
   const e = email.parse(input.email);
   const [p] = await db.select().from(schema.projects).where(eq(schema.projects.id, input.projectId));
   if (!p || p.status !== "accepted" || !p.contractorId) fail("This invite isn't valid any more");
   const [c] = await db.select().from(schema.users).where(eq(schema.users.id, p!.contractorId!));
-  if (!c || !p!.contractorInviteHash || p!.contractorInviteHash !== sha(input.code.trim())
-    || !p!.contractorInviteExpiresAt || p!.contractorInviteExpiresAt.getTime() < Date.now()) fail("That invite code is wrong or has expired");
-  if (c!.status !== "active") pw(input.password, input.password2);
+  const invited = inviteTokenOk(p!, input.token ?? "") || (await tryContractorCode(p!, input.code));
+  if (!c || !invited) fail("That invite code is wrong or has expired");
+  if (c!.status !== "active") await pw(input.password, input.password2);
   const bank = (input.bank ?? "").trim(), account = (input.account ?? "").replace(/\s/g, ""), accountName = (input.accountName ?? "").trim();
   const hasBank = !!(c!.payoutBank && c!.payoutAccount);
   if (!hasBank || bank || account) {
@@ -102,7 +113,7 @@ export async function contractorJoin(input: { projectId: string; code: string; e
       email: e, passwordHash: await hashPassword(input.password), status: "active", ninVerified: true, ...payout,
     }).where(eq(schema.users.id, c!.id)).returning();
     if (bank) await audit(tx, u, "Payout account added", `${bank} ····${account.slice(-4)} · ${accountName}`, p!.id);
-    await tx.update(schema.projects).set({ status: "active", contractorSignedAt: new Date(), contractorInviteHash: null }).where(eq(schema.projects.id, p!.id));
+    await tx.update(schema.projects).set({ status: "active", contractorSignedAt: new Date(), contractorInviteHash: null, contractorInviteTokenHash: null }).where(eq(schema.projects.id, p!.id));
     await audit(tx, u, "Contractor joined and signed the milestone agreement", p!.code, p!.id);
     await notify(tx, p!.ownerId, N.contractorJoined({ p: p!, contractor: u.name }));
     await notify(tx, u.id, N.contractorWelcome({ p: p!, advance: p!.paymentModel === "advance" }));
@@ -140,6 +151,19 @@ export async function inviteInspector(actor: User | null, input: z.input<typeof 
   return { user: u, code };
 }
 
+/** Super admin sends an invited inspector a new code (after the old one was cancelled by wrong tries, or expired). */
+export async function resendInspectorInvite(actor: User | null, inspectorId: string) {
+  const a = requireCap(actor, "onboard");
+  const [u] = await db.select().from(schema.users).where(and(eq(schema.users.id, inspectorId), eq(schema.users.kind, "inspector")));
+  if (!u || u.status !== "invited") fail("This inspector isn't waiting to accept an invite");
+  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+  await db.update(schema.inspectorProfiles).set({ inviteCodeHash: sha(code), inviteTries: 0, inviteExpiresAt: new Date(Date.now() + 7 * 86_400_000) })
+    .where(eq(schema.inspectorProfiles.userId, u!.id));
+  await audit(db, a, "New inspector invite code sent", u!.name);
+  await deliverNotice(u!, N.inspectorInvite({ code, days: 7 }));
+  return { name: u!.name, code };
+}
+
 const acceptSchema = z.object({
   email, code: z.string().trim(), username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{4,30}$/, "Username: 4 to 30 letters, numbers, dots or dashes"),
   password: z.string(), password2: z.string(), nin: z.string().trim(), residentialAddress: z.string().trim().min(5, "Enter your home address"),
@@ -154,7 +178,7 @@ export const CRED_ID = "Government ID", CRED_CERT = "Degree or professional cert
 /** The inspector accepts the invite: sets username and password, uploads credentials (compulsory) and submits profile details for validation. */
 export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds: CredUpload[], save: (c: CredUpload) => Promise<string>, photo?: CredUpload) {
   const d = acceptSchema.parse(input);
-  pw(d.password, d.password2);
+  await pw(d.password, d.password2);
   const has = (l: string) => creds.some((c) => c.label === l && c.file && c.file.size > 0);
   if (!has(CRED_ID)) fail("Upload your government ID (NIN slip, passport or driver's licence). Credentials are compulsory.");
   if (!has(CRED_CERT)) fail("Upload your degree or professional certificate. Credentials are compulsory.");
@@ -163,7 +187,18 @@ export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds
   const bad = "That invite code doesn't match. Check the email from SiteProof.";
   if (!u || u.status !== "invited") fail(bad);
   const [prof] = await db.select().from(schema.inspectorProfiles).where(eq(schema.inspectorProfiles.userId, u!.id));
-  if (!prof || prof.inviteCodeHash !== sha(d.code) || !prof.inviteExpiresAt || prof.inviteExpiresAt.getTime() < Date.now()) fail(bad);
+  if (!prof || !prof.inviteCodeHash || !prof.inviteExpiresAt || prof.inviteExpiresAt.getTime() < Date.now()) fail(bad);
+  if (prof!.inviteCodeHash !== sha(d.code)) {
+    // Count the wrong code. The third cancels it and alerts the Super admin, who can send a new one.
+    const [np] = await db.update(schema.inspectorProfiles).set({ inviteTries: sql`${schema.inspectorProfiles.inviteTries} + 1` })
+      .where(eq(schema.inspectorProfiles.userId, u!.id)).returning();
+    if (np.inviteTries >= INVITE_CODE_TRIES) {
+      await db.update(schema.inspectorProfiles).set({ inviteCodeHash: null }).where(eq(schema.inspectorProfiles.userId, u!.id));
+      await audit(db, null, "Inspector invite code cancelled", `${u!.name} · ${np.inviteTries} wrong codes`);
+      await notifyAdmins(db, "super", N.adminInviteCancelled({ who: u!.name, what: `inspector ${u!.name}`, tries: np.inviteTries, href: `/admin/inspectors/${u!.id}` }));
+    }
+    fail(bad);
+  }
   const taken = await db.select({ id: schema.users.id }).from(schema.users).where(sql`lower(${schema.users.username}) = ${d.username}`);
   if (taken.length) fail("That username is taken. Try another.");
   if (/coren/i.test(prof!.inspectorType) && !has(CRED_COREN)) fail("Upload your COREN certificate. It's compulsory for COREN-registered engineers.");
