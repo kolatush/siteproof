@@ -44,10 +44,13 @@ async function nextCode(city = "LAG") {
   return prefix + String(n).padStart(4, "0");
 }
 
+export const OWNER_WAITING = "SiteProof is checking your account. You can submit a project as soon as it's approved, usually within one working day. We'll tell you by email and WhatsApp.";
+
 /** Owner submits a project with its build plan. Charges the setup fee plus, on pay on approval, one prepaid inspection per stage
     (stages × per-inspection fee). The prices and geo-tag radius in force today are frozen on the project. */
 export async function createProject(actor: User | null, input: z.input<typeof projectIn>) {
   const o = requireKind(actor, "owner");
+  if (o.status !== "active") fail(OWNER_WAITING);
   const d = projectIn.parse(input);
   const plan = await planNow(d.plan);
   const geo = await geoDefault();
@@ -160,6 +163,16 @@ export async function findInvite(projectCode: string, code: string) {
   if (!p || p.status !== "accepted" || !p.contractorInviteHash || p.contractorInviteHash !== sha(code.trim())
     || !p.contractorInviteExpiresAt || p.contractorInviteExpiresAt.getTime() < Date.now()) fail("That Project ID and code don't match an open invite");
   return p.id;
+}
+
+/** Is this the right, unexpired invite code for an accepted project? The join page shows the project's details only then. */
+export function inviteCodeOk(p: { status: string; contractorInviteHash: string | null; contractorInviteExpiresAt: Date | null }, code: string) {
+  return p.status === "accepted" && !!code && !!p.contractorInviteHash && p.contractorInviteHash === sha(code.trim())
+    && !!p.contractorInviteExpiresAt && p.contractorInviteExpiresAt.getTime() >= Date.now();
+}
+export async function checkInviteCode(projectId: string, code: string) {
+  const [p] = /^[0-9a-f-]{36}$/i.test(projectId) ? await db.select().from(schema.projects).where(eq(schema.projects.id, projectId)) : [];
+  if (!p || !inviteCodeOk(p, code)) fail("That invite code is wrong or has expired. Check the WhatsApp or email message from SiteProof.");
 }
 
 export async function rejectProject(actor: User | null, projectId: string, reason: string) {

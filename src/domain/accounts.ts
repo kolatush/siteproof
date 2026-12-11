@@ -12,6 +12,7 @@ import { audit, notify, notifyAdmins, type User } from "./common";
 import { requireCap } from "./guards";
 import { countryByName, isIntlNumber } from "@/lib/countries";
 import { issueAgreement } from "./agreements";
+import { F, seal } from "@/lib/crypto";
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address");
 const name = z.string().trim().min(2, "Enter a full name");
@@ -96,7 +97,7 @@ export async function contractorJoin(input: { projectId: string; code: string; e
   if (c!.status === "active" && !(c!.passwordHash && (await checkPassword(input.password, c!.passwordHash))))
     fail("You already have a SiteProof contractor account. Enter its password to join this project.");
   const joined = await db.transaction(async (tx) => {
-    const payout = bank && account ? { payoutBank: bank, payoutAccount: account, payoutAccountName: accountName } : {};
+    const payout = bank && account ? { payoutBank: bank, payoutAccount: seal(account, F.payoutAccount), payoutAccountName: accountName } : {};
     const [u] = await tx.update(schema.users).set(c!.status === "active" ? { status: "active", ...payout } : {
       email: e, passwordHash: await hashPassword(input.password), status: "active", ninVerified: true, ...payout,
     }).where(eq(schema.users.id, c!.id)).returning();
@@ -179,7 +180,7 @@ export async function inspectorAccept(input: z.input<typeof acceptSchema>, creds
     await tx.update(schema.users).set({ username: d.username, passwordHash: await hashPassword(d.password), status: "pending", ninVerified: true })
       .where(eq(schema.users.id, u!.id));
     await tx.update(schema.inspectorProfiles).set({
-      nin: d.nin, residentialAddress: d.residentialAddress, bankName: d.bankName, bankAccount: d.bankAccount,
+      nin: seal(d.nin, F.nin), residentialAddress: d.residentialAddress, bankName: d.bankName, bankAccount: seal(d.bankAccount, F.inspectorBank),
       inviteCodeHash: null, submittedAt: new Date(), photoKey: photoKey!,
     }).where(eq(schema.inspectorProfiles.userId, u!.id));
     await audit(tx, u!, "Inspector accepted invite and submitted profile");

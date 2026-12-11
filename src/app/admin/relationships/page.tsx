@@ -8,6 +8,7 @@ import { can } from "@/lib/rbac";
 import { feeKobo, ngn } from "@/lib/format";
 import { REPORTING } from "@/lib/config";
 import type { Project, User } from "@/domain/common";
+import { F, reveal } from "@/lib/crypto";
 
 export const metadata = { title: "Owners and contractors" };
 
@@ -87,7 +88,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
           <div className="row between" style={{ alignItems: "start" }}>
             <div>
               <h2>{g.label}{g.person?.company ? <span className="mute" style={{ fontWeight: 600 }}> · {g.person.company}</span> : null}</h2>
-              <p className="sm mute" style={{ margin: 0 }}>{byContractor ? "Contractor" : "Owner"}{g.person ? ` · ${g.person.email}${g.person.phone ? " · " + g.person.phone : ""}` : ""}{byContractor && g.person && (can(a.adminRole, "confirm") || can(a.adminRole, "onboard")) ? <><br />Payout account: {g.person.payoutBank ? `${g.person.payoutBank} ····${(g.person.payoutAccount ?? "").slice(-4)} · ${g.person.payoutAccountName ?? ""}` : "Not added"}</> : null}</p>
+              <p className="sm mute" style={{ margin: 0 }}>{byContractor ? "Contractor" : "Owner"}{g.person ? ` · ${g.person.email}${g.person.phone ? " · " + g.person.phone : ""}` : ""}{byContractor && g.person && (can(a.adminRole, "confirm") || can(a.adminRole, "onboard")) ? <><br />Payout account: {g.person.payoutBank ? `${g.person.payoutBank} ····${(reveal(g.person.payoutAccount, F.payoutAccount) ?? "").slice(-4)} · ${g.person.payoutAccountName ?? ""}` : "Not added"}</> : null}</p>
             </div>
             <div className="row">{g.person ? <Chip c={USER_ST[g.person.status][1]}>{USER_ST[g.person.status][0]}</Chip> : <Chip c="todo">Not invited yet</Chip>}
               <span className="chip">{g.rows.length} project{g.rows.length === 1 ? "" : "s"}</span>

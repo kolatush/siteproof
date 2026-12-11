@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { DriveError, downloadFromDrive, driveMd5, findSharedDrive, resetDriveCache, serviceKey, uploadToDrive } from "./gdrive";
 import { db, schema } from "@/db";
 import { LOGO_CID, LOGO_PNG_BASE64 } from "@/lib/notices/logo";
+import { F, isSealed, revealBytes } from "@/lib/crypto";
 
 const ref = (p: string) => `${p}-${randomBytes(4).toString("hex").toUpperCase()}`;
 
@@ -168,8 +169,8 @@ const googleArchive = (k: NonNullable<ReturnType<typeof serviceKey>>): ArchivePr
 });
 
 /** The bytes of an upload row: from the database, or from Google Drive once the app copy was removed. */
-export async function uploadBytes(row: { data: string | null; driveId: string | null }): Promise<Buffer | null> {
-  if (row.data != null) return Buffer.from(row.data, "base64");
+export async function uploadBytes(row: { key: string; data: string | null; driveId: string | null }): Promise<Buffer | null> {
+  if (row.data != null) return isSealed(row.data) ? revealBytes(row.data, `${F.file}:${row.key}`) : Buffer.from(row.data, "base64");
   if (!row.driveId) return null;
   try { return await services.archive.download(row.driveId); } catch (e) { console.error("Drive download failed", e); return null; }
 }
