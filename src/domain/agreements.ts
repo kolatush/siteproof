@@ -16,6 +16,7 @@ import { inAppText } from "@/lib/notices/render";
 import { deliverNotice, whatsappTo } from "@/lib/notices/send";
 import { audit, label, type Executor, type Project, type User } from "./common";
 import { getProject, requireCap } from "./guards";
+import { F, reveal } from "@/lib/crypto";
 
 export type Agreement = typeof schema.agreements.$inferSelect;
 export type StorageSettings = typeof schema.storageSettings.$inferSelect;
@@ -53,7 +54,7 @@ export async function currentTerms(x: Executor, p: Project): Promise<Terms> {
     owner: { name: o?.name ?? "", email: o?.email ?? "", phone: o?.phone ?? "", country: o?.country ?? "", idv: `NIN ${o?.ninVerified ? "verified" : "pending"}, BVN ${o?.bvnVerified ? "verified" : "pending"}` },
     contractor: {
       name: c?.name ?? p.contractorInviteName ?? "", company: c?.company ?? "", email: c?.email ?? p.contractorInviteEmail ?? "", phone: c?.phone ?? p.contractorInvitePhone ?? "",
-      bank: c?.payoutBank && c.payoutAccount ? `${c.payoutBank} account ending ${c.payoutAccount.slice(-4)}${c.payoutAccountName ? ` (${c.payoutAccountName})` : ""}` : "Added when the contractor joins",
+      bank: c?.payoutBank && c.payoutAccount ? `${c.payoutBank} account ending ${(reveal(c.payoutAccount, F.payoutAccount) ?? "").slice(-4)}${c.payoutAccountName ? ` (${c.payoutAccountName})` : ""}` : "Added when the contractor joins",
       idv: c?.ninVerified ? "NIN verified" : "Pending",
     },
     stages: ss.map((s) => ({ n: s.idx + 1, name: s.name, means: s.completeMeans, amount: s.amount, adv: model === "advance" ? adv.get(s.id) ?? 0 : 0, start: dated ? s.plannedStart : null, end: dated ? s.plannedEnd : null })),

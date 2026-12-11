@@ -7,6 +7,7 @@ import { validateInspectorAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { INS_ST, loadInspectors, mask } from "@/lib/inspectors";
+import { F, reveal } from "@/lib/crypto";
 
 export const metadata = { title: "All inspectors" };
 const TABS: [string, string][] = [["all", "All"], ["active", "Active"], ["pending", "Awaiting validation"], ["invited", "Invited"]];
@@ -31,9 +32,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           <div className="kv"><span className="mute">Score</span><span style={{ minWidth: 140 }}><Score s={stats} /></span></div>
           {full ? <>
             <div className="kv"><span className="mute">Address</span><span>{p?.residentialAddress ?? "–"}</span></div>
-            <div className="kv"><span className="mute">Payout account</span><span>{p?.bankName ? `${p.bankName} ${mask(p.bankAccount)}` : "–"}</span></div>
+            <div className="kv"><span className="mute">Payout account</span><span>{p?.bankName ? `${p.bankName} ${mask(reveal(p.bankAccount, F.inspectorBank))}` : "–"}</span></div>
             <div className="kv"><span className="mute">Guarantor</span><span>{p?.guarantorName ?? "–"} {p?.guarantorPhone ?? ""}</span></div>
-            <div className="kv"><span className="mute">NIN · credentials</span><span>{p?.nin ?? "–"} · {creds.length} file{creds.length === 1 ? "" : "s"}</span></div>
+            <div className="kv"><span className="mute">NIN · credentials</span><span>{reveal(p?.nin, F.nin) ?? "–"} · {creds.length} file{creds.length === 1 ? "" : "s"}</span></div>
           </> : null}
           <div className="row" style={{ marginTop: 10 }}>
             <Link className="btn small alt" href={`/admin/inspectors/${u.id}`}>Profile</Link>

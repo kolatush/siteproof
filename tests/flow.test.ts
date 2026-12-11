@@ -9,6 +9,7 @@ import { inspectorIdleSeconds, resetWithLink, sendResetLink, sha, signIn, userFo
 import * as cfg from "@/domain/settings";
 import * as sec from "@/domain/security";
 import { codeIn, lastEmail, makeAdmin, reload, resetDb } from "./helpers";
+import { F, reveal } from "@/lib/crypto";
 
 /** Password, then the emailed code (owners, contractors and admins). */
 async function fullSignIn(kind: "owner" | "contractor" | "admin", email: string, password: string) {
@@ -69,7 +70,8 @@ describe("SiteProof end-to-end workflow", () => {
     await expect(acc.contractorJoin({ ...join, bank: "Zenith Bank", account: "12345", accountName: "EMEKA BUILDERS LTD" })).rejects.toThrow("10-digit NUBAN");
     contractor = await acc.contractorJoin({ projectId: project.id, code, email: "emeka@builders.test", password: "Build#2026", password2: "Build#2026", nin: "32345678901", bank: "Zenith Bank", account: "1014477820", accountName: "EMEKA BUILDERS LTD" });
     expect(contractor.status).toBe("active");
-    expect(contractor.payoutAccount).toBe("1014477820");
+    expect(contractor.payoutAccount).toMatch(/^enc:/); // stored encrypted (src/lib/crypto.ts)
+    expect(reveal(contractor.payoutAccount, F.payoutAccount)).toBe("1014477820");
     stages = await db.select().from(schema.stages).where(eq(schema.stages.projectId, project.id)).orderBy(asc(schema.stages.idx));
   });
 

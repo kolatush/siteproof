@@ -6,6 +6,7 @@ import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { INS_ST, loadInspectors, mask } from "@/lib/inspectors";
 import { ngn, when } from "@/lib/format";
+import { F, reveal } from "@/lib/crypto";
 
 export const metadata = { title: "Inspectors and payouts" };
 const PST: Record<string, [string, string]> = { pending: ["Waiting for verification", "act"], verified: ["Waiting for confirmation", "act"], confirmed: ["Paid", "done"] };
@@ -41,7 +42,7 @@ export default async function Page() {
             const pr = projects.find((v) => v.id === x.projectId), st = stages.find((v) => v.id === x.stageId);
             return (
               <tr key={x.id}>
-                <td data-l="Inspector" className="g"><Clip t={u?.name} w="n" title={seeBank && p?.bankName ? `${u?.name} · ${p.bankName} ${mask(p.bankAccount)}` : undefined} /></td>
+                <td data-l="Inspector" className="g"><Clip t={u?.name} w="n" title={seeBank && p?.bankName ? `${u?.name} · ${p.bankName} ${mask(reveal(p.bankAccount, F.inspectorBank))}` : undefined} /></td>
                 <td data-l="Job" className="sm">{pr ? <Pid code={pr.code} href={pidHref("admin", pr.id)} /> : null}{st ? ` stage ${st.idx + 1}` : ""}</td>
                 <td data-l="Date" className="sm num">{when(x.createdAt)}</td>
                 <td data-l="Amount" className="r num">{ngn(x.amount)}</td>
