@@ -90,7 +90,7 @@ describe("Agreed advance per stage", () => {
 
     const { code } = await acc.inviteInspector(superA, { name: "Ada N", email: "ada@x.test", phone: "+2348070000000", inspectorType: "Builder", certName: "OND", guarantorName: "Mr N", guarantorPhone: "+2348030000001" });
     const creds = [{ label: acc.CRED_ID, file: { size: 1 } }, { label: acc.CRED_CERT, file: { size: 1 } }, { label: acc.CRED_COREN, file: { size: 1 } }];
-    await acc.inspectorAccept({ email: "ada@x.test", code, username: "ada.n", password: "Ada#2026x", password2: "Ada#2026x", nin: "42345678901", residentialAddress: "5 Allen Avenue", bankName: "GTBank", bankAccount: "0123456789", agree: true }, creds, async () => "f.pdf", { label: "Profile photo", file: { size: 1 } });
+    await acc.inspectorAccept({ email: "ada@x.test", code, username: "ada.n", password: "Ada#2026xy", password2: "Ada#2026xy", nin: "42345678901", residentialAddress: "5 Allen Avenue", bankName: "GTBank", bankAccount: "0123456789", agree: true }, creds, async () => "f.pdf", { label: "Profile photo", file: { size: 1 } });
     insp = await acc.validateInspector(superA, (await db.select().from(schema.users).where(eq(schema.users.username, "ada.n")))[0].id);
     await st.requestInspection(contractor, ss[0].id);
     const ins = await st.assignInspector(projA, ss[0].id, insp.id);

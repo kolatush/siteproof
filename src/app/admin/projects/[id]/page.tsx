@@ -9,7 +9,7 @@ import { MapView } from "@/components/MapView";
 import { Chip, DEAL, Due, ModelTag, PROJ, Pid, pidHref, SCHED, STAGE } from "@/components/ui";
 import { ProposalHistory, ProposalTable } from "@/components/Proposal";
 import { dealState, proposalsOf } from "@/domain/advance";
-import { confirmSetupFeeAction, acceptProjectAction, assignInspectorAction, assignSpotAction, decideDisputeAction, liftHoldAction, pauseProjectAction, publishReportAction, publishSpotAction, rejectProjectAction, resumeProjectAction } from "@/app/actions";
+import { confirmSetupFeeAction, acceptProjectAction, assignInspectorAction, assignSpotAction, decideDisputeAction, liftHoldAction, pauseProjectAction, publishReportAction, publishSpotAction, rejectProjectAction, resendContractorInviteAction, resumeProjectAction } from "@/app/actions";
 import { SPOT_STATUS, spotsFor, type SpotStatus } from "@/domain/spots";
 import { DECISIONS } from "@/domain/stages";
 import { requireAdmin } from "@/lib/adminGuard";
@@ -53,6 +53,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         <div className="kv"><span>Milestones</span><span>{ss.length} of {capText(plan, p.extraMilestones)}</span></div>
         <div className="kv"><span>Project dates</span><span>{p.startDate ? `${fd(p.startDate)} – ${fd(p.endDate)}` : "Not set yet"} <Chip c={SCHED[p.scheduleStatus][1]}>{SCHED[p.scheduleStatus][0]}</Chip></span></div>
         {approved ? <div className="kv"><span>Project due</span><Due end={p.endDate} done={p.status === "complete"} label="" /></div> : null}
+        {p.status === "accepted" ? (() => {
+          const expired = !p.contractorInviteExpiresAt || p.contractorInviteExpiresAt.getTime() < Date.now();
+          const state = !p.contractorInviteHash ? `code cancelled after ${p.contractorInviteTries} wrong tries (the Join link still works)` : expired ? "expired" : `waiting to join · expires ${when(p.contractorInviteExpiresAt!)}${p.contractorInviteTries ? ` · ${p.contractorInviteTries} wrong ${p.contractorInviteTries === 1 ? "try" : "tries"}` : ""}`;
+          return <div className="kv"><span>Contractor invite</span><span>{state}{can(a.adminRole, "accept") ? <ActionForm action={resendContractorInviteAction} hidden={{ projectId: p.id }} className="inline"><Submit small cls={!p.contractorInviteHash || expired ? "act" : "alt"}>Send a new code</Submit></ActionForm> : null}</span></div>;
+        })() : null}
       </section>
       {p.pausedAt ? <section className="card"><div className="alert err" role="status" style={{ marginBottom: 8 }}><b>Work paused</b> {when(p.pausedAt)} at the owner&apos;s request, until spot-check issues are fixed.</div>
         {proj ? <ActionForm action={resumeProjectAction} hidden={{ projectId: p.id }}><p className="sm">Resume once you&apos;re satisfied the issues are fixed. Everyone is told.</p><Submit>Resume work</Submit></ActionForm> : null}</section> : null}

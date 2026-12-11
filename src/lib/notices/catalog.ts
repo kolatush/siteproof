@@ -28,10 +28,23 @@ export const N = {
     body: `Enter this code on the SiteProof sign-up page to confirm this WhatsApp number. It expires in ${a.minutes} minutes.`,
     code: a.code, foot: "Never share this code. If you didn't sign up to SiteProof, ignore this message.",
   }),
-  accountLocked: (a: { attempts: number; until: string; resetHref: string }): Notice => ({
-    subject: "Your SiteProof account is locked", title: "Account locked for now", tone: "alert",
-    body: `We locked your account after ${a.attempts} wrong sign-in attempts. It unlocks by itself at ${a.until} (Lagos time).`,
-    cta: { label: "Reset your password", href: a.resetHref }, foot: "If this wasn't you, reset your password now.",
+  accountLocked: (a: { attempts: number; until: string; resetHref: string; codeStep?: boolean }): Notice => ({
+    subject: "Wrong passwords on your SiteProof account", title: "Sign-in slowed down", tone: "alert",
+    body: a.codeStep
+      ? `Someone typed ${a.attempts} wrong passwords for your account, so we've slowed down sign-in. You can still sign in with your password and the code we email you.`
+      : `Someone typed ${a.attempts} wrong passwords for your account, so we've paused sign-in until ${a.until} (Lagos time).`,
+    cta: { label: "Reset your password", href: a.resetHref }, foot: "If this wasn't you, nobody can get in without your password. To be safe, choose a new one.",
+  }),
+  adminSignInFailures: (a: { name: string; email: string; attempts: number }): Notice => ({
+    subject: `Wrong passwords on admin ${a.name}`, title: "Admin account under attack?", tone: "alert",
+    body: `${a.attempts} wrong passwords in a row on the admin account of ${a.name}. Sign-in is slowed down. They can still get in with the right password and the emailed code.`,
+    facts: [["Account", a.email]], cta: { label: "Open accounts", href: "/admin/accounts" },
+    foot: "If it wasn't them, lock the account or send them a reset link from Accounts.",
+  }),
+  signupEmailUsed: (a: { resetHref: string }): Notice => ({
+    subject: "Someone tried to sign up with your email", title: "You already have an account",
+    body: "Someone just tried to create a SiteProof owner account with this email. You already have one, so nothing was created.",
+    cta: { label: "Reset your password", href: a.resetHref }, foot: "If it was you, sign in instead. If it wasn't, you can ignore this email.",
   }),
   resetLink: (a: { url: string; minutes: number; byAdmin?: boolean }): Notice => ({
     subject: "Reset your SiteProof password", title: "Reset your password",
@@ -42,6 +55,11 @@ export const N = {
     subject: "Your SiteProof password was changed", title: "Password changed", tone: "warn",
     body: `Your SiteProof password was just changed${a.fromProfile ? " from your profile" : ""}. Other devices were signed out.`,
     cta: { label: "Reset your password", href: a.resetHref }, foot: "If this wasn't you, reset your password now and reply to this email.",
+  }),
+  adminInviteCancelled: (a: { who: string; what: string; tries: number; href: string }): Notice => ({
+    subject: `Invite code cancelled: ${a.who}`, title: "Invite code cancelled", tone: "alert",
+    body: `${a.tries} wrong invite codes were typed for ${a.what}, so we cancelled that code. Send ${a.who} a new one with one click.`,
+    cta: { label: "Send a new code", href: a.href },
   }),
   inspectorInvite: (a: { code: string; days: number }): Notice => ({
     subject: "You're invited to inspect for SiteProof", title: "Join SiteProof as an inspector",

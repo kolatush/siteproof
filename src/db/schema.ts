@@ -82,12 +82,21 @@ export const passwordResets = pgTable("password_resets", {
 /* Sign-in second step (owners, contractors, admins): a 6-digit code emailed after the password is right. The pending token lives in a short cookie. */
 export const loginCodes = pgTable("login_codes", {
   id: text("id").primaryKey(), // sha-256 of the pending token
-  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  // Empty for a decoy: while an account is slowed down after wrong passwords (or doesn't exist), every password leads to
+  // the code page so a guesser can't tell a right password from a wrong one. Only a right password gets a real code.
+  userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
   codeHash: text("code_hash").notNull(),
   expiresAt: ts("expires_at").notNull(),
   tries: integer("tries").notNull().default(0),
   usedAt: ts("used_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+/* Guessing limits: counts per device or network (a hash of the IP address) and per account, phone or email, per time window. */
+export const rateLimits = pgTable("rate_limits", {
+  id: text("id").primaryKey(), // sha-256 of bucket + key
+  count: integer("count").notNull().default(0),
+  resetAt: ts("reset_at").notNull(),
 });
 
 /* Owner sign-up: a 6-digit code sent to the WhatsApp number proves the number is on WhatsApp and belongs to the owner.
@@ -130,6 +139,7 @@ export const inspectorProfiles = pgTable("inspector_profiles", {
   nin: text("nin"),
   inviteCodeHash: text("invite_code_hash"),
   inviteExpiresAt: ts("invite_expires_at"),
+  inviteTries: integer("invite_tries").notNull().default(0), // wrong invite codes; the 3rd cancels the code
   submittedAt: ts("submitted_at"),
   photoKey: text("photo_key"), // profile photo taken with the app camera during onboarding
 });
@@ -156,6 +166,9 @@ export const projects = pgTable("projects", {
   contractorInviteEmail: text("contractor_invite_email"),
   contractorInviteHash: text("contractor_invite_hash"),
   contractorInviteExpiresAt: ts("contractor_invite_expires_at"),
+  // The emailed Join link carries a long random token, so the contractor normally never types the code.
+  contractorInviteTokenHash: text("contractor_invite_token_hash"),
+  contractorInviteTries: integer("contractor_invite_tries").notNull().default(0), // wrong invite codes; the 3rd cancels the code
   plan: text("plan").notNull(),
   // Extra milestones paid for on top of the plan's allowance (Starter 5, Standard 10). A plan covers this one project only.
   extraMilestones: integer("extra_milestones").notNull().default(0),

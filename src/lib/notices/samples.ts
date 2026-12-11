@@ -14,7 +14,10 @@ const STD: Ch[] = ["In-app", "WhatsApp", "Email"], ADM: Ch[] = ["In-app", "Email
 const rows: { [K in NoticeKey]: [group: string, who: string, when: string, channels: Ch[], notice: Notice, greet?: string] } = {
   signinCode: ["Sign-in and security", "Owner, contractor, admin", "After the password, every sign-in", ["Email"], N.signinCode({ code: "482913", minutes: 2 }), "Adaeze"],
   whatsappCode: ["Sign-in and security", "New owner", "Owner confirms their WhatsApp number at sign-up", ["WhatsApp"], N.whatsappCode({ code: "305718", minutes: 10 })],
-  accountLocked: ["Sign-in and security", "Anyone", "After 3 wrong passwords", ["Email"], N.accountLocked({ attempts: 3, until: "14:35", resetHref: "/reset/owner" }), "Adaeze"],
+  accountLocked: ["Sign-in and security", "Anyone", "After 3 wrong passwords", ["Email"], N.accountLocked({ attempts: 3, until: "14:35", resetHref: "/reset/owner", codeStep: true }), "Adaeze"],
+  adminSignInFailures: ["Sign-in and security", "Super admin", "5 wrong passwords on an admin account", ADM, N.adminSignInFailures({ name: "Tayo Adebayo", email: "tayo@siteproofsolutions.com", attempts: 5 }), "Ngozi"],
+  signupEmailUsed: ["Sign-in and security", "Owner", "Someone signs up with an email that has an account", ["Email"], N.signupEmailUsed({ resetHref: "/reset/owner" }), "Adaeze"],
+  adminInviteCancelled: ["Sign-in and security", "Super admin", "3 wrong invite codes", ADM, N.adminInviteCancelled({ who: "Emeka Obi", what: "project SP-1042", tries: 3, href: "/admin/projects/example" }), "Ngozi"],
   resetLink: ["Sign-in and security", "Anyone", "Forgot password", ["Email"], N.resetLink({ url: "/reset/new?t=example", minutes: 30 }), "Adaeze"],
   passwordChanged: ["Sign-in and security", "Anyone", "Password changed", ["Email"], N.passwordChanged({ fromProfile: true, resetHref: "/reset/owner" }), "Adaeze"],
   inspectorInvite: ["Sign-in and security", "New inspector", "Super admin invites an inspector", ["Email"], N.inspectorInvite({ code: "730215", days: 7 }), "Seyi"],

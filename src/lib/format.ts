@@ -17,3 +17,6 @@ export const when = (t?: Date | null) =>
 export const money = (amount: number, currency: string) => (currency === "GBP" ? gbp(amount) : ngn(amount));
 /** Owner fees in naira, counting older pound fees at the reporting rate. */
 export const feeKobo = (f: { amount: number; currency: string }, ngnPerGbp: number) => (f.currency === "GBP" ? f.amount * ngnPerGbp : f.amount);
+
+/** NINs are never shown in full on any screen, not even to the Super admin: only the last 4 digits. */
+export const maskNin = (nin?: string | null) => (nin ? "•••••••" + nin.slice(-4) : "–");

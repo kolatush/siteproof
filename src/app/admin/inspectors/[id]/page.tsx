@@ -4,10 +4,11 @@ import { AdminShell } from "@/components/AdminShell";
 import { ActionForm, Submit } from "@/components/ActionForm";
 import { Chip, Clip, Pid, pidHref } from "@/components/ui";
 import { Score } from "@/components/InspectorBits";
-import { validateInspectorAction } from "@/app/actions";
+import { resendInspectorInviteAction, validateInspectorAction } from "@/app/actions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { can } from "@/lib/rbac";
 import { INS_ST, loadInspectors, mask } from "@/lib/inspectors";
+import { maskNin } from "@/lib/format";
 import { ngn, when } from "@/lib/format";
 import { F, reveal } from "@/lib/crypto";
 
@@ -37,9 +38,11 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             <div className="kv"><span className="mute">Address</span><span>{p?.residentialAddress ?? "–"}</span></div>
             <div className="kv"><span className="mute">Payout account</span><span>{p?.bankName ? `${p.bankName} ${mask(reveal(p.bankAccount, F.inspectorBank))}` : "–"}</span></div>
             <div className="kv"><span className="mute">Guarantor</span><span>{p?.guarantorName ?? "–"} {p?.guarantorPhone ?? ""}</span></div>
-            <div className="kv"><span className="mute">NIN</span><span>{reveal(p?.nin, F.nin) ?? "–"}</span></div>
+            <div className="kv"><span className="mute">NIN</span><span>{maskNin(reveal(p?.nin, F.nin))}</span></div>
             <div className="kv"><span className="mute">Credentials</span><span>{creds.length ? creds.map((c) => <div key={c.id}><a href={`/api/files/${c.fileKey}`}>{c.label}</a></div>) : "None uploaded"}</span></div>
           </> : <p className="sm mute" style={{ marginTop: 8 }}>Credentials, home address, bank details, guarantor and NIN are visible to the Super admin only.</p>}
+          {u.status === "invited" ? <div className="kv"><span className="mute">Invite</span><span>{!p?.inviteCodeHash ? `Code cancelled after ${p?.inviteTries ?? 0} wrong tries` : p.inviteExpiresAt && p.inviteExpiresAt.getTime() < Date.now() ? "Code expired" : `Waiting to accept${p.inviteTries ? ` · ${p.inviteTries} wrong ${p.inviteTries === 1 ? "try" : "tries"}` : ""}`}
+            {can(a.adminRole, "onboard") ? <ActionForm action={resendInspectorInviteAction} hidden={{ id: u.id }} className="inline"><Submit small cls={!p?.inviteCodeHash ? "act" : "alt"}>Send a new code</Submit></ActionForm> : null}</span></div> : null}
           {u.status === "pending" && can(a.adminRole, "onboard") ? <div style={{ marginTop: 10 }}><ActionForm action={validateInspectorAction} hidden={{ id: u.id }}><Submit small>Validate</Submit></ActionForm></div> : null}
         </section>
         <section className="card"><h2>Quality</h2>

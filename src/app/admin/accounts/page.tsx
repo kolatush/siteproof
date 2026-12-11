@@ -6,7 +6,7 @@ import { adminResetLinkAction, lockAccountAction, lockAllAction, unlockAccountAc
 import { requireAdmin } from "@/lib/adminGuard";
 import { ADMIN_ROLES } from "@/lib/rbac";
 import { accountsList } from "@/domain/security";
-import { LOCK_MINUTES, MAX_FAILED_SIGN_INS } from "@/lib/config";
+import { MAX_FAILED_SIGN_INS } from "@/lib/config";
 import { AdminsPanel } from "@/components/AdminsPanel";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ f
     <AdminShell a={a} title="Accounts and admins" current="/admin/accounts">
       {tabNav}
       <section className="card"><h2>Sign-in protection</h2>
-        <p className="sm">Every account locks for {LOCK_MINUTES} minutes after {MAX_FAILED_SIGN_INS} failed sign-ins, then unlocks itself. Admins also need a 6-digit code emailed at each sign-in. Password resets are always a one-time link emailed to the account's own address; nobody sees or sets another person's password. Super admin passwords can only be reset by their owner.</p>
+        <p className="sm">After {MAX_FAILED_SIGN_INS} wrong passwords in a row, sign-in slows down: each further wrong password waits longer, from 1 minute up to 30. Owners, contractors and admins can still get in with the right password and the emailed code, so a stranger can't keep them out. You're alerted when an admin account gets 5 wrong passwords in a row. Admins also need a 6-digit code emailed at each sign-in. Password resets are always a one-time link emailed to the account's own address; nobody sees or sets another person's password. Super admin passwords can only be reset by their owner.</p>
         <div className="row" style={{ marginTop: 10 }}>
           <ActionForm action={unlockAllAction}><Submit cls="alt">{`Unlock all (${nL})`}</Submit></ActionForm>
           <details className="lockall"><summary className="btn alt">Lock all accounts…</summary>

@@ -75,7 +75,7 @@ describe("Private details in the database", () => {
       await db.insert(schema.uploads).values({ key, mime: "application/pdf", data: sealed ?? pdf.toString("base64") });
       return key;
     };
-    await acc.inspectorAccept({ email: "ada@x.test", code, username: "ada.n", password: "Ada#2026x", password2: "Ada#2026x", nin: "42345678901", residentialAddress: "5 Allen Avenue", bankName: "GTBank", bankAccount: "0123456789", agree: true },
+    await acc.inspectorAccept({ email: "ada@x.test", code, username: "ada.n", password: "Ada#2026xy", password2: "Ada#2026xy", nin: "42345678901", residentialAddress: "5 Allen Avenue", bankName: "GTBank", bankAccount: "0123456789", agree: true },
       [{ label: acc.CRED_ID, file: { size: 1 } }, { label: acc.CRED_CERT, file: { size: 1 } }], save, { label: "Profile photo", file: { size: 1 } });
     const [p] = await db.select().from(schema.inspectorProfiles).where(eq(schema.inspectorProfiles.userId, user.id));
     expect(isSealed(p.nin) && isSealed(p.bankAccount)).toBe(true);

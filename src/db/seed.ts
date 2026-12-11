@@ -8,6 +8,8 @@ import * as st from "@/domain/stages";
 import * as adv from "@/domain/advance";
 
 import { deflateSync } from "node:zlib";
+// The demo passwords are well known on purpose: skip the breach-list check for them.
+process.env.PWNED_CHECK = "off";
 if (process.env.NODE_ENV === "production" && process.env.SEED_DEMO !== "1") throw new Error("Refusing to seed: set SEED_DEMO=1 on a demo deployment only");
 // Seeding wipes every table. Never on a site marked as the live one.
 if ((process.env.APP_ENV ?? "").trim().toLowerCase() === "production") throw new Error("Refusing to seed: APP_ENV=production is the live site. Remove SEED_DEMO from Production.");
@@ -34,7 +36,7 @@ const demoPhoto = async () => {
   await db.insert(schema.uploads).values({ key, mime: "image/png", data: (await readFile("public/siteproof-app-icon-192.png")).toString("base64") });
   return key;
 };
-await db.execute(sql`truncate table outbox, phone_checks, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
+await db.execute(sql`truncate table outbox, phone_checks, rate_limits, audit_log, notifications, disputes, fees, payments, inspection_media, inspections, stages, projects,
   inspector_credentials, inspector_profiles, password_resets, login_codes, inspector_applications, sessions, users, rates, uploads, spot_checks, app_settings, tickets, ticket_messages restart identity cascade`);
 
 const admin = async (name: string, email: string, role: "super" | "project" | "finance") =>

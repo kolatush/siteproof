@@ -590,3 +590,8 @@ html:not(:has(.lp)) .linkbtn{color:var(--held)}
 .dash.two{columns:2 22rem}
 input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{background-color:var(--panel)}
 .kv .pid{flex:none}
+
+/* Small inline action forms next to a value (e.g. "Send a new code"). */
+form.inline{display:inline-block;margin:0 0 0 8px;vertical-align:middle}
+.turnstile{margin:10px 0}
+.turnstile:empty{margin:0}

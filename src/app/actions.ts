@@ -18,6 +18,8 @@ import * as cfg from "@/domain/settings";
 import * as sup from "@/domain/support";
 import { dueScan } from "@/domain/reports";
 import { saveUpload } from "@/lib/storage";
+import { hit, LIMITS, limitBy, type LimitName } from "@/lib/limits";
+import { checkTurnstile, TURNSTILE_FIELD } from "@/lib/turnstile";
 import type { AdminRole } from "@/lib/rbac";
 
 export type State = { error?: string; ok?: string; data?: Record<string, string> } | undefined;
@@ -43,6 +45,20 @@ async function run(fn: () => Promise<Out>): Promise<State> {
   return res;
 }
 const me = () => currentUser();
+
+/** The visitor's network address as Vercel reports it (x-real-ip is set by Vercel's edge, not by the browser). */
+async function clientIp() {
+  const h = await headers();
+  return (h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0] ?? "local").trim();
+}
+/** Backup guessing limit per device or network, inside the app (Vercel's firewall rules are the first line). */
+async function limitIp(name: LimitName) { await limitBy(name, await clientIp()); }
+/** Public form: the bot check, then the per-network limit. */
+async function publicForm(f: FormData, name: LimitName) {
+  const ip = await clientIp();
+  await checkTurnstile(s(f, TURNSTILE_FIELD), ip);
+  await limitBy(name, ip);
+}
 type Kind = "owner" | "contractor" | "inspector" | "admin";
 const kindOf = (f: FormData) => {
   const k = s(f, "kind");
@@ -80,6 +96,7 @@ async function origin() {
 export async function signInAction(_: State, f: FormData) {
   return run(async () => {
     const kind = kindOf(f);
+    await limitIp("signIn");
     return afterPassword(kind, await auth.signIn(kind, s(f, "id"), raw(f, "password")), home(kind));
   });
 }
@@ -87,6 +104,7 @@ export async function verifyLoginCodeAction(_: State, f: FormData) {
   return run(async () => {
     const jar = await cookies();
     let r: { token: string; kind: Kind };
+    await limitIp("signInCode");
     try { r = await auth.verifyLoginCode(jar.get(PENDING)?.value, s(f, "code")); } catch (e) {
       if (e instanceof UserError && !/not right|expired. Send/.test(e.message)) jar.delete(PENDING);
       throw e;
@@ -121,7 +139,10 @@ export async function sendResetAction(_: State, f: FormData) {
   return run(async () => {
     const id = s(f, "id");
     if (!id) throw new UserError("Enter the email registered on your account");
-    await auth.sendResetLink(kindOf(f), id, await origin());
+    await limitIp("reset");
+    // At most a few reset emails a day to one address; past that the page looks the same but nothing is sent.
+    if ((await hit("resetPerAccount", `${kindOf(f)}:${id.toLowerCase()}`, LIMITS.resetPerAccount.window)) <= LIMITS.resetPerAccount.max)
+      await auth.sendResetLink(kindOf(f), id, await origin());
     return { ok: "If that account exists, we've emailed a link to choose a new password. It works once and expires in 30 minutes.", data: { sent: "1" } };
   });
 }
@@ -167,6 +188,7 @@ export async function adminResetLinkAction(_: State, f: FormData) { return run(a
 /* ---------- Public site ---------- */
 export async function publicTicketAction(_: State, f: FormData) {
   return run(async () => {
+    await publicForm(f, "contact");
     const t = await sup.submitPublicTicket({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), category: s(f, "category"), subject: s(f, "subject"), body: raw(f, "body"), trap: s(f, "website") });
     if (!t) return { ok: "Done", data: { no: "" } as Record<string, string> }; // a bot filled the hidden field: thank it, store nothing
     return { ok: "Done", data: { no: sup.ticketNo(t), email: t.requesterContact ?? "", hours: String(sup.PRIORITIES[t.priority][1]), name: t.requesterName.split(" ")[0] } };
@@ -181,9 +203,16 @@ export async function publicTicketStatusAction(_: State, f: FormData) {
 }
 export async function applyToInspectAction(_: State, f: FormData) {
   return run(async () => {
+    await publicForm(f, "apply");
     await sec.applyToInspect({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), background: s(f, "background"), zone: s(f, "zone"), coren: s(f, "coren"), certName: s(f, "certName") });
     return { ok: "Thanks. We've got your application and will email you about next steps.", data: { done: "1" } };
   });
+}
+export async function resendContractorInviteAction(_: State, f: FormData) {
+  return run(async () => `New invite code sent to ${(await pr.resendContractorInvite(await me(), s(f, "projectId"))).name} by WhatsApp and email.`);
+}
+export async function resendInspectorInviteAction(_: State, f: FormData) {
+  return run(async () => `New invite code emailed to ${(await acc.resendInspectorInvite(await me(), s(f, "id"))).name}.`);
 }
 export async function useApplicationAction(_: State, f: FormData) {
   return run(async () => { await sec.markApplicationUsed(await me(), s(f, "id")); return { go: "/admin/inspectors/onboard?app=" + s(f, "id") }; });
@@ -194,6 +223,7 @@ export async function registerOwnerAction(_: State, f: FormData) {
   return run(async () => {
     if (f.has("password2") && raw(f, "password") !== raw(f, "password2")) throw new UserError("The passwords don't match");
     if (f.get("consent") !== "on") throw new UserError("Please accept the privacy notice to continue.");
+    await publicForm(f, "signUp");
     if (!(await phone.phoneConfirmed(s(f, "phoneCheck"), s(f, "phone")))) throw new UserError("Confirm your WhatsApp number with the code we send to it.");
     await acc.registerOwner({ name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone"), password: raw(f, "password"), nin: s(f, "nin"), bvn: s(f, "bvn"), country: s(f, "country"), consent: true, phoneVerified: true });
     await phone.usePhoneCheck(s(f, "phoneCheck"));
@@ -201,22 +231,32 @@ export async function registerOwnerAction(_: State, f: FormData) {
   });
 }
 export async function sendPhoneCodeAction(_: State, f: FormData) {
-  return run(async () => ({ data: { token: await phone.sendPhoneCode(s(f, "phone")) } }));
+  return run(async () => {
+    await publicForm(f, "phoneCode");
+    return { data: { token: await phone.sendPhoneCode(s(f, "phone")) } };
+  });
 }
 export async function verifyPhoneCodeAction(_: State, f: FormData) {
   return run(async () => ({ data: { phone: await phone.verifyPhoneCode(s(f, "token"), s(f, "code")) } }));
 }
 export async function checkOwnerIdentityAction(_: State, f: FormData) {
-  return run(async () => ({ data: await acc.checkOwnerIdentity({ name: s(f, "name"), nin: s(f, "nin"), bvn: s(f, "bvn") }) }));
+  return run(async () => {
+    // Paid identity checks run only for someone who has already confirmed a WhatsApp number.
+    if (!(await phone.phoneConfirmed(s(f, "phoneCheck"), s(f, "phone")))) throw new UserError("Confirm your WhatsApp number with the code we send to it.");
+    await limitIp("identity");
+    return { data: await acc.checkOwnerIdentity({ name: s(f, "name"), nin: s(f, "nin"), bvn: s(f, "bvn") }) };
+  });
 }
 export async function openInviteAction(_: State, f: FormData) {
   return run(async () => {
+    await limitIp("invite");
     const id = await pr.findInvite(s(f, "pid"), s(f, "code"));
     return { go: `/join/${id}?code=${encodeURIComponent(s(f, "code"))}` };
   });
 }
 export async function joinCodeAction(_: State, f: FormData) {
   return run(async () => {
+    await limitIp("invite");
     await pr.checkInviteCode(s(f, "projectId"), s(f, "code"));
     return { go: `/join/${s(f, "projectId")}?code=${encodeURIComponent(s(f, "code"))}` };
   });
@@ -224,7 +264,8 @@ export async function joinCodeAction(_: State, f: FormData) {
 export async function contractorJoinAction(_: State, f: FormData) {
   return run(async () => {
     if (f.get("agree") !== "on") throw new UserError("Accept the milestone agreement to join");
-    await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin"), bank: s(f, "bank"), account: s(f, "account"), accountName: s(f, "accountName") });
+    if (!s(f, "t")) await limitIp("invite");
+    await acc.contractorJoin({ projectId: s(f, "projectId"), code: s(f, "code"), token: s(f, "t"), email: s(f, "email"), password: raw(f, "password"), password2: raw(f, "password2"), nin: s(f, "nin"), bank: s(f, "bank"), account: s(f, "account"), accountName: s(f, "accountName") });
     // A brand-new contractor goes straight on. One who already had an account and has signed in before gets the emailed code.
     const p = await pr.projectModel(s(f, "projectId"));
     return afterPassword("contractor", await auth.signIn("contractor", s(f, "email"), raw(f, "password"), { newAccount: true }),
@@ -233,6 +274,7 @@ export async function contractorJoinAction(_: State, f: FormData) {
 }
 export async function inspectorAcceptAction(_: State, f: FormData) {
   return run(async () => {
+    await limitIp("invite");
     await acc.inspectorAccept({
       email: s(f, "email"), code: s(f, "code"), username: s(f, "username"), password: raw(f, "password"), password2: raw(f, "password2"),
       nin: s(f, "nin"), residentialAddress: s(f, "address"), bankName: s(f, "bank"), bankAccount: s(f, "account"), agree: f.get("agree") === "on" ? true : (false as never),

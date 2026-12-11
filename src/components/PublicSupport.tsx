@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { ActionForm, Submit } from "./ActionForm";
 import { publicTicketAction, publicTicketStatusAction } from "@/app/actions";
+import { Turnstile } from "./Turnstile";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -55,6 +56,7 @@ export function PublicSupport({ categories }: { categories: [string, string][] }
           <div className="field"><label htmlFor="pt-subject">Subject</label><input id="pt-subject" name="subject" required minLength={4} maxLength={160} /></div>
           <div className="field"><label htmlFor="pt-body">How can we help?</label><textarea id="pt-body" name="body" required minLength={10} maxLength={4000} /></div>
           <div className="hp" aria-hidden="true"><label htmlFor="pt-website">Leave this empty</label><input id="pt-website" name="website" tabIndex={-1} autoComplete="off" /></div>
+          <Turnstile action="contact" reset={st} />
           <Submit>Send request</Submit>
         </>
       )} />
