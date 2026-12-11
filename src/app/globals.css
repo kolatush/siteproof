@@ -510,6 +510,10 @@ html:not(:has(.lp)) .bgrot.areabg::after,html:has(.wrap.adm) .bgrot.areabg::afte
 html:not(:has(.lp)):has(.bgrot.areabg) .ahead h1,html:not(:has(.lp)):has(.bgrot.areabg) .ahead .ptitle .sm,html:not(:has(.lp)):has(.bgrot.areabg) .ahead .mute{color:#fff}
 html:not(:has(.lp)):has(.bgrot.areabg) .ahead label{color:#dfe8ea}
 html:not(:has(.lp)):has(.bgrot.areabg) .ahead .btn.alt{color:#fff;border-color:rgba(255,255,255,.6);background:rgba(255,255,255,.06)}
+/* Pop-up panels (admin profile menu, alerts) sit on a white card: keep their own dark text and buttons, not the white text used over the photo band. */
+html:not(:has(.lp)):has(.bgrot.areabg) .ahead .pop .mute{color:var(--mute)}
+html:not(:has(.lp)):has(.bgrot.areabg) .ahead .pop label{color:inherit}
+html:not(:has(.lp)):has(.bgrot.areabg) .ahead .pop .btn.alt{color:var(--ink);border-color:var(--ink);background:transparent}
 @media(max-width:900px){html:not(:has(.lp)) .bgrot.areabg{display:none}html:not(:has(.lp)):has(.bgrot.areabg) .ahead h1,html:not(:has(.lp)):has(.bgrot.areabg) .ahead .ptitle .sm,html:not(:has(.lp)) .ahead .mute,html:not(:has(.lp)) .ahead label{color:inherit}html:not(:has(.lp)) .ahead .mute,html:not(:has(.lp)) .ahead .ptitle .sm{color:var(--mute)}html:not(:has(.lp)) .ahead .btn.alt{color:var(--ink);border-color:var(--ink);background:transparent}}
 html:not(:has(.lp)) .ptitle,html:not(:has(.lp)) .wrap.adm .ahead .ptitle{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0;border-radius:0}
 html:not(:has(.lp)) .card,html:not(:has(.lp)) .tile,html:not(:has(.lp)) .wrap.adm .card,html:not(:has(.lp)) .wrap.adm .tile{border:0;border-radius:10px;box-shadow:none;background:var(--panel)}
